@@ -11,5 +11,5 @@ replay.json
 *.log
 __pycache__/
 
-# Replays recorded from your own game files (scripts/record_bank.sh --full): real names and maps, not committed
-replays/local/
+# Schematic replays (scripts/record_bank.sh --schematic), kept for local use
+replays/schematic/

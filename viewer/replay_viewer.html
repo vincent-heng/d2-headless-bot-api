@@ -78,14 +78,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <option value="LootDemo">Loot demo (item filter)</option>
     <option value="RunsDemo">Runs demo (two games)</option>
     <option value="LootRun">Loot run (monster drops)</option>
-    <optgroup label="Local, with game names and maps">
-      <option value="local/Barbarian">Barbarian</option>
-      <option value="local/Necromancer">Necromancer</option>
-      <option value="local/Sorceress">Sorceress</option>
-      <option value="local/LootDemo">Loot demo</option>
-      <option value="local/RunsDemo">Runs demo</option>
-      <option value="local/LootRun">Loot run</option>
-    </optgroup>
   </select>
   <select id="loot" aria-label="Items picked up">
     <option value="all">Items: all</option>
@@ -517,7 +509,7 @@ $("bank").onchange = (e) => {
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((o) => { load(o); setPlaying(true); })
     .catch(() => {
-      $("message").textContent = `Couldn’t fetch replays/${name}.json.${name.startsWith("local/") ? " Record it first: scripts/record_bank.sh --full (needs your own game files)." : ""} Serve the repository over HTTP (python3 -m http.server, then open /viewer/replay_viewer.html), or use Load replay.`;
+      $("message").textContent = `Couldn’t fetch replays/${name}.json. Serve the repository over HTTP (python3 -m http.server, then open /viewer/replay_viewer.html), or use Load replay.`;
     });
 };
 $("file").onchange = (e) => {

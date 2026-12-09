@@ -25,7 +25,7 @@ CI runs the first two and shellcheck (`.github/workflows/ci.yml`). The smoke tes
 | `examples/` | The example bot (`simple_bot.cpp`), its path planner (`pathing.cpp`) and its entry point |
 | `recorder/` | The replay recorder (`recorder.cpp`), the replay writer (`replay.cpp`), the replay checker (`check_replay.py`) |
 | `viewer/` | The replay viewer, one offline HTML file |
-| `replays/` | The replay bank, one schematic replay per class, made by `scripts/record_bank.sh` |
+| `replays/` | The replay bank (the three classes and the loot and runs demos), made by `scripts/record_bank.sh` |
 | `tests/` | Unit tests (`unit_tests.cpp`, `test_check_replay.py`) and the smoke test |
 
 Code that needs no engine goes into files without engine headers, so that it can be unit tested. New C and C++ code follows `.clang-format`.

@@ -159,27 +159,15 @@ class ReplayBank(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    def test_no_game_names_and_corridor_maps(self):
+    def test_bank_has_game_names_and_real_maps(self):
         for path in self.files():
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
             self.assertEqual(d["v"], 2)
-            for a in d["areas"]:
-                self.assertRegex(a["area"], r"^Area [0-9]+$")
-                for m in a["marks"]:
-                    self.assertRegex(m["label"], r"^(Spawn|Arrival|To Area [0-9]+)$")
-                walkable = sum(row.count("0") for row in a["rows"])
-                self.assertLess(walkable, 0.8 * a["w"] * a["h"], "the map of %s looks like a real level" % path)
-            for fr in d["frames"]:
-                for mon in fr["mon"]:
-                    self.assertRegex(mon[1], r"^Monster [0-9]+$")
-            for e in d["events"]:
-                if e["k"] == "kill":
-                    self.assertRegex(e["type"], r"^Monster [0-9]+$")
-                if e["k"] == "loot":
-                    self.assertEqual(e["item"], "Item")
-                if e["k"] in ("area", "leave"):
-                    self.assertRegex(e["name"], r"^Area [0-9]+$")
+            names = [a["area"] for a in d["areas"]]
+            self.assertIn("Rogue Encampment", names, path)
+            self.assertFalse(any(n.startswith("Area ") for n in names), path)
+
 
 
 if __name__ == "__main__":

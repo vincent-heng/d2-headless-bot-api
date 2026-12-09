@@ -1,31 +1,25 @@
 #!/bin/bash
-# usage: D2_MPQ_DIR=<your 1.14d folder> scripts/record_bank.sh [--full] [class ...]
+# usage: D2_MPQ_DIR=<your 1.14d folder> scripts/record_bank.sh [--schematic] [class ...]
 # Records the replay bank into replays/ (default classes: Barbarian Necromancer Sorceress), one run per
 # class with a fixed seed, plus three demos when no class is given: LootDemo (items dropped and picked up),
 # RunsDemo (two games, two seeds) and LootRun (kills, then picks up what the monsters drop).
-# By default the replays are schematic: no monster, item or level names and no level map from your game
-# files, only the path of the character, its life, experience, kills and pickups (docs/REPLAY_FORMAT.md);
-# this is what is committed. With --full they carry the names and the real map read from your own game
-# files, and go to replays/local/ (not committed; see replays/README.md). Each replay is validated; the
-# committed ones must stay under 200 kB.
+# The replays carry the area, monster and item names and the map of the areas visited, read from your own
+# game files through the engine (docs/REPLAY_FORMAT.md). With --schematic they carry none of it ("Area 1",
+# "Item", a corridor along the path walked) and go to replays/schematic/, which is not committed.
+# Each replay is validated and must stay under 400 kB.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 : "${D2_MPQ_DIR:?set D2_MPQ_DIR to your own Diablo II 1.14d folder (the MPQ files)}"
-FULL=0
-if [[ "${1:-}" == "--full" ]]; then
-  FULL=1
+SCHEMATIC=0
+if [[ "${1:-}" == "--schematic" ]]; then
+  SCHEMATIC=1
   shift
 fi
 CLASSES=("$@")
 [ ${#CLASSES[@]} -gt 0 ] || CLASSES=(Barbarian Necromancer Sorceress)
-MAX_BYTES=200000
-if [ "$FULL" -eq 1 ]; then
-  DIR=$ROOT/replays/local
-  SCHEMATIC=0
-else
-  DIR=$ROOT/replays
-  SCHEMATIC=1
-fi
+MAX_BYTES=400000
+DIR=$ROOT/replays
+[ "$SCHEMATIC" -eq 1 ] && DIR=$ROOT/replays/schematic
 mkdir -p "$DIR"
 fails=0
 seed_of() {  # one fixed seed per class, so that the three replays do not show the same map
@@ -42,7 +36,7 @@ record() {  # record <name> <class> <seed> <title suffix> <check args> [VAR=valu
     return
   fi
   size=$(wc -c < "$out")
-  if [ "$FULL" -eq 0 ] && [ "$size" -gt "$MAX_BYTES" ]; then
+  if [ "$size" -gt "$MAX_BYTES" ]; then
     echo "bank: $name is over the $MAX_BYTES byte limit"
     fails=$((fails + 1))
   fi

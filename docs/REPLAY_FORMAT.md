@@ -43,11 +43,10 @@ One JSON file, written by the recorder ([`recorder/`](../recorder)) and read by 
 
 `check_replay.py` fails when the version is not 1 or 2, an area's rows do not match `w` and `h`, frames are not sorted, a frame or event names an unknown area, or fewer than 95% of the frames stand on a walkable cell. It warns when an area is larger than 300 cells in one dimension.
 
-## Schematic replays and the replay bank
+## Game content, schematic replays and the replay bank
 
-Why `Area 1` and not `Blood Moor`: names and maps come from the game's data files, which this repository must not contain. A replay recorded without `BOT_REC_SCHEMATIC=1`, for instance with `scripts/record_bank.sh --full` into `replays/local/`, has the real level, monster and item names and the real collision map; only the committed bank is schematic.
 
-Recorded as usual, a replay holds your game's own data: level names, monster names and the collision map of every level the character visited. With `BOT_REC_SCHEMATIC=1` the recorder writes none of it:
+Recorded as usual, a replay holds game content read at run time through the engine: level names, monster and item names and the collision map of every level the character visited. The replays committed in `replays/` are recorded this way (see the README, "Replays and game content"). With `BOT_REC_SCHEMATIC=1`, or `scripts/record_bank.sh --schematic`, the recorder writes none of it:
 
 - areas are called `Area <level id>` and monsters `Monster <class id>`;
 - `rows` is only a corridor, 3 cells wide on each side, along the path the character walked, in a box that is that path plus a margin of 4 cells. Every frame stands on a walkable cell by construction, and the viewer still draws walls as the character discovers them;
@@ -55,4 +54,4 @@ Recorded as usual, a replay holds your game's own data: level names, monster nam
 
 What remains is the character's path, life, mana, experience, the monsters around it (class number, position, life) and the kills: numbers, not game files.
 
-[`replays/`](../replays) holds one such replay per class (Barbarian, Necromancer, Sorceress), each a few kilobytes, `RunsDemo.json` (the Barbarian kills 10 monsters, leaves, joins a new game with another map seed and the same character and kills 10 more, `BOT_STAGE=R`), `LootRun.json` (kills, then picks up what the monsters drop, `BOT_STAGE=K`), and `LootDemo.json`: the Sorceress dropping items of every quality at her feet and picking them up (`BOT_STAGE=L`), recorded with its `loot` events so that the Items menu has something to filter. Rebuild them with `scripts/record_bank.sh` (it needs your own game files, runs the example bot with a fixed seed per class, validates each replay and refuses one over 200 kB). The viewer's **Bank** menu loads them when the repository is served over HTTP (`python3 -m http.server`, then open `/viewer/replay_viewer.html`); from a `file://` page the browser blocks the request, and **Load replay** opens the same files.
+[`replays/`](../replays) holds one replay per class (Barbarian, Necromancer, Sorceress), `RunsDemo.json` (10 kills, leave, join a new game with another map seed and the same character, 10 more kills, `BOT_STAGE=R`), `LootDemo.json` (items dropped and picked up, `BOT_STAGE=L`) and `LootRun.json` (kills, then picks up what the monsters drop, `BOT_STAGE=K`). See `replays/README.md`.
