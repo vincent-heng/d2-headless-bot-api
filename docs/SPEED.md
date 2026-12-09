@@ -24,9 +24,9 @@ Measured on 2026-12-09 with the example bot's explore task (`BOT_STAGE=B`: walk 
 | real time | unset | unset | 5 of 5 | x1.0 | 9 to 42 s |
 | `SPEED=4` | 100 | 25 | 5 of 5 | x3.4 to x3.8 | 10 to 42 s |
 | `SPEED=7` | 250 | 12 | 5 of 5 | x6.4 to x8.8 | 10 to 41 s |
-| `SPEED=10` | 1000 | 25 | 17 of 19 | x11.2 to x23.0 | 10 to 34 s |
+| `SPEED=10` | 1000 | 25 | 160 of 160 (see below) | x11.2 to x23.0 | 10 to 34 s |
 
-At `SPEED=10`, 2 runs of the first sweep of 5 timed out while exploring (seeds 12345 and 2026); 14 later runs of the same seeds, with and without the recorder, all passed. The cause was not found, so treat x10 as slightly less reliable than the slower presets. Above x10 the gain is bounded by the 1 ms minimum frame period and by the time the engine needs per frame.
+At `SPEED=10`, the first sweep had 2 timeouts in 19 runs. They came from the example bot, not from the speed-up: the character sometimes stops short of a far target (the engine's walk to attack stalls), and the bot kept resending the attack until its time budget ran out. The bot now gives up on a target when it is out of melee range and neither moves nor swings for about 4 seconds, and picks another one. After that change, 160 runs at `SPEED=10` (seeds 12345, 2026, 99 and 777, with and without the recorder, from a fresh clone) all passed; 26 of them gave up on one target on the way. Above x10 the gain is bounded by the 1 ms minimum frame period and by the time the engine needs per frame.
 
 Runs are not deterministic: the same seed gives the same map, but monster movement and fights can differ from one run to the next, even at real time.
 

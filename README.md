@@ -36,7 +36,7 @@ scripts/test.sh              # unit tests, no game files needed
 
 On WSL, clone inside the Linux file system (for example under `~/`), not under `/mnt/c`: the build is much slower there.
 
-Redivivus is pinned to commit `950fbe79b8ee` on purpose: `bot_api.cpp` reads engine structs, and later Redivivus commits change them. If you already have a build of that exact commit (for example from [d2-server-bench](https://github.com/vincent-heng/d2-server-bench)), point `REDIVIVUS_SRC` at its source and `REDIVIVUS_BUILD` at its build folder instead of building it again. The same variables are the way out if the upstream repository ever disappears: the build works from any copy of the pinned commit.
+Redivivus is pinned to commit `950fbe79b8ee` on purpose: `bot_api.cpp` reads engine structs, and later Redivivus commits change them. If you already have a build of that exact commit (for example from [d2-headless-benchmark](https://github.com/vincent-heng/d2-headless-benchmark)), point `REDIVIVUS_SRC` at its source and `REDIVIVUS_BUILD` at its build folder instead of building it again. The same variables are the way out if the upstream repository ever disappears: the build works from any copy of the pinned commit.
 
 Nothing in the build reads your game files. They are only needed at run time.
 
