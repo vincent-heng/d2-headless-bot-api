@@ -33,8 +33,20 @@ One JSON file, written by the recorder ([`recorder/`](../recorder)) and read by 
 - `t` is game seconds since the first frame: engine frames / 25. It does not depend on the speed of the run (`SPEED`, [`SPEED.md`](SPEED.md)).
 - The recorder scans the game every 5 engine frames (`BOT_REC_STRIDE`), and also whenever the bot moves to its next task. It stores a frame every 0.5 game seconds (`BOT_REC_STEP`) and always stores the final state.
 - It reads a collision window of 321 x 321 cells around the player once per game second and merges it into the map of the level, so the map grows as the character explores.
-- `BOT_REC_TITLE` is appended to the title; `BOT_REPLAY` is the output file (default `replay.json`).
+- `BOT_REC_TITLE` is appended to the title; `BOT_REPLAY` is the output file (default `replay.json`); `BOT_REC_SCHEMATIC=1` writes a schematic replay (last section).
 
 ## Validation
 
 `check_replay.py` fails when the version is not 1 or 2, an area's rows do not match `w` and `h`, frames are not sorted, a frame or event names an unknown area, or fewer than 95% of the frames stand on a walkable cell. It warns when an area is larger than 300 cells in one dimension.
+
+## Schematic replays and the replay bank
+
+Recorded as usual, a replay holds your game's own data: level names, monster names and the collision map of every level the character visited. With `BOT_REC_SCHEMATIC=1` the recorder writes none of it:
+
+- areas are called `Area <level id>` and monsters `Monster <class id>`;
+- `rows` is only a corridor, 3 cells wide on each side, along the path the character walked, in a box that is that path plus a margin of 4 cells. Every frame stands on a walkable cell by construction, and the viewer still draws walls as the character discovers them;
+- the only marks are `Spawn` or `Arrival` (first position in the area) and the exit to the next area; the level's warps are not written.
+
+What remains is the character's path, life, mana, experience, the monsters around it (class number, position, life) and the kills: numbers, not game files.
+
+[`replays/`](../replays) holds one such replay per class (Barbarian, Necromancer, Sorceress), each a few kilobytes. Rebuild them with `scripts/record_bank.sh` (it needs your own game files, runs the example bot with a fixed seed per class, validates each replay and refuses one over 200 kB). The viewer's **Bank** menu loads them when the repository is served over HTTP (`python3 -m http.server`, then open `/viewer/replay_viewer.html`); from a `file://` page the browser blocks the request, and **Load replay** opens the same files.

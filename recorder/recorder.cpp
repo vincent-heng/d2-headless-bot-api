@@ -3,7 +3,9 @@
 // the run ends. Times are game seconds (engine frames / 25), so they do not depend on the run speed.
 // Environment, besides the example bot's own: BOT_REPLAY (output file, default replay.json),
 // BOT_REC_STEP (game seconds between stored frames, default 0.5), BOT_REC_STRIDE (engine frames between
-// scans, default 5), BOT_REC_TITLE (appended to the title).
+// scans, default 5), BOT_REC_TITLE (appended to the title), BOT_REC_SCHEMATIC=1 (record nothing read from the
+// game's data files: "Area N" and "Monster N" instead of names, and a corridor along the path instead of
+// the level map; this is how the replay bank is made, see docs/REPLAY_FORMAT.md).
 // Run: scripts/run_recorder.sh, which also validates the result with recorder/check_replay.py.
 #include <time.h>
 
@@ -28,6 +30,7 @@ const int kWindow = 160;       // half size of the collision window read around 
 struct Recorder {
     double step = 0.5;  // game seconds between stored frames
     int stride = 5;     // engine frames between scans
+    bool schematic = false;  // no names and no map from the game files
     Replay replay;
     std::map<uint32_t, bool> dead;
     std::map<int, std::string> monsterNames;
@@ -50,13 +53,14 @@ std::string monsterName(int classId) {
     auto it = R.monsterNames.find(classId);
     if (it != R.monsterNames.end()) return it->second;
     char buf[128];
-    std::string name = bot_monster_name(classId, buf, sizeof buf) ? buf : "Monster " + std::to_string(classId);
+    std::string name = !R.schematic && bot_monster_name(classId, buf, sizeof buf) ? buf : "Monster " + std::to_string(classId);
     R.monsterNames[classId] = name;
     return name;
 }
 
 std::string levelName(int levelId) {
     char buf[128];
+    if (R.schematic) return "Area " + std::to_string(levelId);
     return bot_level_name(levelId, buf, sizeof buf) ? buf : "Level " + std::to_string(levelId);
 }
 
@@ -175,7 +179,7 @@ int finish() {
         perror(path);
         return 1;
     }
-    const std::string json = R.replay.toJson(title, kFps);
+    const std::string json = R.replay.toJson(title, kFps, R.schematic);
     const bool ok = fwrite(json.data(), 1, json.size(), out) == json.size();
     return (fclose(out) == 0 && ok) ? 0 : 1;
 }
@@ -185,6 +189,7 @@ int finish() {
 int main() {
     if (const char* s = getenv("BOT_REC_STEP")) R.step = std::max(0.04, atof(s));
     if (const char* s = getenv("BOT_REC_STRIDE")) R.stride = std::max(1, atoi(s));
+    if (const char* s = getenv("BOT_REC_SCHEMATIC")) R.schematic = atoi(s) != 0;
     const SimpleBotObserver observer = {onFrame, nullptr};
     const int rc = simple_bot_run(&observer);
     const int written = finish();

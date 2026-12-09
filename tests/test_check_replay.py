@@ -75,5 +75,44 @@ class CheckReplay(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
+
+BANK = os.path.join(HERE, "..", "replays")
+
+
+class ReplayBank(unittest.TestCase):
+    """The replays of replays/ are valid, small, and hold no names or map taken from the game files."""
+
+    def files(self):
+        names = sorted(n for n in os.listdir(BANK) if n.endswith(".json"))
+        self.assertEqual([n[:-5] for n in names], ["Barbarian", "Necromancer", "Sorceress"])
+        return [os.path.join(BANK, n) for n in names]
+
+    def test_valid_and_small(self):
+        for path in self.files():
+            self.assertLess(os.path.getsize(path), 200000, path)
+            r = run_check(path)
+            self.assertEqual(r.returncode, 0, path + r.stdout + r.stderr)
+
+    def test_no_game_names_and_corridor_maps(self):
+        for path in self.files():
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            self.assertEqual(d["v"], 2)
+            for a in d["areas"]:
+                self.assertRegex(a["area"], r"^Area [0-9]+$")
+                for m in a["marks"]:
+                    self.assertRegex(m["label"], r"^(Spawn|Arrival|To Area [0-9]+)$")
+                walkable = sum(row.count("0") for row in a["rows"])
+                self.assertLess(walkable, 0.8 * a["w"] * a["h"], "the map of %s looks like a real level" % path)
+            for fr in d["frames"]:
+                for mon in fr["mon"]:
+                    self.assertRegex(mon[1], r"^Monster [0-9]+$")
+            for e in d["events"]:
+                if e["k"] == "kill":
+                    self.assertRegex(e["type"], r"^Monster [0-9]+$")
+                if e["k"] == "area":
+                    self.assertRegex(e["name"], r"^Area [0-9]+$")
+
+
 if __name__ == "__main__":
     unittest.main()

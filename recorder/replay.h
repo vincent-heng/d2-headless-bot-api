@@ -57,7 +57,10 @@ public:
     void attributeKillXp();
 
     // The JSON document. Levels without any known cell, and frames and events in them, are left out.
-    std::string toJson(const std::string& title, double fps) const;
+    // schematic = true writes no map and no warp: the rows of an area are only a corridor (radius
+    // kCorridor cells) around the positions the character stood on, so the file holds nothing read from the
+    // game's level data. Level names and monster names are the caller's business.
+    std::string toJson(const std::string& title, double fps, bool schematic = false) const;
 
 private:
     // Collision cells of a level, stored in square chunks so that any coordinate fits.
@@ -75,6 +78,7 @@ private:
         std::vector<std::string> rows;
     };
     bool cut(const Level& l, Cut* out) const;
+    bool schematicCut(int levelId, Cut* out) const;  // rows from the frames of a level only
 
     std::map<int, Level> levels_;
     std::vector<ReplayFrame> frames_;

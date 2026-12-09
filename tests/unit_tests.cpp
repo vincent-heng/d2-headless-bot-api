@@ -123,6 +123,22 @@ static void testReplay(const char* outPath) {
     CHECK(json.find("\"label\":\"Warp 0\"") != std::string::npos);
     CHECK(json.find("\"xp\":18") != std::string::npos);
     CHECK(json.find("\"x\":5,\"y\":5") != std::string::npos);  // first frame relative to the origin
+    // Schematic mode: nothing from the level data (no cell of the collision map, no warp), only a corridor along
+    // the path.
+    {
+        Replay s = sampleReplay();
+        const std::string sj = s.toJson("Schematic", 25, true);
+        CHECK(sj.find("\"label\":\"Warp") == std::string::npos);
+        CHECK(sj.find("\"label\":\"Spawn\"") != std::string::npos);
+        // Frames walk from x = -95 to -90 at y = 55: the box is the path plus 4 cells on every side.
+        CHECK(sj.find("\"origin\":[-99,51],\"w\":14,\"h\":9") != std::string::npos);
+        CHECK(sj.find("\"rows\":[\n\"11111111111111\",") != std::string::npos);  // the top margin is blocked
+        CHECK(sj.find("\"x\":4,\"y\":4") != std::string::npos);                    // first frame, relative to the box
+        Replay same;
+        same.addFrame({0, 2, 10, 10, 1, 1, 1, 1, 0, 1, {}});
+        same.addFrame({0.5, 2, 10, 10, 1, 1, 1, 1, 0, 1, {}});  // same cell twice: no division by zero
+        CHECK(same.toJson("same", 25, true).find("\"w\":9,\"h\":9") != std::string::npos);
+    }
     Replay empty;
     CHECK(empty.toJson("t", 25).find("\"areas\":[\n]") != std::string::npos);
     if (outPath) {
