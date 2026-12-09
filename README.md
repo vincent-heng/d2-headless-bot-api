@@ -4,10 +4,11 @@ A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 
 
 - **State reads** ([`src/bot_api.h`](src/bot_api.h)): own position, life, mana, experience, level and stats; monsters around the player (class, position, life, mode, champion or unique, town NPC); items and skills; level id, level points and warps; objects such as town portals; the collision grid; monster and level names; the map seed.
 - **Actions**: run to a location, attack a monster, drink a potion (client packets `0x03`, `0x06`, `0x26`).
+- **World changes for mods and scenarios**: teleport, warp to another level of the act, spawn and remove chests and monsters, set life, mana and gold. They call the engine directly, not through packets, and each one is covered by the smoke test (`BOT_STAGE=M`).
 - **Reproducible maps**: `bot_set_seed` forces the map seed of the next games.
 - **Faster than real time**: `bot_set_frame_rate` and `bot_pump_pass` run a game several times faster than the game clock ([`docs/SPEED.md`](docs/SPEED.md)).
 - **Example bot** ([`examples/simple_bot.cpp`](examples/simple_bot.cpp)): walks from town to Blood Moor and kills a monster, or drinks a potion. It is just enough to exercise the API.
-- **Recorder and viewer**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline.
+- **Recorder, viewer and replay bank**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline, with Pause, Restart and a speed control. [`replays/`](replays) holds one ready-made replay per class (Barbarian, Necromancer, Sorceress); they contain no game names or maps.
 - **Level 1 saves** ([`saves/`](saves)): all seven classes (Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid and Assassin).
 
 The header can be used from C, C++ or any language with a C foreign function interface. All documentation is listed in [`docs/README.md`](docs/README.md).
@@ -50,11 +51,13 @@ scripts/run_example.sh Barbarian 12345        # class and map seed; exit code 0 
 BOT_STAGE=B scripts/run_example.sh            # explore Blood Moor and kill the first natural monster
 BOT_STAGE=P scripts/run_example.sh Amazon     # drink a belt potion and check that it was consumed
 SPEED=10 scripts/run_example.sh Paladin 777   # about 10 times faster than real time
-scripts/run_recorder.sh replay.json           # record a run and validate the replay
+scripts/run_recorder.sh replay.json           # record a run and validate the replay (a third argument picks the class)
+BOT_STAGE=M scripts/run_example.sh Sorceress  # try the world-changing calls: teleport, warp, chests, monsters, vitals, gold
+scripts/record_bank.sh                        # re-record replays/ for Barbarian, Necromancer and Sorceress
 tests/smoke.sh                                # all of the above as one end-to-end test
 ```
 
-Then open `viewer/replay_viewer.html` in a browser and load `replay.json`.
+Then open `viewer/replay_viewer.html` in a browser and load `replay.json`. To play the ready-made replays of [`replays/`](replays) with the Bank menu, serve the folder over HTTP first: `python3 -m http.server`, then open `http://localhost:8000/viewer/replay_viewer.html`.
 
 While it runs, the example bot's server listens on port 4123 (`BOT_PORT`) **on every network interface** and accepts any client that knows the fixed join hash. Run it on a trusted machine or behind a firewall; see [`SECURITY.md`](SECURITY.md).
 

@@ -20,11 +20,12 @@ CI runs the first two and shellcheck (`.github/workflows/ci.yml`). The smoke tes
 | Path | Contents |
 | :-- | :-- |
 | `src/bot_api.h` | The public C header |
-| `src/bot_api.cpp` | State reads; the only file that includes engine headers, compiled with the engine's own flags |
-| `src/bot_actions.cpp`, `src/bot_item_kind.cpp` | Actions and pure helpers, plain C++17 |
+| `src/bot_api.cpp` | State reads and world changes; the only file that includes engine headers, compiled with the engine's own flags |
+| `src/bot_actions.cpp`, `src/bot_item_kind.cpp`, `src/bot_levels.cpp` | Packet actions and pure helpers, plain C++17 |
 | `examples/` | The example bot (`simple_bot.cpp`), its path planner (`pathing.cpp`) and its entry point |
 | `recorder/` | The replay recorder (`recorder.cpp`), the replay writer (`replay.cpp`), the replay checker (`check_replay.py`) |
 | `viewer/` | The replay viewer, one offline HTML file |
+| `replays/` | The replay bank, one schematic replay per class, made by `scripts/record_bank.sh` |
 | `tests/` | Unit tests (`unit_tests.cpp`, `test_check_replay.py`) and the smoke test |
 
 Code that needs no engine goes into files without engine headers, so that it can be unit tested. New C and C++ code follows `.clang-format`.
