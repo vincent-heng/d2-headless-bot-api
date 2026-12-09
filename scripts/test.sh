@@ -7,7 +7,7 @@ CXX=${CXX:-clang++}
 OUT=$ROOT/build/tests
 mkdir -p "$OUT"
 "$CXX" -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I"$ROOT/src" -I"$ROOT/examples" -I"$ROOT/recorder" \
-  "$ROOT/tests/unit_tests.cpp" "$ROOT/src/bot_actions.cpp" "$ROOT/src/bot_item_kind.cpp" "$ROOT/src/bot_levels.cpp" "$ROOT/examples/pathing.cpp" \
+  "$ROOT/tests/unit_tests.cpp" "$ROOT/src/bot_actions.cpp" "$ROOT/src/bot_item_kind.cpp" "$ROOT/src/bot_levels.cpp" "$ROOT/src/bot_status.cpp" "$ROOT/examples/pathing.cpp" \
   "$ROOT/recorder/replay.cpp" -o "$OUT/unit_tests"
 "$OUT/unit_tests" "$OUT/sample_replay.json"
 # The C header must also compile as C.

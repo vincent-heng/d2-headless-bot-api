@@ -87,17 +87,21 @@ int stat(D2UnitStrc* u, uint32_t s) { return D2Common::Stats::StatsEx::SERVER_Ge
 int wholePoints(int raw) { return raw >> 8; }
 auto tables() -> decltype(D2Common::ITEMS::Items::sgptDataTable) { return D2Common::ITEMS::Items::sgptDataTable; }
 
+// Why the last read returned nothing (see bot_last_error). Server thread only, like the reads.
+BotStatus g_status = BOT_OK;
+
 // Finds a game by name and locks it, runs fn(game), unlocks. Returns fn's result, or `missing`
 // when the game is not found.
 template <class F> int withGame(const char* gameName, int missing, F fn) {
-    if (!gameName) return missing;
+    if (!gameName) { g_status = BOT_NO_GAME; return missing; }
     char name[32];
     strncpy(name, gameName, sizeof name - 1);
     name[sizeof name - 1] = 0;
     const uint32_t token = GS::QSERVER_FindGameTokenByName(name);
-    if (!token) return missing;
+    if (!token) { g_status = BOT_NO_GAME; return missing; }
     ::SGAMEDATA* pGame = GS::QSERVER_FindAndLockGame(token);
-    if (!pGame) return missing;
+    if (!pGame) { g_status = BOT_GAME_BUSY; return missing; }
+    g_status = BOT_OK;
     const int r = fn(pGame);
     GS::Unlock(pGame);
     return r;
@@ -105,10 +109,15 @@ template <class F> int withGame(const char* gameName, int missing, F fn) {
 
 // As withGame, then finds the character's unit and runs fn(game, player).
 template <class F> int withPlayer(const char* gameName, const char* charName, int missing, F fn) {
-    if (!charName) return missing;
+    if (!charName) { g_status = BOT_NO_PLAYER; return missing; }
     return withGame(gameName, missing, [&](::SGAMEDATA* pGame) {
         for (D2ClientStrc* c = pGame->pClient; c; c = c->pNext)
-            if (c->pPlayer && strcmp(c->szCharName, charName) == 0) return fn(pGame, c->pPlayer);
+            if (c->pPlayer && strcmp(c->szCharName, charName) == 0) {
+                const int r = fn(pGame, c->pPlayer);
+                g_status = r == missing ? BOT_NO_DATA : BOT_OK;
+                return r;
+            }
+        g_status = BOT_NO_PLAYER;
         return missing;
     });
 }
@@ -745,3 +754,5 @@ extern "C" int bot_set_gold(const char* g, const char* c, int gold) {
         return 1;
     });
 }
+
+extern "C" BotStatus bot_last_error(void) { return g_status; }
