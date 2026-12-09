@@ -116,6 +116,46 @@ void Replay::attributeKillXp() {
     }
 }
 
+// Corridor drawn around the path of the character in a schematic replay, in cells.
+static const int kCorridor = 3;
+
+bool Replay::schematicCut(int levelId, Cut* out) const {
+    int minx = 0, miny = 0, maxx = 0, maxy = 0;
+    bool any = false;
+    for (const ReplayFrame& f : frames_) {
+        if (f.levelId != levelId) continue;
+        minx = any ? std::min(minx, f.x) : f.x;
+        maxx = any ? std::max(maxx, f.x) : f.x;
+        miny = any ? std::min(miny, f.y) : f.y;
+        maxy = any ? std::max(maxy, f.y) : f.y;
+        any = true;
+    }
+    if (!any) return false;
+    const int pad = kCorridor + 1;
+    out->ox = minx - pad;
+    out->oy = miny - pad;
+    out->w = maxx - minx + 1 + 2 * pad;
+    out->h = maxy - miny + 1 + 2 * pad;
+    out->rows.assign(out->h, std::string(out->w, '1'));
+    auto disc = [&](int cx, int cy) {
+        for (int dy = -kCorridor; dy <= kCorridor; dy++)
+            for (int dx = -kCorridor; dx <= kCorridor; dx++)
+                if (dx * dx + dy * dy <= kCorridor * kCorridor) out->rows[cy + dy - out->oy][cx + dx - out->ox] = '0';
+    };
+    const ReplayFrame* prev = nullptr;
+    for (const ReplayFrame& f : frames_) {
+        if (f.levelId != levelId) {
+            prev = nullptr;
+            continue;
+        }
+        const int steps = prev ? std::max(std::abs(f.x - prev->x), std::abs(f.y - prev->y)) : 0;
+        for (int s = 0; s <= steps; s++)  // every cell on the segment from the previous frame
+            disc(steps ? prev->x + (f.x - prev->x) * s / steps : f.x, steps ? prev->y + (f.y - prev->y) * s / steps : f.y);
+        prev = &f;
+    }
+    return true;
+}
+
 bool Replay::cut(const Level& l, Cut* out) const {
     int minx = 0, miny = 0, maxx = -1, maxy = -1;
     bool any = false;
@@ -144,7 +184,7 @@ bool Replay::cut(const Level& l, Cut* out) const {
     return true;
 }
 
-std::string Replay::toJson(const std::string& title, double fps) const {
+std::string Replay::toJson(const std::string& title, double fps, bool schematic) const {
     // Areas in order of first appearance in the frames; each gets its index and its cut.
     std::vector<int> order;
     std::map<int, Cut> cuts;
@@ -153,7 +193,7 @@ std::string Replay::toJson(const std::string& title, double fps) const {
         if (index.count(f.levelId) || cuts.count(f.levelId)) continue;
         auto it = levels_.find(f.levelId);
         Cut c;
-        if (it == levels_.end() || !cut(it->second, &c)) continue;
+        if (schematic ? !schematicCut(f.levelId, &c) : (it == levels_.end() || !cut(it->second, &c))) continue;
         cuts[f.levelId] = c;
         index[f.levelId] = (int)order.size();
         order.push_back(f.levelId);
@@ -168,7 +208,8 @@ std::string Replay::toJson(const std::string& title, double fps) const {
     appendf(out, ",\"fps\":%g},\n\"areas\":[\n", fps);
     for (size_t ai = 0; ai < order.size(); ai++) {
         const int id = order[ai];
-        const Level& l = levels_.at(id);
+        static const Level kNoLevel;
+        const Level& l = schematic ? kNoLevel : levels_.at(id);
         const Cut& c = cuts.at(id);
         appendf(out, "%s{\"id\":%d,\"area\":", ai ? ",\n" : "", id);
         out += quoted(levelName(id));
@@ -185,7 +226,17 @@ std::string Replay::toJson(const std::string& title, double fps) const {
             out += quoted(label) + "}";
             placed.push_back({mx, my});
         };
-        if (l.hasArrival) mark(l.arrivalX, l.arrivalY, ai == 0 ? "Spawn" : "Arrival", "spawn");
+        bool hasArrival = l.hasArrival;
+        int arrivalX = l.arrivalX, arrivalY = l.arrivalY;
+        if (schematic)  // no level data: the arrival is the first position seen in the area
+            for (const ReplayFrame& f : frames_)
+                if (f.levelId == id) {
+                    hasArrival = true;
+                    arrivalX = f.x;
+                    arrivalY = f.y;
+                    break;
+                }
+        if (hasArrival) mark(arrivalX, arrivalY, ai == 0 ? "Spawn" : "Arrival", "spawn");
         // Where the character actually left the area: the last frame before a frame in another area.
         for (size_t q = 0; q + 1 < frames_.size(); q++)
             if (frames_[q].levelId == id && frames_[q + 1].levelId != id) {
@@ -227,6 +278,9 @@ std::string Replay::toJson(const std::string& title, double fps) const {
             appendf(out, ",\"xp\":%d,\"x\":%.1f,\"y\":%.1f", e.xp, e.x - c.ox, e.y - c.oy);
         } else if (e.kind == "level") {
             appendf(out, ",\"lvl\":%d", e.lvl);
+        } else if (e.kind == "loot") {
+            out += ",\"item\":" + quoted(e.item);
+            appendf(out, ",\"q\":%d", e.quality);
         } else {
             out += ",\"name\":" + quoted(e.name);
         }

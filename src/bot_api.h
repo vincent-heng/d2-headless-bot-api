@@ -107,6 +107,7 @@ typedef struct BotItem {
     int bodyLoc;   /* equipped items: body location, else 0 */
     int qty;       /* quantity stat (scrolls, tomes), 1 when the item has none */
     int durPct;    /* 100 * durability / max durability, -1 if the item has no durability */
+    int quality;   /* 1 low, 2 normal, 3 superior, 4 magic, 5 set, 6 rare, 7 unique, 8 crafted (ItemQuality), 0 if unknown */
 } BotItem;
 
 typedef struct BotSkill {
@@ -122,6 +123,15 @@ int bot_skill_town(int skillId);
 /* Kind and tier of an item code (pure function, no engine access). Returns the BotItemKind and
  * writes the tier to *tier when tier is not NULL. */
 int bot_item_kind(const char* code, int* tier);
+
+/* Items lying on the ground (unit type 4, mode 3) in the rooms loaded around the player, within maxDist. */
+typedef struct BotGroundItem {
+    uint32_t id;   /* unit GUID */
+    char code[5];  /* item code, NUL-terminated */
+    int quality;   /* as BotItem.quality */
+    int x, y;      /* engine coordinates */
+} BotGroundItem;
+int bot_ground_items(const char* gameName, const char* charName, int maxDist, BotGroundItem* out, int cap);
 
 /* ---- Level and map ------------------------------------------------------------------------- */
 
@@ -181,6 +191,56 @@ int bot_attack_unit(uint32_t monsterGuid);   /* 0x06: left skill on a monster */
 /* 0x26: drink a potion. Verified in a run for a belt potion (docs/API_NOTES.md). Scrolls and
  * tomes use packet 0x20, which needs the player's coordinates. */
 int bot_use_potion(uint32_t itemGuid);
+/* 0x16: pick up a ground item (bot_ground_items) into the inventory. The character walks to the item first,
+ * so the item shows up in bot_items a few frames later, when the bags have room. */
+int bot_pickup_item(uint32_t itemGuid);
+
+/* ---- World changes (server thread; for mods, scenarios and tests) ---------------------------- */
+
+/* These act on the engine directly, not through client packets: a real player cannot do any of them, so
+ * use them to build a scenario or a mod, not to play. Run them from on_tick, like the reads. Each takes
+ * the game and character names and follows the return rule above: 1 on success, 0 when the game, the
+ * player or the target is not found, an argument is invalid or the engine refuses (nothing changed in
+ * that case). The two spawn functions return the new unit's GUID instead, 0 on failure. */
+
+#define BOT_ACTS 5
+/* Act (1..5) of a level id, -1 for an id that is not a level of the game. Pure function, no engine access. */
+int bot_level_act(int levelId);
+/* 1 if the level is the town of its act (levels 1, 40, 75, 103 and 109). Pure function. */
+int bot_level_is_town(int levelId);
+
+/* Puts the player at engine coordinates (x, y) of the level it stands in, the way the Teleport skill does
+ * (the engine's own relocation, without the skill's mana cost or the level's teleport rule). Fails when
+ * the cell is blocked or in a room that is not loaded, so pick a cell from bot_collision. */
+int bot_teleport(const char* gameName, const char* charName, int x, int y);
+/* Moves the player to another level of its act, at the level's own entry point, as taking a waypoint does
+ * (the waypoint does not need to be active). Fails when levelId is in another act: an act change needs the
+ * client to reload the act, which a raw bot connection does not do. */
+int bot_warp_to_level(const char* gameName, const char* charName, int levelId);
+
+/* Objects.txt row of a chest the engine itself puts in the first act ("Chest" in the random chest table). */
+#define BOT_OBJECT_CHEST 5
+/* Spawns an object of Objects.txt row classId at (dx, dy) from the player and returns its GUID, 0 on
+ * failure. Chests (BOT_OBJECT_CHEST) are the point of this call, but any plain object works. Rows 1..572 are
+ * accepted; 573 and above are the engine's random-object generators and are refused. */
+uint32_t bot_spawn_object(const char* gameName, const char* charName, int classId, int dx, int dy);
+/* Unspawns an object or a monster by GUID, in the rooms loaded around the player: the unit disappears
+ * without dying (no corpse, no experience, no drop) and connected clients are told to forget it. The engine
+ * numbers units per type, so a monster and an object can share a GUID: use the function of the right kind. */
+int bot_remove_object(const char* gameName, const char* charName, uint32_t guid);
+int bot_remove_monster(const char* gameName, const char* charName, uint32_t guid);
+
+/* Drops a random item of the given quality (BotItem.quality: 1 low .. 8 crafted) at the player's feet, as
+ * the engine does for a chest reward, with the player's level as item level, and returns its GUID, 0 on
+ * failure. The engine may roll another quality when none exists for the item (a unique or set item needs
+ * a base that has one): read BotGroundItem.quality to know what was made. */
+uint32_t bot_drop_item(const char* gameName, const char* charName, int quality);
+
+/* Sets the player's life and mana in whole points: life is clamped to 1..maxlife and mana to 0..maxmana;
+ * pass -1 to leave one of them as it is. */
+int bot_set_vitals(const char* gameName, const char* charName, int life, int mana);
+/* Sets the gold in the inventory, 0..990000 (the largest inventory limit, level 99). */
+int bot_set_gold(const char* gameName, const char* charName, int gold);
 
 /* ---- Faster than real time (server thread; recipe in docs/SPEED.md) ------------------------ */
 

@@ -33,7 +33,27 @@ static void testActions() {
     CHECK((g_sent == std::vector<uint8_t>{0x06, 1, 0, 0, 0, 0xDD, 0xCC, 0xBB, 0xAA}));
     CHECK(bot_use_potion(7) == 1);
     CHECK(g_sent.size() == 13 && g_sent[0] == 0x26 && g_sent[1] == 7 && g_sent[5] == 0 && g_sent[12] == 0);
+    CHECK(bot_pickup_item(0x01020304) == 1);
+    CHECK((g_sent == std::vector<uint8_t>{0x16, 4, 0, 0, 0, 0x04, 0x03, 0x02, 0x01, 0, 0, 0, 0}));
     bot_set_sender(nullptr);
+    CHECK(bot_pickup_item(1) == 0);
+}
+
+static void testLevels() {
+    // Level ids of the acts: 1..39 (town: Rogue Encampment), 40..74 (Lut Gholein), 75..102 (Kurast Docks),
+    // 103..108 (Pandemonium Fortress), 109..136 (Harrogath).
+    const int first[5] = {1, 40, 75, 103, 109}, last[5] = {39, 74, 102, 108, 136};
+    for (int a = 0; a < 5; a++) {
+        CHECK(bot_level_act(first[a]) == a + 1);
+        CHECK(bot_level_act(last[a]) == a + 1);
+        CHECK(bot_level_is_town(first[a]) == 1);
+        CHECK(bot_level_is_town(first[a] + 1) == 0);
+    }
+    CHECK(bot_level_act(0) == -1);  // "None"
+    CHECK(bot_level_act(-5) == -1);
+    CHECK(bot_level_act(137) == -1);
+    CHECK(bot_level_is_town(0) == 0 && bot_level_is_town(137) == 0 && bot_level_is_town(-1) == 0);
+    CHECK(bot_level_is_town(2) == 0);  // Blood Moor
 }
 
 static void testItemKinds() {
@@ -123,6 +143,51 @@ static void testReplay(const char* outPath) {
     CHECK(json.find("\"label\":\"Warp 0\"") != std::string::npos);
     CHECK(json.find("\"xp\":18") != std::string::npos);
     CHECK(json.find("\"x\":5,\"y\":5") != std::string::npos);  // first frame relative to the origin
+    // Schematic mode: nothing from the level data (no cell of the collision map, no warp), only a corridor along
+    // the path.
+    {
+        Replay s = sampleReplay();
+        const std::string sj = s.toJson("Schematic", 25, true);
+        CHECK(sj.find("\"label\":\"Warp") == std::string::npos);
+        CHECK(sj.find("\"label\":\"Spawn\"") != std::string::npos);
+        // Frames walk from x = -95 to -90 at y = 55: the box is the path plus 4 cells on every side.
+        CHECK(sj.find("\"origin\":[-99,51],\"w\":14,\"h\":9") != std::string::npos);
+        CHECK(sj.find("\"rows\":[\n\"11111111111111\",") != std::string::npos);  // the top margin is blocked
+        CHECK(sj.find("\"x\":4,\"y\":4") != std::string::npos);                    // first frame, relative to the box
+        Replay same;
+        same.addFrame({0, 2, 10, 10, 1, 1, 1, 1, 0, 1, {}});
+        same.addFrame({0.5, 2, 10, 10, 1, 1, 1, 1, 0, 1, {}});  // same cell twice: no division by zero
+        CHECK(same.toJson("same", 25, true).find("\"w\":9,\"h\":9") != std::string::npos);
+    }
+    {  // loot and leave events
+        Replay l = sampleReplay();
+        ReplayEvent leave;
+        leave.t = 1.0;
+        leave.levelId = 2;
+        leave.kind = "leave";
+        leave.name = "Area 2";
+        l.addEvent(leave);
+        ReplayEvent loot;
+        loot.t = 1.5;
+        loot.levelId = 2;
+        loot.kind = "loot";
+        loot.item = "Item";
+        loot.quality = 7;
+        l.addEvent(loot);
+        const std::string lj = l.toJson("Loot", 25);
+        CHECK(lj.find("\"k\":\"leave\",\"name\":\"Area 2\"") != std::string::npos);
+        CHECK(lj.find("\"k\":\"loot\",\"item\":\"Item\",\"q\":7") != std::string::npos);
+        ReplayEvent exitGame = leave, joinGame = leave;
+        exitGame.kind = "exit";
+        exitGame.name = "Left game 1 of 2, 10 kills";
+        joinGame.kind = "join";
+        joinGame.name = "Joined game 2 of 2";
+        l.addEvent(exitGame);
+        l.addEvent(joinGame);
+        const std::string gj = l.toJson("Runs", 25);
+        CHECK(gj.find("\"k\":\"exit\",\"name\":\"Left game 1 of 2, 10 kills\"") != std::string::npos);
+        CHECK(gj.find("\"k\":\"join\",\"name\":\"Joined game 2 of 2\"") != std::string::npos);
+    }
     Replay empty;
     CHECK(empty.toJson("t", 25).find("\"areas\":[\n]") != std::string::npos);
     if (outPath) {
@@ -138,6 +203,7 @@ static void testReplay(const char* outPath) {
 int main(int argc, char** argv) {
     testActions();
     testItemKinds();
+    testLevels();
     testPathing();
     testJsonEscape();
     testReplay(argc > 1 ? argv[1] : nullptr);

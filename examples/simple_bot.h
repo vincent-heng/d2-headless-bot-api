@@ -9,6 +9,8 @@ struct SimpleBotFrame {
     int frame;             // engine frame counter of the game (bot_game_frame)
     int phase;             // internal step of the bot, changes when the bot moves to its next task
     bool leaving;          // the bot reached its goal and is leaving the game
+    int run;               // stage R: number of this game, from 1 (always 1 in the other stages)
+    int runs;              // stage R: games in all; the bot is done when it leaves game number runs
 };
 
 struct SimpleBotObserver {

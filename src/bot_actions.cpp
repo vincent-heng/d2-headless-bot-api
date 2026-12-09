@@ -44,6 +44,15 @@ extern "C" int bot_attack_unit(uint32_t guid) {
     return send(m, sizeof m);
 }
 
+// 0x16 pick up item: [0x16][unit type u32 = 4 (item)][guid u32][param u32 = 0], 13 bytes
+// (D2GSPacketClt0x16_PickUpItem, D2Game/Player/PlayerMsg.h:226).
+extern "C" int bot_pickup_item(uint32_t guid) {
+    uint8_t m[13] = {0x16};
+    putU32(m + 1, 4);
+    putU32(m + 5, guid);
+    return send(m, sizeof m);
+}
+
 // 0x26 use item at player coordinates: [0x26][item guid u32][arg i32 = 0][unused u32 = 0], 13 bytes
 // (D2Game/Player/PlayerMsg.h:355). Packet 0x20 is for scrolls, tomes and quest items and fails its
 // x,y range check with zero coordinates, so it never consumes a belt potion.

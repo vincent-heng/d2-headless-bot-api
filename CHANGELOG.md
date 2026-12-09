@@ -7,8 +7,13 @@ First public version.
 - Bot API as a C header usable from C and C++, with one return-value convention for every function.
 - State reads: self, stats, animation mode, monsters and monster details, items, skills, level id, level points and warps, collision, objects, map seed, monster and level names from the game's own string tables.
 - Actions: move (`0x03`), attack (`0x06`), drink a potion (`0x26`).
+- World changes for mods, scenarios and tests (engine calls, not packets): `bot_teleport`, `bot_warp_to_level`, `bot_spawn_object` (chests), `bot_remove_object`, `bot_remove_monster`, `bot_set_vitals`, `bot_set_gold`, and the pure helpers `bot_level_act` and `bot_level_is_town`. Each is exercised by the new `BOT_STAGE=M` task of the example bot and the smoke test.
 - Faster than real time: `bot_set_frame_rate`, `bot_game_frame`, `bot_pump_pass`, and the `SPEED` presets of the example bot.
-- Example bot with three tasks: kill a spawned monster, explore and kill, drink a belt potion. It gives up on a target it cannot reach and picks another one.
-- Replay recorder and offline viewer (replay format v2).
+- Example bot with four tasks: kill a spawned monster, explore and kill, drink a belt potion, and exercise the world-changing calls. It gives up on a target it cannot reach and picks another one.
+- Replay recorder and offline viewer (replay format v2), with Pause, Restart (also the `R` key) and a Bank menu.
+- Replay events: `leave` before each `area` (level changes take no loading time in the headless server), and `loot` events (item quality in `q`) from new items in the bags; the viewer logs "Left"/"Entered" and has an Items menu (all, set/rare/unique, none). `BotItem` gets a `quality` field.
+- Runs: `BOT_STAGE=R` of the example bot kills `BOT_KILLS` monsters (default 10), leaves the game, joins a new game with the same character and repeats, `BOT_RUNS` times (default 2). The engine's character save on leave is kept and loaded on the next join; the bot checks that experience carries over and that each game starts in town. The recorder writes `exit` and `join` events, and `replays/RunsDemo.json` is such a recording.
+- Item pickup, tested for real: `bot_ground_items`, `bot_pickup_item` (packet `0x16`) and the test helper `bot_drop_item`; `BOT_STAGE=L` of the example bot drops items, picks them up and checks their quality in the bags; `replays/LootDemo.json` is that run recorded, with the loot events the viewer's Items menu filters.
+- Replay bank: `replays/` holds one replay per class (Barbarian, Necromancer, Sorceress), recorded by `scripts/record_bank.sh` in the new schematic mode (`BOT_REC_SCHEMATIC=1`): no level or monster names and no level map from the game files, only the path, life, experience and kills. `scripts/run_recorder.sh` takes a class as its third argument.
 - Level 1 saves for all seven classes; the Sorceress and the Necromancer carry their start skill (Fire Bolt, Raise Skeleton) as the engine gives it.
 - Unit tests, an end-to-end smoke test, and CI for everything that needs no game files (including ShellCheck).

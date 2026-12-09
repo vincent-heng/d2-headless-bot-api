@@ -1,8 +1,16 @@
 // Example bot for d2-headless-bot-api. It hosts an in-process Redivivus server, connects a raw loopback
-// client with a character loaded from a .d2s save, and runs one of three tasks:
+// client with a character loaded from a .d2s save, and runs one of six tasks:
 //   BOT_STAGE=A (default): walk to Blood Moor, spawn a Fallen next to the character, kill it.
 //   BOT_STAGE=B: walk to Blood Moor, explore it and kill the first natural monster.
 //   BOT_STAGE=P: in town, drink a belt health potion and check that it is consumed.
+//   BOT_STAGE=L: drop one item of each quality at the character's feet, pick them up with packet 0x16 and
+//   check in the bags that each picked item keeps its quality (what the replay recorder turns into loot events).
+//   BOT_STAGE=R: runs. Explore Blood Moor and kill BOT_KILLS monsters (default 10), leave the game, join a
+//   new game with the same character (saved on leave, loaded on join: experience and level carry over) and
+//   kill BOT_KILLS monsters again, BOT_RUNS times in all (default 2). The monsters of a game do not come
+//   back, so a new game is how a run starts over.
+//   BOT_STAGE=M: exercise the world-changing calls (life and mana, gold, teleport, level warp, chests and
+//   monsters spawned and removed) and check each result with the reads.
 // Environment: D2_MPQ_DIR (your own 1.14d game folder), BOT_D2S (save file), BOT_SEED (map seed),
 // BOT_PORT (default 4123), BOT_FPS and BOT_PUMP_MS (faster than real time, docs/SPEED.md),
 // BOT_MAP=1 (print the collision map around the spawn), BOT_DUMP_STATE=1 (print every read once).
@@ -38,7 +46,7 @@ const uint32_t kJoinHash = 0x5eed1234u;  // any value: validateJoin below only c
 const int kTicksPerSecond = 25;          // the bot steps about twice per frame; budgets are in steps
 const int kLevelTown = 1, kLevelBloodMoor = 2, kClassFallen = 19;
 
-enum Step { S_CREATE, S_CONNECT, S_LOGON, S_WAIT_LOAD, S_SETTLE, S_WALK, S_SEEK, S_FIGHT, S_POTION, S_LEAVE };
+enum Step { S_CREATE, S_CONNECT, S_LOGON, S_WAIT_LOAD, S_SETTLE, S_WALK, S_SEEK, S_FIGHT, S_POTION, S_MOD, S_LOOT, S_LEAVE };
 
 struct Bot {
     rd_server* server = nullptr;
@@ -60,9 +68,17 @@ struct Bot {
     bool attacked = false, swung = false;
     int lastAttack = 0;
     int fightX = 0, fightY = 0, fightStill = 0;  // own position in S_FIGHT, and steps without moving
+    int runs = 1, run = 1, killsPerRun = 1, runKills = 0;  // S_FIGHT counts kills; stage R repeats the task per game
+    uint32_t runXpEnd = 0;                                 // experience when the previous run ended (stage R)
     std::vector<uint32_t> ignored;               // targets given up on (unreachable), skipped by S_SEEK
     int lastx = 0, lasty = 0, stuck = 0, noPath = 0, goalIdx = 0;
     int observedFrame = -1;
+    int modStep = 0, modX = 0, modY = 0, modLevel = 0;  // S_MOD: sub-step, and values kept between sub-steps
+    uint32_t modGuid = 0;
+    int lootStep = 0, lootWait = 0, lootPicked = 0;  // S_LOOT
+    uint32_t lootTarget = 0;
+    int lootTargetQuality = 0;
+    std::vector<uint32_t> lootTried;
 };
 Bot H;
 
@@ -142,7 +158,11 @@ void RD_CALL loadCharacter(void*, const rd_character_request* req) {
     H.loadReq = req->request_id;
     H.loadPending = true;
 }
-void RD_CALL saveCharacter(void*, const rd_character_save*) {}
+// The engine saves the character when it leaves a game; the next join loads that save, so the character
+// keeps its experience, level and items from one game to the next (stage R checks it).
+void RD_CALL saveCharacter(void*, const rd_character_save* s) {
+    if (s->data && s->size > 0x30 && strcmp(s->char_name, H.charName) == 0) H.save.assign(s->data, s->data + s->size);
+}
 void RD_CALL onEnter(void*, const rd_player_info*) { H.entered = true; }
 void RD_CALL onLeave(void*, const rd_player_info*) { H.left = true; }
 
@@ -150,6 +170,25 @@ void leaveGame() {
     const uint8_t quit = 0x69;
     sendBytes(&quit, 1);
     next(S_LEAVE);
+}
+
+// Stage R: closes the finished game and prepares the next one. The state of the run is reset; the character
+// (H.save) is kept, as the engine saved it on leave.
+void startNextRun() {
+    if (H.sock >= 0) close(H.sock);
+    H.sock = -1;
+    rd_game_close(H.server, H.game);
+    H.run++;
+    H.exitCode = 1;  // success only once the last run is done
+    H.in.clear();
+    H.greeted = H.entered = H.left = H.attacked = H.swung = false;
+    H.target = 0;
+    H.runKills = 0;
+    H.ignored.clear();
+    H.goalIdx = H.steps = H.stuck = H.noPath = 0;
+    H.lastx = H.lasty = 0;
+    H.observedFrame = -1;
+    next(S_CREATE);
 }
 
 void printSpawnInfo(const BotSelf& me) {
@@ -184,11 +223,214 @@ void printSpawnInfo(const BotSelf& me) {
     if (getenv("BOT_DUMP_STATE")) bot_dump_state(H.gameName, H.charName);
 }
 
+bool objectNear(uint32_t guid, int* classId) {
+    BotObject os[64];
+    const int n = bot_objects(H.gameName, H.charName, 60, os, 64);
+    for (int i = 0; i < n; i++)
+        if (os[i].id == guid) {
+            *classId = os[i].classId;
+            return true;
+        }
+    return false;
+}
+
+bool monsterNear(uint32_t guid) {
+    BotMonster ms[64];
+    const int n = bot_monsters(H.gameName, H.charName, 60, ms, 64);
+    for (int i = 0; i < n; i++)
+        if (ms[i].id == guid) return true;
+    return false;
+}
+
+// Finds a free cell 20 to 40 units from (px, py) in the loaded rooms, for the teleport.
+bool freeCellAway(int px, int py, int* gx, int* gy) {
+    enum { N = 81 };
+    static uint8_t cells[N * N];
+    const int x0 = px - N / 2, y0 = py - N / 2;
+    if (!bot_collision(H.gameName, H.charName, x0, y0, N, N, cells)) return false;
+    for (int j = 0; j < N; j++)
+        for (int i = 0; i < N; i++) {
+            const long d = dist2(x0 + i, y0 + j, px, py);
+            if (cells[j * N + i] == 2 && d >= 20 * 20 && d <= 40 * 40) {
+                *gx = x0 + i;
+                *gy = y0 + j;
+                return true;
+            }
+        }
+    return false;
+}
+
+// BOT_STAGE=M: calls each world-changing function, then checks the result with the reads. Each sub-step
+// waits a few steps after the previous action. Returns 1 to stop the server (after a failure).
+#define MOD_CHECK(cond, why)                  \
+    do {                                      \
+        if (!(cond)) return fail(why);        \
+    } while (0)
+int stepMod() {
+    if (H.stepTicks < 3) return 0;
+    const char* g = H.gameName;
+    const char* c = H.charName;
+    BotSelf me = {};
+    BotStats st = {};
+    MOD_CHECK(bot_self(g, c, &me) && bot_stats(g, c, &st), "cannot read the character");
+    int classId = 0;
+    switch (H.modStep) {
+    case 0:  // life and mana
+        MOD_CHECK(bot_set_vitals(g, c, -2, 0) == 0, "set_vitals accepted life -2");
+        MOD_CHECK(bot_set_vitals(g, c, 1, 0) == 1, "set_vitals refused 1, 0");
+        break;
+    case 1:
+        MOD_CHECK(me.life == 1 && st.mana == 0, "life and mana were not set to 1 and 0");
+        MOD_CHECK(bot_set_vitals(g, c, 99999, 99999) == 1, "set_vitals refused the maximum");
+        break;
+    case 2:  // gold
+        MOD_CHECK(me.life == me.maxlife && st.mana == st.maxmana, "life and mana were not clamped to their maximum");
+        printf("[mod] vitals OK (life %d/%d, mana %d/%d)\n", me.life, me.maxlife, st.mana, st.maxmana);
+        MOD_CHECK(bot_set_gold(g, c, -1) == 0 && bot_set_gold(g, c, 990001) == 0, "set_gold accepted an invalid amount");
+        MOD_CHECK(bot_set_gold(g, c, 1234) == 1, "set_gold refused 1234");
+        break;
+    case 3:  // teleport inside the level
+        MOD_CHECK(st.gold == 1234, "gold was not set to 1234");
+        printf("[mod] gold OK\n");
+        H.modX = me.x;
+        H.modY = me.y;
+        MOD_CHECK(bot_teleport(g, c, -1, 5) == 0, "teleport accepted a negative coordinate");
+        {
+            int gx = 0, gy = 0;
+            MOD_CHECK(freeCellAway(me.x, me.y, &gx, &gy), "no free cell to teleport to");
+            MOD_CHECK(bot_teleport(g, c, gx, gy) == 1, "teleport refused a free cell");
+            printf("[mod] teleport (%d,%d) -> (%d,%d)\n", me.x, me.y, gx, gy);
+        }
+        break;
+    case 4:  // chest
+        MOD_CHECK(dist2(me.x, me.y, H.modX, H.modY) >= 15 * 15, "the character did not move");
+        printf("[mod] teleported to (%d,%d)\n", me.x, me.y);
+        MOD_CHECK(bot_spawn_object(g, c, 0, 6, 0) == 0 && bot_spawn_object(g, c, 0x23d, 6, 0) == 0, "spawn_object accepted a bad class");
+        H.modGuid = bot_spawn_object(g, c, BOT_OBJECT_CHEST, 6, 0);
+        MOD_CHECK(H.modGuid != 0, "spawn_object returned 0");
+        break;
+    case 5:
+        MOD_CHECK(objectNear(H.modGuid, &classId) && classId == BOT_OBJECT_CHEST, "the spawned chest is not in the object list");
+        printf("[mod] chest spawned, guid=%u\n", H.modGuid);
+        MOD_CHECK(bot_remove_object(g, c, H.modGuid) == 1, "remove_object refused the chest");
+        break;
+    case 6:  // level warp
+        MOD_CHECK(!objectNear(H.modGuid, &classId), "the chest is still there after remove_object");
+        MOD_CHECK(bot_remove_object(g, c, H.modGuid) == 0, "remove_object found the chest twice");
+        printf("[mod] chest removed\n");
+        MOD_CHECK(bot_warp_to_level(g, c, 0) == 0 && bot_warp_to_level(g, c, 999) == 0, "warp accepted a bad level");
+        MOD_CHECK(bot_warp_to_level(g, c, 40) == 0, "warp accepted a level of another act");
+        // The teleport above may have crossed from the town into Blood Moor, so warp to the other one.
+        H.modLevel = bot_level_id(g, c);
+        MOD_CHECK(H.modLevel == kLevelTown || H.modLevel == kLevelBloodMoor, "the character is not in town or Blood Moor");
+        H.modX = me.x;
+        H.modY = me.y;
+        MOD_CHECK(bot_warp_to_level(g, c, H.modLevel == kLevelTown ? kLevelBloodMoor : kLevelTown) == 1, "warp refused");
+        break;
+    case 7:  // monster
+        MOD_CHECK(bot_level_id(g, c) == (H.modLevel == kLevelTown ? kLevelBloodMoor : kLevelTown), "not in the other level after the warp");
+        MOD_CHECK(dist2(me.x, me.y, H.modX, H.modY) >= 5 * 5, "the warp did not move the character");
+        printf("[mod] warped from level %d to level %d at (%d,%d)\n", H.modLevel, bot_level_id(g, c), me.x, me.y);
+        H.modGuid = bot_spawn_monster(g, c, kClassFallen, 6, 0);
+        MOD_CHECK(H.modGuid != 0, "spawn_monster returned 0");
+        break;
+    case 8:
+        MOD_CHECK(monsterNear(H.modGuid), "the spawned monster is not in the monster list");
+        MOD_CHECK(bot_remove_monster(g, c, H.modGuid) == 1, "remove_monster refused the monster");
+        break;
+    case 9:
+        MOD_CHECK(!monsterNear(H.modGuid), "the monster is still there after remove_monster");
+        MOD_CHECK(bot_remove_monster(g, c, H.modGuid) == 0, "remove_monster found the monster twice");
+        printf("[mod] monster spawned and removed\n");
+        MOD_CHECK(bot_warp_to_level(g, c, H.modLevel) == 1, "warp back refused");
+        break;
+    default:
+        MOD_CHECK(bot_level_id(g, c) == H.modLevel, "not back in the first level");
+        printf("[mod] all checks passed\n");
+        H.exitCode = 0;
+        leaveGame();
+        return 0;
+    }
+    H.modStep++;
+    H.stepTicks = 0;
+    return 0;
+}
+#undef MOD_CHECK
+
+// BOT_STAGE=L. Step 0 drops one item of each quality, step 1 lists the ground, step 2 picks the items up one
+// by one: send 0x16, wait up to 4 seconds for the item to show up in the bags with the same quality. An item
+// that does not fit stays on the ground and is skipped. At least 3 items must be picked up.
+int stepLoot() {
+    const char* g = H.gameName;
+    const char* c = H.charName;
+    switch (H.lootStep) {
+    case 0: {
+        if (H.stepTicks < 3) return 0;
+        int made = 0;
+        for (int q = 1; q <= 8; q++) made += bot_drop_item(g, c, q) != 0;
+        printf("[loot] dropped %d of 8 items\n", made);
+        if (made < 4) return fail("bot_drop_item made fewer than 4 items");
+        H.lootStep = 1;
+        H.stepTicks = 0;
+        return 0;
+    }
+    case 1: {
+        if (H.stepTicks < 10) return 0;
+        BotGroundItem gi[32];
+        const int n = bot_ground_items(g, c, 40, gi, 32);
+        for (int i = 0; i < n; i++) printf("[loot] on the ground: code=%s quality=%d\n", gi[i].code, gi[i].quality);
+        if (n < 4) return fail("fewer than 4 items on the ground");
+        H.lootStep = 2;
+        H.stepTicks = 0;
+        return 0;
+    }
+    default: {
+        BotGroundItem gi[32];
+        BotItem bag[64];
+        if (!H.lootTarget) {  // choose the next item
+            const int n = bot_ground_items(g, c, 40, gi, 32);
+            for (int i = 0; i < n && !H.lootTarget; i++)
+                if (std::find(H.lootTried.begin(), H.lootTried.end(), gi[i].id) == H.lootTried.end()) {
+                    H.lootTarget = gi[i].id;
+                    H.lootTargetQuality = gi[i].quality;
+                    H.lootTried.push_back(gi[i].id);
+                }
+            if (!H.lootTarget) {  // nothing left to try
+                printf("[loot] picked up %d items\n", H.lootPicked);
+                if (H.lootPicked < 3) return fail("fewer than 3 items were picked up");
+                H.exitCode = 0;
+                leaveGame();
+                return 0;
+            }
+            bot_pickup_item(H.lootTarget);
+            H.stepTicks = 0;
+            return 0;
+        }
+        const int n = bot_items(g, c, bag, 64);
+        for (int i = 0; i < n; i++)
+            if (bag[i].id == H.lootTarget) {
+                printf("[loot] picked up quality %d (code %s)\n", bag[i].quality, bag[i].code);
+                if (bag[i].quality != H.lootTargetQuality) return fail("the quality changed between the ground and the bags");
+                H.lootPicked++;
+                H.lootTarget = 0;
+                H.stepTicks = 0;
+                return 0;
+            }
+        if (H.stepTicks > kTicksPerSecond * 8) {  // about 4 seconds
+            printf("[loot] not picked up: quality %d (no room?)\n", H.lootTargetQuality);
+            H.lootTarget = 0;
+            H.stepTicks = 0;
+        }
+        return 0;
+    }
+    }
+}
+
 // One bot step (about two per engine frame). Returns 1 to stop the server.
 int32_t botStep() {
     H.ticks++;
     H.stepTicks++;
-    const int budget = H.stage == 'B' ? kTicksPerSecond * 240 : kTicksPerSecond * 120;
+    const int budget = H.stage == 'R' ? kTicksPerSecond * 600 * H.runs : H.stage == 'B' ? kTicksPerSecond * 240 : kTicksPerSecond * 120;
     if (H.ticks > budget) return fail("timeout");
     if (H.loadPending) {
         H.loadPending = false;
@@ -200,7 +442,7 @@ int32_t botStep() {
     case S_CREATE: {
         if (const char* seed = getenv("BOT_SEED")) bot_set_seed((uint32_t)strtoul(seed, nullptr, 0));
         rd_game_params p = {};
-        snprintf(H.gameName, sizeof H.gameName, "examplegame");
+        snprintf(H.gameName, sizeof H.gameName, H.runs > 1 ? "examplegame%d" : "examplegame", H.run);
         p.name = H.gameName;
         p.expansion = 1;
         if (rd_game_create(H.server, &p, &H.game) != RD_OK) return fail("game create");
@@ -249,7 +491,12 @@ int32_t botStep() {
             H.level0 = me.level;
             if (me.life <= 0 || me.maxlife <= 0) return fail("life is not > 0 after load");
             printSpawnInfo(me);
-            next(H.stage == 'P' ? S_POTION : S_WALK);
+            if (H.stage == 'R') {
+                printf("[run] run %d/%d: joined game %s, character level %d, xp %u\n", H.run, H.runs, H.gameName, me.level, me.xp);
+                if (H.run > 1 && me.xp != H.runXpEnd) return fail("the character did not keep its experience from the previous game");
+                if (bot_level_id(H.gameName, H.charName) != kLevelTown) return fail("a new game does not start in town");
+            }
+            next(H.stage == 'P' ? S_POTION : H.stage == 'M' ? S_MOD : H.stage == 'L' ? S_LOOT : S_WALK);  // stages A, B and R walk to Blood Moor
         }
         break;
     case S_WALK: {  // goal: centre of Blood Moor, from the level table loaded with the map
@@ -309,7 +556,7 @@ int32_t botStep() {
             next(S_FIGHT);
             break;
         }
-        if (H.stage == 'B' && H.stepTicks % 8 == 0) {  // explore Blood Moor: its centre, then its four corners
+        if ((H.stage == 'B' || H.stage == 'R') && H.stepTicks % 8 == 0) {  // explore Blood Moor: its centre, then its four corners
             int gx = 0, gy = 0;
             const int which = H.goalIdx == 0 ? BOT_POINT_CENTRE : BOT_POINT_CORNER_MIN_X_MIN_Y + H.goalIdx - 1;
             if (!bot_level_point(H.gameName, H.charName, kLevelBloodMoor, which, &gx, &gy)) return fail("no Blood Moor level");
@@ -330,8 +577,23 @@ int32_t botStep() {
         if (H.attacked && (!t || t->life <= 0 || t->mode == 0 || t->mode == 12)) {
             printf("[bot] target dead (id=%u)\n", H.target);
             printf("[bot] xp before=%u after=%u level %d -> %d\n", H.xp0, me.xp, H.level0, me.level);
-            if (H.xp0 < me.xp) H.exitCode = 0;
-            else fail("xp did not increase");
+            if (H.xp0 >= me.xp) {
+                fail("xp did not increase");
+                leaveGame();
+                break;
+            }
+            H.xp0 = me.xp;
+            H.level0 = me.level;
+            if (++H.runKills < H.killsPerRun) {  // stage R: the next monster of this game
+                printf("[run] run %d/%d: %d of %d kills\n", H.run, H.runs, H.runKills, H.killsPerRun);
+                next(S_SEEK);
+                break;
+            }
+            if (H.stage == 'R') {
+                H.runXpEnd = me.xp;
+                printf("[run] run %d/%d done: %d kills, level %d, xp %u, leaving the game\n", H.run, H.runs, H.runKills, me.level, me.xp);
+            }
+            H.exitCode = 0;
             leaveGame();
             break;
         }
@@ -390,7 +652,18 @@ int32_t botStep() {
         }
         break;
     }
+    case S_MOD:
+        if (stepMod()) return 1;
+        break;
+    case S_LOOT:
+        if (stepLoot()) return 1;
+        break;
     case S_LEAVE:
+        if (H.stage == 'R' && H.run < H.runs && H.exitCode == 0) {
+            if (H.stepTicks > kTicksPerSecond * 10) return fail("the character did not leave the game");
+            if (H.left) startNextRun();
+            break;
+        }
         if (H.left || H.stepTicks > kTicksPerSecond * 3) return 1;
         break;
     }
@@ -403,7 +676,7 @@ void observe() {
     const int f = bot_game_frame(H.gameName);
     if (f < 0 || f == H.observedFrame) return;
     H.observedFrame = f;
-    const SimpleBotFrame info = {H.gameName, H.charName, f, (int)H.step, H.step == S_LEAVE};
+    const SimpleBotFrame info = {H.gameName, H.charName, f, (int)H.step, H.step == S_LEAVE, H.run, H.runs};
     H.observer->on_frame(H.observer->user, &info);
 }
 
@@ -483,9 +756,19 @@ int simple_bot_run(const SimpleBotObserver* observer) {
     }
     H.observer = observer;
     if (const char* s = getenv("BOT_STAGE")) H.stage = s[0];
-    if (H.stage != 'A' && H.stage != 'B' && H.stage != 'P') {
-        fprintf(stderr, "BOT_STAGE must be A, B or P\n");
+    if (H.stage != 'A' && H.stage != 'B' && H.stage != 'P' && H.stage != 'M' && H.stage != 'L' && H.stage != 'R') {
+        fprintf(stderr, "BOT_STAGE must be A, B, P, M, L or R\n");
         return 2;
+    }
+    if (H.stage == 'R') {
+        const long runs = getenv("BOT_RUNS") ? strtol(getenv("BOT_RUNS"), nullptr, 10) : 2;
+        const long kills = getenv("BOT_KILLS") ? strtol(getenv("BOT_KILLS"), nullptr, 10) : 10;
+        if (runs < 1 || runs > 20 || kills < 1 || kills > 100) {
+            fprintf(stderr, "BOT_RUNS must be 1..20 and BOT_KILLS 1..100\n");
+            return 2;
+        }
+        H.runs = (int)runs;
+        H.killsPerRun = (int)kills;
     }
     if (const char* p = getenv("BOT_PORT")) {
         const long port = strtol(p, nullptr, 10);

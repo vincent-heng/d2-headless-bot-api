@@ -23,18 +23,32 @@ One JSON file, written by the recorder ([`recorder/`](../recorder)) and read by 
 - `frames[]`: sorted by `t`. `a` is the index of the frame's area in `areas`. `x`, `y` are engine coordinates minus that area's origin. Life and mana are whole points. `mon` lists the monsters within 18 engine units of the player, with their real maximum life.
 - `events[]`: sorted by `t`, `a` as in frames.
   - `kill`: `type` (monster name), `xp`, `x`, `y`. The experience of a kill shows up in a later frame, so each experience gain is attached to the latest earlier kill that has none yet.
-  - `area`: `name`, when the character enters an area.
+  - `area`: `name`, when the character enters an area. Just before it, `leave`: `name` of the area left (same `t`: the headless server changes level within one frame, there is no loading screen to time; a real client would show one). The viewer logs them as "Left" and "Entered".
   - `level`: `lvl`, when the character reaches a new level.
   - `done`: `name`, the end of the run.
-  - The viewer also displays `potion` (`kind`: `hp` or `mp`), `chicken` and `loot` (`item`) events. They are optional; this recorder does not write them.
+  - `exit` and `join` (a recording of several games, `BOT_STAGE=R`): `name`, when the character leaves a game and when it joins the next one. They have the same `t`: the next game starts where the last one ended on the timeline, and its first area event follows. A new game starts in town again.
+  - `loot`: `item` (the item code, or `Item` in a schematic replay) and `q`, the item quality (1 low, 2 normal, 3 superior, 4 magic, 5 set, 6 rare, 7 unique, 8 crafted; 0 unknown), when a new item shows up in the character's bags (the recorder compares `bot_items` at every scan, every 5 engine frames; the starting kit is ignored). The viewer's **Items** menu shows all of them, only set, rare, unique and crafted ones, or none, in the log and in the counter.
+  - The viewer also displays `potion` (`kind`: `hp` or `mp`) and `chicken` events. They are optional; this recorder does not write them.
 
 ## Time and sampling
 
 - `t` is game seconds since the first frame: engine frames / 25. It does not depend on the speed of the run (`SPEED`, [`SPEED.md`](SPEED.md)).
 - The recorder scans the game every 5 engine frames (`BOT_REC_STRIDE`), and also whenever the bot moves to its next task. It stores a frame every 0.5 game seconds (`BOT_REC_STEP`) and always stores the final state.
 - It reads a collision window of 321 x 321 cells around the player once per game second and merges it into the map of the level, so the map grows as the character explores.
-- `BOT_REC_TITLE` is appended to the title; `BOT_REPLAY` is the output file (default `replay.json`).
+- `BOT_REC_TITLE` is appended to the title; `BOT_REPLAY` is the output file (default `replay.json`); `BOT_REC_SCHEMATIC=1` writes a schematic replay (last section).
 
 ## Validation
 
 `check_replay.py` fails when the version is not 1 or 2, an area's rows do not match `w` and `h`, frames are not sorted, a frame or event names an unknown area, or fewer than 95% of the frames stand on a walkable cell. It warns when an area is larger than 300 cells in one dimension.
+
+## Schematic replays and the replay bank
+
+Recorded as usual, a replay holds your game's own data: level names, monster names and the collision map of every level the character visited. With `BOT_REC_SCHEMATIC=1` the recorder writes none of it:
+
+- areas are called `Area <level id>` and monsters `Monster <class id>`;
+- `rows` is only a corridor, 3 cells wide on each side, along the path the character walked, in a box that is that path plus a margin of 4 cells. Every frame stands on a walkable cell by construction, and the viewer still draws walls as the character discovers them;
+- the only marks are `Spawn` or `Arrival` (first position in the area) and the exit to the next area; the level's warps are not written.
+
+What remains is the character's path, life, mana, experience, the monsters around it (class number, position, life) and the kills: numbers, not game files.
+
+[`replays/`](../replays) holds one such replay per class (Barbarian, Necromancer, Sorceress), each a few kilobytes, `RunsDemo.json` (the Barbarian kills 10 monsters, leaves, joins a new game with the same character and kills 10 more, `BOT_STAGE=R`), and `LootDemo.json`: the Sorceress dropping items of every quality at her feet and picking them up (`BOT_STAGE=L`), recorded with its `loot` events so that the Items menu has something to filter. Rebuild them with `scripts/record_bank.sh` (it needs your own game files, runs the example bot with a fixed seed per class, validates each replay and refuses one over 200 kB). The viewer's **Bank** menu loads them when the repository is served over HTTP (`python3 -m http.server`, then open `/viewer/replay_viewer.html`); from a `file://` page the browser blocks the request, and **Load replay** opens the same files.
