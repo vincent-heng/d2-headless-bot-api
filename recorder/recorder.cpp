@@ -34,6 +34,7 @@ struct Recorder {
     Replay replay;
     std::map<uint32_t, bool> seenItems;  // item ids already in the bags; a new one is a pickup
     bool itemsKnown = false;
+    int lastGold = -1;  // gold at the previous scan of this game; a rise is a pile picked up
     std::map<uint32_t, bool> dead;
     std::map<int, std::string> monsterNames;
     int firstFrame = -1, lastScan = -1, lastPhase = -1, lastCollision = -1000, lastWarpRead = -1000;
@@ -87,18 +88,21 @@ void scan(const SimpleBotFrame& f) {
         R.wall0 = wallS();
     }
     const double t = R.offset + (f.frame - R.firstFrame) / kFps;
-    const int lid = bot_level_id(f.game, f.charName);
-    if (lid <= 0) return;
+    const int elid = bot_level_id(f.game, f.charName);  // the engine's level id
+    if (elid <= 0) return;
+    // The replay's area key: one range of ids per game, so that two games never share a map even when their
+    // seeds, and so their levels, differ (the viewer shows the map of the current game only).
+    const int lid = (f.run - 1) * 1000 + elid;
     R.lastT = t;
     if (R.firstScanOfGame) {  // a game joined after the first: the time continues where the last game ended
         R.firstScanOfGame = false;
         if (f.runs > 1) addEvent(t, lid, "join", "Joined game " + std::to_string(f.run) + " of " + std::to_string(f.runs));
     }
     if (lid != R.lastLevelId) {
-        R.replay.setLevelName(lid, levelName(lid));
+        R.replay.setLevelName(lid, levelName(elid));
         // The headless server changes level within one frame (no loading screen), so "leave" and "area" carry
         // the same time; they are recorded as a pair so that a viewer can show the transition.
-        if (R.lastLevelId > 0) addEvent(t, R.lastLevelId, "leave", levelName(R.lastLevelId));
+        if (R.lastLevelId > 0) addEvent(t, R.lastLevelId, "leave", levelName(R.lastLevelId % 1000));
         addEvent(t, lid, "area", levelName(lid));
         R.lastLevelId = lid;
     }
@@ -108,16 +112,32 @@ void scan(const SimpleBotFrame& f) {
         for (int i = 0; i < n; i++) {
             if (R.seenItems[items[i].id]) continue;
             R.seenItems[items[i].id] = true;
-            if (!R.itemsKnown || items[i].loc == BIL_EQUIPPED) continue;  // the first read is the starting kit
+            // the first read is the starting kit, and the worn items settle in during the first seconds; later, anything
+            // new is a pickup, even one that went straight to a worn slot (arrows in a quiver)
+            if (!R.itemsKnown || (items[i].loc == BIL_EQUIPPED && f.frame - R.firstFrame < 75)) continue;
             ReplayEvent e;
             e.t = t;
             e.levelId = lid;
             e.kind = "loot";
-            e.item = R.schematic ? "Item" : items[i].code;
+            e.item = R.schematic ? "Item" : items[i].name[0] ? items[i].name : items[i].code;  // the name comes from your game files
             e.quality = items[i].quality;
             R.replay.addEvent(e);
         }
         R.itemsKnown = n >= 0;
+    }
+    {
+        BotStats gst = {};
+        if (bot_stats(f.game, f.charName, &gst)) {
+            if (R.lastGold >= 0 && gst.gold > R.lastGold) {
+                ReplayEvent e;
+                e.t = t;
+                e.levelId = lid;
+                e.kind = "gold";
+                e.amount = gst.gold - R.lastGold;
+                R.replay.addEvent(e);
+            }
+            R.lastGold = gst.gold;
+        }
     }
     R.replay.setArrival(lid, me.x, me.y);
     if (f.frame - R.lastCollision >= 25) {  // the map: one collision window per game second
@@ -130,7 +150,7 @@ void scan(const SimpleBotFrame& f) {
     if (!R.replay.hasWarps(lid) && f.frame - R.lastWarpRead >= 50) {
         R.lastWarpRead = f.frame;
         int xs[BOT_MAX_WARPS], ys[BOT_MAX_WARPS];
-        const int k = bot_level_warps(f.game, f.charName, lid, xs, ys, BOT_MAX_WARPS);
+        const int k = bot_level_warps(f.game, f.charName, elid, xs, ys, BOT_MAX_WARPS);
         if (k >= 0) {
             std::vector<std::pair<int, int>> warps;
             for (int q = 0; q < k; q++) warps.push_back({xs[q], ys[q]});
@@ -197,6 +217,7 @@ void onFrame(void*, const SimpleBotFrame* f) {
             R.dead.clear();
             R.seenItems.clear();
             R.itemsKnown = false;
+            R.lastGold = -1;
             R.runKills = 0;
             R.exited = false;
             R.firstScanOfGame = true;

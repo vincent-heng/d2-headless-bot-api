@@ -6,6 +6,7 @@ A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 
 - **Actions**: run to a location, attack a monster, drink a potion (client packets `0x03`, `0x06`, `0x26`).
 - **Item pickup**: `bot_ground_items` lists items on the ground and `bot_pickup_item` (packet `0x16`) picks one up; `BOT_STAGE=L` drops items of every quality and picks them all up.
 - **Runs**: the example bot can play several games in a row with the same character (kill monsters, leave, join a new game, repeat); see `BOT_STAGE=R` below. Monsters do not respawn inside a game, so a new game is what starts a run over.
+- **Real loot run and item names**: `BOT_STAGE=K` kills monsters, picks up gold and items they drop, and stops after 2 items; items carry their name (`BotItem.name`).
 - **World changes for mods and scenarios**: teleport, warp to another level of the act, spawn and remove chests and monsters, set life, mana and gold. They call the engine directly, not through packets, and each one is covered by the smoke test (`BOT_STAGE=M`).
 - **Reproducible maps**: `bot_set_seed` forces the map seed of the next games.
 - **Faster than real time**: `bot_set_frame_rate` and `bot_pump_pass` run a game several times faster than the game clock ([`docs/SPEED.md`](docs/SPEED.md)).
@@ -56,6 +57,7 @@ SPEED=10 scripts/run_example.sh Paladin 777   # about 10 times faster than real 
 scripts/run_recorder.sh replay.json           # record a run and validate the replay (a third argument picks the class)
 BOT_STAGE=M scripts/run_example.sh Sorceress  # try the world-changing calls: teleport, warp, chests, monsters, vitals, gold
 BOT_STAGE=R SPEED=10 RUN_TIMEOUT=900 scripts/run_example.sh Barbarian  # two games: 10 kills, leave, join a new game with the same character, 10 kills
+BOT_STAGE=K SPEED=10 RUN_TIMEOUT=900 scripts/run_example.sh Barbarian  # kill monsters, pick up their gold and 2 items
 BOT_STAGE=L scripts/run_example.sh Sorceress  # drop items of every quality, pick them up for real, check them in the bags
 scripts/record_bank.sh                        # re-record replays/ for Barbarian, Necromancer and Sorceress
 tests/smoke.sh                                # all of the above as one end-to-end test

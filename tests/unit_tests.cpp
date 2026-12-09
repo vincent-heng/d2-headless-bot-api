@@ -177,6 +177,11 @@ static void testReplay(const char* outPath) {
         const std::string lj = l.toJson("Loot", 25);
         CHECK(lj.find("\"k\":\"leave\",\"name\":\"Area 2\"") != std::string::npos);
         CHECK(lj.find("\"k\":\"loot\",\"item\":\"Item\",\"q\":7") != std::string::npos);
+        ReplayEvent gold = leave;
+        gold.kind = "gold";
+        gold.amount = 37;
+        l.addEvent(gold);
+        CHECK(l.toJson("Gold", 25).find("\"k\":\"gold\",\"amount\":37") != std::string::npos);
         ReplayEvent exitGame = leave, joinGame = leave;
         exitGame.kind = "exit";
         exitGame.name = "Left game 1 of 2, 10 kills";

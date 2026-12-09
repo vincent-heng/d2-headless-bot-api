@@ -211,7 +211,7 @@ std::string Replay::toJson(const std::string& title, double fps, bool schematic)
         static const Level kNoLevel;
         const Level& l = schematic ? kNoLevel : levels_.at(id);
         const Cut& c = cuts.at(id);
-        appendf(out, "%s{\"id\":%d,\"area\":", ai ? ",\n" : "", id);
+        appendf(out, "%s{\"id\":%d,\"g\":%d,\"area\":", ai ? ",\n" : "", id, id / 1000);  // g: the game of this area (stage R: one game per 1000 ids)
         out += quoted(levelName(id));
         appendf(out, ",\"origin\":[%d,%d],\"w\":%d,\"h\":%d,\"rows\":[\n", c.ox, c.oy, c.w, c.h);
         for (int j = 0; j < c.h; j++) out += "\"" + c.rows[j] + "\"" + (j + 1 < c.h ? ",\n" : "\n");
@@ -278,6 +278,8 @@ std::string Replay::toJson(const std::string& title, double fps, bool schematic)
             appendf(out, ",\"xp\":%d,\"x\":%.1f,\"y\":%.1f", e.xp, e.x - c.ox, e.y - c.oy);
         } else if (e.kind == "level") {
             appendf(out, ",\"lvl\":%d", e.lvl);
+        } else if (e.kind == "gold") {
+            appendf(out, ",\"amount\":%d", e.amount);
         } else if (e.kind == "loot") {
             out += ",\"item\":" + quoted(e.item);
             appendf(out, ",\"q\":%d", e.quality);

@@ -1,6 +1,6 @@
 {"v":2,"meta":{"title":"Example bot run, seed 12345, Sorceress, loot demo","fps":25},
 "areas":[
-{"id":1,"area":"Area 1","origin":[5649,5914],"w":10,"h":12,"rows":[
+{"id":1,"g":0,"area":"Area 1","origin":[5649,5914],"w":10,"h":12,"rows":[
 "1111111111",
 "1111011111",
 "1100000111",

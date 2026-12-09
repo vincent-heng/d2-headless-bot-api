@@ -88,6 +88,15 @@ class CheckReplay(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_gold_requirement_and_item_names(self):
+        d = good()
+        d["events"] += [{"t": 1.0, "a": 0, "k": "gold", "amount": 12}, {"t": 1.5, "a": 0, "k": "loot", "item": "Boots", "q": 2}]
+        ok = self.check_with(d, "--gold", "1")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn("gold: 1 pickups, 12 in all", ok.stdout)
+        self.assertIn("items picked up: Boots", ok.stdout)
+        self.assertNotEqual(self.check_with(d, "--gold", "2").returncode, 0)
+
     def test_runs_requirement(self):
         d = good()
         ev = []
@@ -123,7 +132,7 @@ class ReplayBank(unittest.TestCase):
 
     def files(self):
         names = sorted(n for n in os.listdir(BANK) if n.endswith(".json"))
-        self.assertEqual([n[:-5] for n in names], ["Barbarian", "LootDemo", "Necromancer", "RunsDemo", "Sorceress"])
+        self.assertEqual([n[:-5] for n in names], ["Barbarian", "LootDemo", "LootRun", "Necromancer", "RunsDemo", "Sorceress"])
         return [os.path.join(BANK, n) for n in names]
 
     def test_valid_and_small(self):
@@ -142,6 +151,11 @@ class ReplayBank(unittest.TestCase):
 
     def test_runs_demo_has_two_games_of_ten_kills(self):
         r = subprocess.run([sys.executable, CHECK, os.path.join(BANK, "RunsDemo.json"), "--runs", "2", "--kills", "10"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_loot_run_has_drops_and_gold(self):
+        r = subprocess.run([sys.executable, CHECK, os.path.join(BANK, "LootRun.json"), "--loot", "2", "--gold", "1"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
