@@ -77,6 +77,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <option value="Sorceress">Sorceress</option>
     <option value="LootDemo">Loot demo (item filter)</option>
     <option value="RunsDemo">Runs demo (two games)</option>
+    <option value="LootRun">Loot run (monster drops)</option>
   </select>
   <select id="loot" aria-label="Items picked up">
     <option value="all">Items: all</option>
@@ -151,7 +152,8 @@ function eventText(e) {
     case "done": return e.name || "Run ended";
     case "potion": return `Drank ${e.kind === "mp" ? "mana" : "health"} potion`;
     case "chicken": return "Left the game at low life";
-    case "loot": return `Picked up ${QUALITY_NAMES[e.q] ? QUALITY_NAMES[e.q] + " " : ""}${e.item}`;
+    case "gold": return `Picked up ${e.amount} gold`;
+    case "loot": return e.item === "Item" ? `Picked up ${QUALITY_NAMES[e.q] ? QUALITY_NAMES[e.q] + " " : ""}item` : `Picked up ${e.item}${e.q >= 4 && QUALITY_NAMES[e.q] ? " (" + QUALITY_NAMES[e.q] + ")" : ""}`;
     default: return e.k;
   }
 }
@@ -326,8 +328,13 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
-  const { a, b, index, k } = framesAt(time);
+  const at = framesAt(time);
+  const { a, b, index } = at;
   const areaA = areas[a.a || 0], areaB = areas[b.a || 0];
+  // A recording of several games (area "g"): only the current game's map, trail and marks are drawn, so a new
+  // game starts with a fresh map; the character does not glide from one game to the next.
+  const game = areaA.g || 0, inGame = (area) => (area.g || 0) === game;
+  const k = inGame(areaB) ? at.k : 0;
   // All areas share the engine coordinate system: origin = engine position of cell (0, 0).
   const worldX = (f, area) => f.x + area.ox, worldY = (f, area) => f.y + area.oy;
   const px = worldX(a, areaA) + (worldX(b, areaB) - worldX(a, areaA)) * k;
@@ -342,6 +349,7 @@ function draw() {
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   for (const area of areas) {
+    if (!inGame(area)) continue;
     for (const s of area.segments) {
       if (s[4] > time) continue;
       const p = project(s[0] + area.ox, s[1] + area.oy), q = project(s[2] + area.ox, s[3] + area.oy);
@@ -360,12 +368,13 @@ function draw() {
     for (let u = 1; u < n; u++) {
       ctx.globalAlpha = Math.max(0.25, 1 - (n - u) / 60);
       const fa = areas[frames[u - 1].a || 0], fb = areas[frames[u].a || 0];
+      if (!inGame(fa) || !inGame(fb)) continue;
       const p = project(worldX(frames[u - 1], fa), worldY(frames[u - 1], fa)), q = project(worldX(frames[u], fb), worldY(frames[u], fb));
       ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     const p = project(worldX(a, areaA), worldY(a, areaA)), q = project(px, py);
-    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();  // from the last frame to the player
   }
 
   // Marks (spawn, exits) of the areas visited so far.
@@ -373,7 +382,7 @@ function draw() {
   ctx.font = "12px Georgia, serif";
   ctx.textAlign = "center";
   for (const area of areas) {
-    if (!visited(area)) continue;
+    if (!visited(area) || !inGame(area)) continue;
     for (const m of area.marks || []) {
       const p = project(m.x + area.ox, m.y + area.oy);
       ctx.strokeStyle = ctx.fillStyle = cssVar("--gold");
@@ -412,7 +421,9 @@ function draw() {
     if (e.t > time) break;
     const age = time - e.t;
     if (e.k !== "kill" || e.x == null || age >= 3) continue;
-    const area = areas[e.a || 0], p = project(e.x + area.ox, e.y + area.oy);
+    const area = areas[e.a || 0];
+    if (!inGame(area)) continue;
+    const p = project(e.x + area.ox, e.y + area.oy);
     ctx.globalAlpha = 1 - age / 3;
     ctx.beginPath();
     ctx.moveTo(p[0] - 4, p[1] - 4); ctx.lineTo(p[0] + 4, p[1] + 4);
@@ -445,16 +456,17 @@ function syncLog() {
   while (n >= 0 && events[n].t > time) n--;
   if (n === eventIndex) return;
   eventIndex = n;
-  let kills = 0, potions = 0, loot = 0;
+  let kills = 0, potions = 0, loot = 0, gold = 0;
   logItems.forEach((li, j) => {
     li.classList.toggle("past", j <= n);
     li.classList.toggle("current", j === n);
     if (j <= n && events[j].k === "kill") kills++;
     if (j <= n && events[j].k === "potion") potions++;
     if (j <= n && events[j].k === "loot" && lootShown(events[j])) loot++;
+    if (j <= n && events[j].k === "gold") gold += events[j].amount;
   });
   if (n >= 0 && !logItems[n].hidden) logItems[n].scrollIntoView({ block: "nearest" });
-  $("counters").textContent = `${kills} kills, ${potions} potions, ${loot} items`;
+  $("counters").textContent = `${kills} kills, ${potions} potions, ${loot} items${gold ? ", " + gold + " gold" : ""}`;
 }
 
 function setPlaying(value) {

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "Source/globals/globals.h"
 #include "Source/D2Client/D2ClientStrc.h"
@@ -205,6 +206,52 @@ void utf16ToUtf8(const uint16_t* s, char* out, int cap) {
     out[n] = 0;
 }
 
+// The game's string for a string table index, as UTF-8 (empty when the index is 0 or unknown).
+std::string localeText(int idx) {
+    if (idx <= 0) return "";
+    const uint16_t* s = D2Lang::StrTable::strtable::GetLocaleString((uint16_t)idx);
+    char buf[96];
+    if (!s || !*s) return "";
+    utf16ToUtf8(s, buf, sizeof buf);
+    return buf;
+}
+
+// Name of an item as the game shows it, from the data tables: the unique or set name; the two words of a rare
+// name (D2UnitDataItemStrc rare prefix and suffix, RareAffix names); the magic prefix, base name and suffix;
+// else the base name from Items.txt (D2ItemsTxt::wNameStr). Superior and low quality items get a
+// "Superior" or "Low quality" prefix of this API (the game's own prefixes come from other tables).
+void itemName(D2UnitStrc* it, char out[64]) {
+    out[0] = 0;
+    auto* t = tables();
+    D2UnitDataItemStrc* d = it->pUnitData.pUnitDataItem;
+    if (!t || !d) return;
+    const D2ItemsTxt* base = D2Common::DATATBLS::ItemTbls::TXT_Items_GetLine(it->nClassId);
+    std::string name = base ? localeText(base->wNameStr) : "";
+    if (d->eQuality == 7 && t->pTxtUniqueItems && d->nFileIndex >= 0 && d->nFileIndex < t->nTxtUniqueItemsSize) {
+        const std::string u = localeText(t->pTxtUniqueItems[d->nFileIndex].wNameStr);
+        if (!u.empty()) name = u;
+    } else if (d->eQuality == 5 && t->pTxtSetItems && d->nFileIndex >= 0 && d->nFileIndex < t->nTxtSetItemsSize) {
+        const std::string s = localeText(t->pTxtSetItems[d->nFileIndex].stringId);
+        if (!s.empty()) name = s;
+    } else if (d->eQuality == 6 || d->eQuality == 8) {
+        auto* pre = d->wRarePrefix ? D2Common::DATATBLS::ItemTbls::TXT_RareAffixes_GetLine(d->wRarePrefix) : nullptr;
+        auto* suf = d->wRareSuffix ? D2Common::DATATBLS::ItemTbls::TXT_RareAffixes_GetLine(d->wRareSuffix) : nullptr;
+        const std::string r = (pre ? localeText(pre->wNameStrId) : "") + (pre && suf ? " " : "") + (suf ? localeText(suf->wNameStrId) : "");
+        if (!r.empty()) name = r;
+    } else if (d->eQuality == 4) {
+        auto* pre = d->wMagicPrefix[0] ? D2Common::DATATBLS::ItemTbls::TXT_magicaffixes_GetLine(d->wMagicPrefix[0]) : nullptr;
+        auto* suf = d->wMagicSuffix[0] ? D2Common::DATATBLS::ItemTbls::TXT_magicaffixes_GetLine(d->wMagicSuffix[0]) : nullptr;
+        if (pre) name = localeText(pre->wNameStr) + " " + name;
+        if (suf) name += " " + localeText(suf->wNameStr);
+    } else if (d->eQuality == 3) {
+        name = "Superior " + name;
+    } else if (d->eQuality == 1) {
+        name = "Low quality " + name;
+    }
+    snprintf(out, 64, "%s", name.c_str());
+}
+
+
 }  // namespace
 
 // ---- Self ------------------------------------------------------------------------------------
@@ -348,6 +395,7 @@ extern "C" int bot_items(const char* g, const char* c, BotItem* out, int cap) {
             memset(&b, 0, sizeof b);
             b.id = it->nUnitGUID;
             itemCodeAndQuality(it, b.code, &b.quality);
+            itemName(it, b.name);
             b.kind = bot_item_kind(b.code, &b.tier);
             const uint32_t m = it->eAnimMode.eItemMode;
             b.loc = m == kItemInContainer ? BIL_INVENTORY : m == kItemEquipped ? BIL_EQUIPPED : m == kItemInBelt ? BIL_BELT : BIL_OTHER;
@@ -374,6 +422,8 @@ extern "C" int bot_ground_items(const char* g, const char* c, int maxDist, BotGr
             BotGroundItem b = {};
             b.id = u->nUnitGUID;
             itemCodeAndQuality(u, b.code, &b.quality);
+            itemName(u, b.name);
+            b.qty = stat(u, kStatGold) > 0 ? stat(u, kStatGold) : 1;
             itemCell(u, &b.x, &b.y);
             if (within(tagPOINT{b.x, b.y}, me, maxDist)) out[n++] = b;
             return true;

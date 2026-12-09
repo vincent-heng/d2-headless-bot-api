@@ -88,6 +88,15 @@ class CheckReplay(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_gold_requirement_and_item_names(self):
+        d = good()
+        d["events"] += [{"t": 1.0, "a": 0, "k": "gold", "amount": 12}, {"t": 1.5, "a": 0, "k": "loot", "item": "Boots", "q": 2}]
+        ok = self.check_with(d, "--gold", "1")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn("gold: 1 pickups, 12 in all", ok.stdout)
+        self.assertIn("items picked up: Boots", ok.stdout)
+        self.assertNotEqual(self.check_with(d, "--gold", "2").returncode, 0)
+
     def test_runs_requirement(self):
         d = good()
         ev = []
@@ -123,7 +132,7 @@ class ReplayBank(unittest.TestCase):
 
     def files(self):
         names = sorted(n for n in os.listdir(BANK) if n.endswith(".json"))
-        self.assertEqual([n[:-5] for n in names], ["Barbarian", "LootDemo", "Necromancer", "RunsDemo", "Sorceress"])
+        self.assertEqual([n[:-5] for n in names], ["Barbarian", "LootDemo", "LootRun", "Necromancer", "RunsDemo", "Sorceress"])
         return [os.path.join(BANK, n) for n in names]
 
     def test_valid_and_small(self):
@@ -145,27 +154,20 @@ class ReplayBank(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    def test_no_game_names_and_corridor_maps(self):
+    def test_loot_run_has_drops_and_gold(self):
+        r = subprocess.run([sys.executable, CHECK, os.path.join(BANK, "LootRun.json"), "--loot", "2", "--gold", "1"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_bank_has_game_names_and_real_maps(self):
         for path in self.files():
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
             self.assertEqual(d["v"], 2)
-            for a in d["areas"]:
-                self.assertRegex(a["area"], r"^Area [0-9]+$")
-                for m in a["marks"]:
-                    self.assertRegex(m["label"], r"^(Spawn|Arrival|To Area [0-9]+)$")
-                walkable = sum(row.count("0") for row in a["rows"])
-                self.assertLess(walkable, 0.8 * a["w"] * a["h"], "the map of %s looks like a real level" % path)
-            for fr in d["frames"]:
-                for mon in fr["mon"]:
-                    self.assertRegex(mon[1], r"^Monster [0-9]+$")
-            for e in d["events"]:
-                if e["k"] == "kill":
-                    self.assertRegex(e["type"], r"^Monster [0-9]+$")
-                if e["k"] == "loot":
-                    self.assertEqual(e["item"], "Item")
-                if e["k"] in ("area", "leave"):
-                    self.assertRegex(e["name"], r"^Area [0-9]+$")
+            names = [a["area"] for a in d["areas"]]
+            self.assertIn("Rogue Encampment", names, path)
+            self.assertFalse(any(n.startswith("Area ") for n in names), path)
+
 
 
 if __name__ == "__main__":

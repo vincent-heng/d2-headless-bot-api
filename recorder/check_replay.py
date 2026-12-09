@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Validates a replay written by the recorder (format v1 or v2, docs/REPLAY_FORMAT.md).
 
-usage: check_replay.py <replay.json> [--loot N] [--runs N [--kills K]]
+usage: check_replay.py <replay.json> [--loot N] [--gold N] [--runs N [--kills K]]
 
 --loot N also requires at least N loot events that carry an item quality.
+--gold N also requires at least N gold pickup events (a rise of the gold stat).
 --runs N also requires N games (a "join" event each) with a "exit" event after each but the last, in time
 order; --kills K requires at least K kills in every game.
 
@@ -35,7 +36,7 @@ def run_segments(events):
     return joins, exits, kills
 
 
-def validate(d, min_loot=0, runs=0, min_kills=0):
+def validate(d, min_loot=0, runs=0, min_kills=0, min_gold=0):
     """Returns (errors, report lines) for a parsed replay."""
     err = []
     frames, events = d.get("frames") or [], d.get("events") or []
@@ -70,7 +71,15 @@ def validate(d, min_loot=0, runs=0, min_kills=0):
     loot = [e for e in events if e.get("k") == "loot" and isinstance(e.get("q"), int) and e["q"] > 0]
     if len(loot) < min_loot:
         err.append("only %d loot events with a quality (need %d)" % (len(loot), min_loot))
+    gold = [e for e in events if e.get("k") == "gold" and isinstance(e.get("amount"), int) and e["amount"] > 0]
+    if len(gold) < min_gold:
+        err.append("only %d gold pickups (need %d)" % (len(gold), min_gold))
     report = []
+    if gold:
+        report.append("gold: %d pickups, %d in all" % (len(gold), sum(e["amount"] for e in gold)))
+    names = [e["item"] for e in events if e.get("k") == "loot" and e.get("item")]
+    if names:
+        report.append("items picked up: %s" % ", ".join(names))
     if runs:
         joins, exits, kills = run_segments(events)
         if len(joins) != runs:
@@ -94,7 +103,7 @@ def validate(d, min_loot=0, runs=0, min_kills=0):
 
 
 def main(argv):
-    opts = {"--loot": 0, "--runs": 0, "--kills": 0}
+    opts = {"--loot": 0, "--runs": 0, "--kills": 0, "--gold": 0}
     rest = argv[2:]
     while rest:
         if len(rest) < 2 or rest[0] not in opts or not rest[1].isdigit():
@@ -109,7 +118,7 @@ def main(argv):
             d = json.load(f)
     except (OSError, ValueError) as e:
         sys.exit("CHECK FAIL: cannot read %s: %s" % (path, e))
-    err, report = validate(d, opts["--loot"], opts["--runs"], opts["--kills"])
+    err, report = validate(d, opts["--loot"], opts["--runs"], opts["--kills"], opts["--gold"])
     print("\n".join(report))
     print("file: %d bytes" % os.path.getsize(path))
     if err:

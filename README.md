@@ -6,18 +6,23 @@ A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 
 - **Actions**: run to a location, attack a monster, drink a potion (client packets `0x03`, `0x06`, `0x26`).
 - **Item pickup**: `bot_ground_items` lists items on the ground and `bot_pickup_item` (packet `0x16`) picks one up; `BOT_STAGE=L` drops items of every quality and picks them all up.
 - **Runs**: the example bot can play several games in a row with the same character (kill monsters, leave, join a new game, repeat); see `BOT_STAGE=R` below. Monsters do not respawn inside a game, so a new game is what starts a run over.
+- **Real loot run and item names**: `BOT_STAGE=K` kills monsters, picks up gold and items they drop, and stops after 2 items; items carry their name (`BotItem.name`).
 - **World changes for mods and scenarios**: teleport, warp to another level of the act, spawn and remove chests and monsters, set life, mana and gold. They call the engine directly, not through packets, and each one is covered by the smoke test (`BOT_STAGE=M`).
 - **Reproducible maps**: `bot_set_seed` forces the map seed of the next games.
 - **Faster than real time**: `bot_set_frame_rate` and `bot_pump_pass` run a game several times faster than the game clock ([`docs/SPEED.md`](docs/SPEED.md)).
 - **Example bot** ([`examples/simple_bot.cpp`](examples/simple_bot.cpp)): walks from town to Blood Moor and kills a monster, or drinks a potion. It is just enough to exercise the API.
-- **Recorder, viewer and replay bank**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline, with Pause, Restart and a speed control. [`replays/`](replays) holds one ready-made replay per class (Barbarian, Necromancer, Sorceress); they contain no game names or maps.
+- **Recorder, viewer and replay bank**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline, with Pause, Restart and a speed control. [`replays/`](replays) holds one ready-made replay per class (Barbarian, Necromancer, Sorceress) and three demos (runs, loot, a loot run). Their area, monster and item names and their maps come from the game, as in an online game guide: see [Replays](#replays-and-game-content).
 - **Level 1 saves** ([`saves/`](saves)): all seven classes (Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid and Assassin).
 
 The header can be used from C, C++ or any language with a C foreign function interface. All documentation is listed in [`docs/README.md`](docs/README.md).
 
+## Replays and game content
+
+The replays in [`replays/`](replays) were recorded from a game on a private server. They show names (areas such as Blood Moor, monsters, items) and a map of each area visited, taken from the game's data at run time, the way an online guide shows maps and item names. The project is unofficial and not affiliated with or endorsed by Blizzard Entertainment, and nothing is sold. The game files themselves (MPQ archives, data tables, sprites, sounds) are not in the repository and never will be. If you prefer replays without game names or maps, `BOT_REC_SCHEMATIC=1` or `scripts/record_bank.sh --schematic` writes them (docs/REPLAY_FORMAT.md). If a rights holder asks for these replays to be removed, they will be.
+
 ## Legal notice
 
-- **Bring your own game.** This repository contains no Blizzard files and no data extracted from them. You need your own legitimate copy of Diablo II and Lord of Destruction, patched to 1.14d.
+- **Bring your own game.** This repository contains no Blizzard program files and no game data files (MPQ archives, data tables, sprites). You need your own legitimate copy of Diablo II and Lord of Destruction, patched to 1.14d.
 - **Redivivus is a decompilation.** Redivivus describes itself as the shipped `Game.exe` recovered as C++ source. Its MIT license is a grant from the Redivivus authors; it cannot grant any right in Blizzard's own code. This repository only references Redivivus as a git submodule and contains none of its code.
 - **Do not distribute built binaries.** Programs built from this repository link that decompilation. Build them yourself, for your own use.
 - **Offline research only.** The server runs on your own machine, with your own characters. Never use this project on Battle.net, or on any server or service whose terms forbid automation.
@@ -56,8 +61,10 @@ SPEED=10 scripts/run_example.sh Paladin 777   # about 10 times faster than real 
 scripts/run_recorder.sh replay.json           # record a run and validate the replay (a third argument picks the class)
 BOT_STAGE=M scripts/run_example.sh Sorceress  # try the world-changing calls: teleport, warp, chests, monsters, vitals, gold
 BOT_STAGE=R SPEED=10 RUN_TIMEOUT=900 scripts/run_example.sh Barbarian  # two games: 10 kills, leave, join a new game with the same character, 10 kills
+BOT_STAGE=K SPEED=10 RUN_TIMEOUT=900 scripts/run_example.sh Barbarian  # kill monsters, pick up their gold and 2 items
 BOT_STAGE=L scripts/run_example.sh Sorceress  # drop items of every quality, pick them up for real, check them in the bags
-scripts/record_bank.sh                        # re-record replays/ for Barbarian, Necromancer and Sorceress
+scripts/record_bank.sh                        # re-record replays/: the three classes, the loot and runs demos
+scripts/record_bank.sh --schematic            # the same, without game names or maps, into replays/schematic/
 tests/smoke.sh                                # all of the above as one end-to-end test
 ```
 

@@ -10,3 +10,6 @@ d2game*/
 replay.json
 *.log
 __pycache__/
+
+# Schematic replays (scripts/record_bank.sh --schematic), kept for local use
+replays/schematic/

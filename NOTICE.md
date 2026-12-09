@@ -18,6 +18,6 @@ Redivivus describes itself as the shipped Diablo II `Game.exe` recovered as C++ 
 
 ## Game files and trademarks
 
-This project contains no game files, no data extracted from them and no Blizzard assets. You must provide your own legitimate Diablo II and Lord of Destruction 1.14d files. Monster and level names shown in replays are read from your own files at run time and are not stored in this repository.
+This project contains no game files (no MPQ archives, data tables, sprites or sounds) and no Blizzard program code. You must provide your own legitimate Diablo II and Lord of Destruction 1.14d files. The demo replays in `replays/` do contain a small amount of game content that was read at run time from the recorder's own copy of the game: area, monster and item names, and the walkable map of the areas visited, as an online game guide would show. They are published as an unofficial fan reference on a non-commercial basis, and will be removed on request of the rights holder. `scripts/record_bank.sh --schematic` records replays without any of it.
 
 Diablo II and Lord of Destruction are trademarks of Blizzard Entertainment. This project is not affiliated with or endorsed by Blizzard. Nothing here is legal advice.

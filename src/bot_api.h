@@ -108,6 +108,8 @@ typedef struct BotItem {
     int qty;       /* quantity stat (scrolls, tomes), 1 when the item has none */
     int durPct;    /* 100 * durability / max durability, -1 if the item has no durability */
     int quality;   /* 1 low, 2 normal, 3 superior, 4 magic, 5 set, 6 rare, 7 unique, 8 crafted (ItemQuality), 0 if unknown */
+    char name[64]; /* name as the game shows it, UTF-8: base item, with the magic affixes, the rare name, or the unique or
+                      set name; "" if the tables are not loaded. Read from the game's own data files at run time */
 } BotItem;
 
 typedef struct BotSkill {
@@ -130,6 +132,8 @@ typedef struct BotGroundItem {
     char code[5];  /* item code, NUL-terminated */
     int quality;   /* as BotItem.quality */
     int x, y;      /* engine coordinates */
+    int qty;       /* gold piles: the amount of gold, else 1 */
+    char name[64]; /* as BotItem.name */
 } BotGroundItem;
 int bot_ground_items(const char* gameName, const char* charName, int maxDist, BotGroundItem* out, int cap);
 
