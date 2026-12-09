@@ -41,7 +41,8 @@ static struct {
     char stage = 'A';
     uint32_t target = 0, xp0 = 0;
     int level0 = 0, sx = 0, sy = 0, hx = 0, hy = 0, steps = 0, fightTicks = 0;
-    bool seen = false, attacked = false;
+    bool seen = false, attacked = false, swung = false;
+    int lastAttack = 0;
     int lastx = 0, lasty = 0, stuck = 0, noPath = 0, goalIdx = 0;
 } H;
 
@@ -119,7 +120,7 @@ static void RD_CALL onLeave(void*, const rd_player_info*) { H.left = true; }
 
 static int32_t RD_CALL onTick(void*) {
     H.ticks++; H.stepTicks++;
-    const int budget = H.stage == 'A' ? 25 * 60 : 25 * 240;
+    const int budget = H.stage == 'A' ? 25 * 120 : 25 * 240;
     if (H.ticks > budget) { fail("timeout"); return 1; }
     if (H.loadPending) {
         H.loadPending = false;
@@ -268,10 +269,15 @@ static int32_t RD_CALL onTick(void*) {
             next(S_LEAVE);
             break;
         }
-        if (H.stepTicks % 10 == 1) {
-            bot_attack_unit(H.target);
-            if (!H.attacked) printf("[bot] attacking id=%u\n", H.target);
-            H.attacked = true;
+        {   // Send a new attack only after the previous one produced a swing (own mode 7 or 8) and that swing ended:
+            // resending mid-swing restarts it and the hit frame is never reached. Fallback: resend after 100 ticks.
+            const int mode = bot_self_mode(H.gameName, H.charName);
+            if (mode == 7 || mode == 8) H.swung = true;
+            else if (!H.attacked || H.swung || H.stepTicks - H.lastAttack > 100) {
+                bot_attack_unit(H.target);
+                if (!H.attacked) printf("[bot] attacking id=%u\n", H.target);
+                H.attacked = true; H.swung = false; H.lastAttack = H.stepTicks;
+            }
         }
         if (H.stepTicks % 50 == 0 && t) printf("[bot] fight: target life=%d mode=%d dist=(%d,%d) self life=%d\n", t->life, t->mode, t->x - me.x, t->y - me.y, me.life);
         break;
