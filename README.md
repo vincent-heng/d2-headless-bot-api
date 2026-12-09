@@ -24,12 +24,14 @@ scripts/build_redivivus.sh      # Redivivus pinned at 950fbe79b8ee, about 6 min,
 scripts/build.sh                # builds build/simple_bot and build/recorder_bot
 ```
 
+Nothing in the build touches your game files. You point at them only at run time (next section).
+
 The Redivivus commit is pinned on purpose: `bot_api.cpp` reads engine structs, and later commits of Redivivus change them (the link fails or the player is never seen). Redivivus is MIT licensed, "Copyright (c) 2026 the Redivivus contributors". If you already have a build of that exact commit, set `REDIVIVUS_SRC` (and `REDIVIVUS_BUILD`) instead.
 
-## Run
+## Run (step 3: point at your own game files)
 
 ```sh
-export D2_MPQ_DIR=/path/to/your/d2-1.14d
+export D2_MPQ_DIR=/path/to/your/d2-1.14d   # step 3, the only place: the folder with your patched 1.14d MPQs (d2data.mpq, d2exp.mpq, patch_d2.mpq, ...)
 scripts/run_example.sh Barbarian 12345       # class, map seed; exit code 0 = the monster was killed
 RD_STAGE=B scripts/run_example.sh            # explore Blood Moor and kill the first natural monster
 pip install mpyq && scripts/run_recorder.sh  # writes replay.json (names read from your own MPQ) and validates it
