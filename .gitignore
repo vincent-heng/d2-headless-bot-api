@@ -1,0 +1,16 @@
+build/
+# Game data is never committed: users provide their own Diablo II 1.14d files
+*.mpq
+*.dc6
+*.dcc
+*.tbl
+game/
+d2game*/
+# Generated from the user's game files
+replay_names.tsv
+replay.json
+*.o
+*.log
+node_modules/
+__pycache__/
+.env

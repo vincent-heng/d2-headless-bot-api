@@ -1,0 +1,3 @@
+[submodule "third_party/redivivus"]
+	path = third_party/redivivus
+	url = https://github.com/jaenster/redivivus.git
