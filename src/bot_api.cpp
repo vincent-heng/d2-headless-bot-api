@@ -84,7 +84,7 @@ extern "C" int bot_monsters(const char* g, const char* c, int maxDist, BotMonste
                 D2Common::Units::GetCoords(u, &pt);
                 const int dx = pt.x - me.x, dy = pt.y - me.y;
                 if (dx * dx + dy * dy > maxDist * maxDist || n >= cap) continue;
-                out[n++] = BotMonster{u->nUnitGUID, u->nClassId, pt.x, pt.y, stat(u, 6) >> 8, stat(u, 6), (int)u->eAnimMode.eMonsterMode};
+                out[n++] = BotMonster{u->nUnitGUID, u->nClassId, pt.x, pt.y, stat(u, 6) >> 8, stat(u, 6), (int)u->eAnimMode.eMonsterMode, stat(u, 7) >> 8};
             }
         }
         return 1;
@@ -168,6 +168,23 @@ extern "C" int bot_level_point(const char* g, const char* c, int levelId, int wh
         }
         return 0;
     });
+}
+
+// Every warp point of a level: sWarpCoordinates.nEntriesCount entries, anX/anY[0..n-1] (same source and units as bot_level_point which = 1).
+extern "C" int bot_level_warps(const char* g, const char* c, int levelId, int* xs, int* ys, int cap) {
+    int n = -1;
+    withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        D2RoomStrc* r = D2Common::Units::UNITS_GetRoom(p);
+        if (!r || !r->pRoomEx || !r->pRoomEx->pLevel) return 0;
+        for (D2DrlgLevelStrc* l = r->pRoomEx->pLevel; l; l = l->pLevelNext) {
+            if (l->eD2LevelId != levelId) continue;
+            n = l->sWarpCoordinates.nEntriesCount;
+            for (int i = 0; i < n && i < cap; i++) { xs[i] = l->sWarpCoordinates.anX[i]; ys[i] = l->sWarpCoordinates.anY[i]; }
+            return 1;
+        }
+        return 0;
+    });
+    return n;
 }
 
 // Collision grid around the player, in subtile coordinates. For each cell (x0+i, y0+j):

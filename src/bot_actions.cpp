@@ -12,8 +12,10 @@ static void sendUnit(uint8_t op, uint32_t guid) {
     g_send(m, sizeof m);
 }
 void bot_attack_unit(uint32_t guid) { sendUnit(0x06, guid); }
+// 0x26 use item at player coordinates: [op][guid][arg 0][unk 0] (PlayerMsg.cpp SCMD_0x26), the potion path.
+// 0x20 is for scrolls, books and quest items and fails the x,y range check with zero coordinates, so it never consumes a belt potion.
 void bot_use_potion(uint32_t item) {
-    uint8_t m[13] = {0x20, (uint8_t)item, (uint8_t)(item >> 8), (uint8_t)(item >> 16), (uint8_t)(item >> 24)};
+    uint8_t m[13] = {0x26, (uint8_t)item, (uint8_t)(item >> 8), (uint8_t)(item >> 16), (uint8_t)(item >> 24)};
     g_send(m, sizeof m);
 }
 

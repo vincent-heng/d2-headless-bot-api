@@ -1,8 +1,9 @@
 // Replay recorder around the example bot (examples/simple_bot.cpp is included unchanged and its main is renamed).
-// It wraps the server tick callback, samples through bot_api, and writes one replay JSON (REPLAY FORMAT v2,
-// see docs/REPLAY_FORMAT.md) when the run ends. Times are game seconds (tick count / 25).
+// It wraps the server tick callback, samples through bot_api once per game frame stride, and writes one replay JSON (REPLAY FORMAT v2,
+// see docs/REPLAY_FORMAT.md) when the run ends. Times are game seconds (engine frames / 25), independent of the run speed.
 // Build: scripts/build.sh (target recorder). Run: scripts/run_recorder.sh, then `python3 recorder/recorder.py check replay.json`.
 #include <redivivus/server.h>
+#include <time.h>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -18,6 +19,12 @@ static rd_result recCreate(const rd_server_config* c, const rd_realm_callbacks* 
     return rd_server_create(c, &g_realm, s);
 }
 #define rd_server_create recCreate
+// Per game frame sampling: the example bot calls bot_game_frame after every frame it runs (also in its faster-than-real-time
+// loop), so the call is redirected to a wrapper that samples on frame changes. The real function is reached through an asm label.
+extern "C" int real_game_frame(const char*) asm("bot_game_frame");
+static void recOnFrame(int frame);
+extern "C" int recGameFrame(const char* g) { const int f = real_game_frame(g); recOnFrame(f); return f; }
+#define bot_game_frame recGameFrame
 #define main simple_bot_main
 // Areas are recorded as they are visited; the run ends when the bot leaves the game.
 #include "simple_bot.cpp"
@@ -25,9 +32,12 @@ static rd_result recCreate(const rd_server_config* c, const rd_realm_callbacks* 
 #define REC_DONE_NAME "Kill target reached, leaving the game"
 #undef main
 #undef rd_server_create
+#undef bot_game_frame
 
 namespace {
-const double kFps = 25.0, kStep = 0.5;
+const double kFps = 25.0;           // engine frames per game second (time t = frames / 25, independent of wall-clock speed)
+double kStep = 0.5;                 // a frame is stored every kStep game seconds (env RD_REC_STEP)
+int kStride = 5;                    // monsters, level and events are scanned every kStride game frames (env RD_REC_STRIDE)
 const int kMonRange = 18, kWin = 160;  // monster radius, collision window half size around the player
 
 struct Mon { uint32_t id; int type, x, y, hp, mhp; };
@@ -36,12 +46,16 @@ struct Event { double t; int lvlId; std::string k; std::string type, name; int x
 
 std::vector<Frame> g_frames;
 std::vector<Event> g_events;
-std::map<uint32_t, int> g_maxhp;
 std::map<uint32_t, bool> g_dead;
 std::map<int, std::string> g_monName, g_lvlName;
 double g_next = 0;
 int g_lastLvlId = -1, g_lastLvl = 0;
 bool g_doneEv = false;
+int g_f0 = -1, g_lastFrame = -1, g_lastAcc = -1000, g_lastWarp = -1000, g_lastSt = -1;
+bool g_lastFin = false;
+// timing: wall clock of the first and last scan, scans done, time spent in sample()
+double g_wall0 = 0, g_wall1 = 0, g_inSample = 0; long g_samples = 0;
+double wallS() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
 void loadNames() {
     const char* p = getenv("RD_NAMES");
@@ -63,7 +77,8 @@ const int kDim = 3000;
 struct Lvl {
     int bx = 0, by = 0;
     std::vector<uint8_t> acc;
-    int warpX = -1, warpY = -1;     // first warp of the level (bot_level_point which = 1), engine coordinates
+    std::vector<std::pair<int,int>> warps;  // every warp of the level (bot_level_warps), engine coordinates
+    bool warpsRead = false;
     int spawnX = 0, spawnY = 0;     // first position seen in the level
     bool hasSpawn = false;
     // filled at the end
@@ -101,23 +116,24 @@ bool cutMap(Lvl& L) {
 
 void addEvent(double t, int lvlId, const char* k) { Event e; e.t = t; e.lvlId = lvlId; e.k = k; g_events.push_back(e); }
 
-void sample() {
+void sample(int frame) {
     BotSelf me = {};
     if (!H.gameName[0] || !bot_self(H.gameName, H.charName, &me)) return;
-    const double t = H.ticks / kFps;
+    if (g_f0 < 0) { g_f0 = frame; g_wall0 = wallS(); }
+    const double t = (frame - g_f0) / kFps;
     const int lid = bot_level_id(H.gameName, H.charName);
     if (lid <= 0) return;
     if (lid != g_lastLvlId) { addEvent(t, lid, "area"); g_events.back().name = nm(g_lvlName, lid); g_lastLvlId = lid; }
     Lvl& L = g_lvl[lid];
     if (!L.hasSpawn) { L.hasSpawn = true; L.spawnX = me.x; L.spawnY = me.y; }
-    if (H.ticks % 25 == 0) accumulate(lid, me.x, me.y);
-    if (L.warpX < 0 && H.ticks % 50 == 0) { int wx, wy; if (bot_level_point(H.gameName, H.charName, lid, 1, &wx, &wy)) { L.warpX = wx; L.warpY = wy; } }
+    if (frame - g_lastAcc >= 25) { g_lastAcc = frame; accumulate(lid, me.x, me.y); }
+    if (!L.warpsRead && frame - g_lastWarp >= 50) { g_lastWarp = frame; int xs[16], ys[16]; int k = bot_level_warps(H.gameName, H.charName, lid, xs, ys, 16); if (k >= 0) { L.warpsRead = true; fprintf(stderr, "[rec] level %d warps=%d\n", lid, k); for (int q = 0; q < k && q < 16; q++) L.warps.push_back({xs[q], ys[q]}); } }
     if (me.level != g_lastLvl) { if (g_lastLvl) { addEvent(t, lid, "level"); g_events.back().lvl = me.level; } g_lastLvl = me.level; }
     BotMonster ms[64];
     int n = bot_monsters(H.gameName, H.charName, kMonRange, ms, 64);
     if (n < 0) n = 0;
     for (int i = 0; i < n; i++) {
-        int& mx = g_maxhp[ms[i].id]; mx = std::max(mx, ms[i].life);
+        const int mx = ms[i].maxlife;
         const bool dead = ms[i].life <= 0 || ms[i].mode == 0 || ms[i].mode == 12;
         if (dead && !g_dead[ms[i].id] && mx > 0) {
             g_dead[ms[i].id] = true;
@@ -130,13 +146,23 @@ void sample() {
         BotStats st = {};
         if (!bot_stats(H.gameName, H.charName, &st)) st = {};
         Frame f = {t, lid, me.x, me.y, me.life, me.maxlife, st.mana, st.maxmana, (int)me.xp, me.level, {}};
-        for (int i = 0; i < n; i++) f.mon.push_back({ms[i].id, ms[i].type, ms[i].x, ms[i].y, std::max(ms[i].life, 0), g_maxhp[ms[i].id]});
+        for (int i = 0; i < n; i++) f.mon.push_back({ms[i].id, ms[i].type, ms[i].x, ms[i].y, std::max(ms[i].life, 0), ms[i].maxlife});
         g_frames.push_back(f);
     }
     if (!g_doneEv && REC_DONE) {
         addEvent(t, lid, "done"); g_events.back().name = REC_DONE_NAME;
         g_doneEv = true;
     }
+}
+
+void onFrame(int f) {
+    if (f < 0 || f == g_lastFrame) return;
+    const bool chg = (int)H.step != g_lastSt;  // always sample a state change (catches the final town entry)
+    if (g_lastFrame >= 0 && f - g_lastFrame < kStride && !chg) return;
+    g_lastFrame = f; g_lastSt = (int)H.step;
+    const double w = wallS();
+    sample(f);
+    g_wall1 = wallS(); g_inSample += g_wall1 - w; g_samples++;
 }
 
 void finish() {
@@ -156,8 +182,13 @@ void finish() {
     std::vector<int> order;
     for (auto& fr : g_frames) if (std::find(order.begin(), order.end(), fr.lvlId) == order.end() && cutMap(g_lvl[fr.lvlId])) order.push_back(fr.lvlId);
     for (size_t i = 0; i < order.size(); i++) g_lvl[order[i]].idx = (int)i;
-    fprintf(f, "{\"v\":2,\"meta\":{\"title\":\"Example bot kill run, seed %s\",\"fps\":%.0f},\n\"areas\":[\n",
-            getenv("RD_SEED") ? getenv("RD_SEED") : "default", kFps);
+    {
+        const double gs = g_frames.back().t, ws = g_wall1 - g_wall0;
+        fprintf(stderr, "[rec] timing: %zu frames stored, %ld scans, game %.1f s (%.0f engine frames), wall %.1f s, speed x%.1f, %.2f ms wall per engine frame, scans %.1f s (%.1f%%)\n",
+                g_frames.size(), g_samples, gs, gs * kFps, ws, ws > 0 ? gs / ws : 0.0, gs * kFps > 0 ? 1000.0 * ws / (gs * kFps) : 0.0, g_inSample, ws > 0 ? 100 * g_inSample / ws : 0.0);
+    }
+    fprintf(f, "{\"v\":2,\"meta\":{\"title\":\"Example bot kill run, seed %s%s\",\"fps\":%.0f},\n\"areas\":[\n",
+            getenv("RD_SEED") ? getenv("RD_SEED") : "default", getenv("RD_REC_TITLE") ? getenv("RD_REC_TITLE") : "", kFps);
     for (size_t ai = 0; ai < order.size(); ai++) {
         Lvl& L = g_lvl[order[ai]];
         fprintf(f, "%s{\"id\":%d,\"area\":\"%s\",\"origin\":[%d,%d],\"w\":%d,\"h\":%d,\"rows\":[\n", ai ? ",\n" : "", order[ai],
@@ -181,8 +212,8 @@ void finish() {
                 mark(g_frames[q].x, g_frames[q].y, ("To " + nm(g_lvlName, g_frames[q + 1].lvlId)).c_str(), "exit");
                 break;
             }
-        // First warp of the level from bot_level_point: not necessarily the exit the bot took.
-        if (L.warpX >= 0) mark(L.warpX, L.warpY, "Warp 0", "exit");
+        // Every warp of the level from bot_level_warps: not necessarily the exit the bot took.
+        for (size_t q = 0; q < L.warps.size(); q++) mark(L.warps[q].first, L.warps[q].second, ("Warp " + std::to_string(q)).c_str(), "exit");
         fprintf(f, "]}");
     }
     fprintf(f, "],\n\"frames\":[\n");
@@ -217,11 +248,15 @@ void finish() {
 
 static int32_t RD_CALL recTick(void* u) {
     int32_t r = g_origTick ? g_origTick(u) : 0;
-    sample();
+    if (H.gameName[0]) recOnFrame(real_game_frame(H.gameName));
     return r;
 }
 
+static void recOnFrame(int frame) { onFrame(frame); }
+
 int main() {
+    if (getenv("RD_REC_STEP")) kStep = atof(getenv("RD_REC_STEP"));
+    if (getenv("RD_REC_STRIDE")) kStride = std::max(1, atoi(getenv("RD_REC_STRIDE")));
     loadNames();
     int rc = simple_bot_main();
     finish();

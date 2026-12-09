@@ -23,7 +23,7 @@ Engine paths are relative to the `Source` directory of Redivivus at the pinned c
 | :-- | :-- | :-- |
 | `bot_move_to` | `03 xLo xHi yLo yHi` | `src/bot_actions.cpp`, accepted by the server |
 | `bot_attack_unit` | `06 type(u32=1) guid(u32)` | `D2Game/Player/PlayerMsg.cpp:200-228` dispatch, layout from `PlayerMsg.h` (`SCMD_0x06_LeftSkillOnEntity`); layout not re-read by me |
-| `bot_use_potion` | `20 itemGuid(u32) x(i32) y(i32)` | `D2Game/Player/PlayerMsg.h:308`; not exercised (character has no potion) |
+| `bot_use_potion` | `26 itemGuid(u32) arg(u32 = 0) unk(u32 = 0)` | `PlayerMsg.cpp` SCMD_0x26, the potion path. `20 itemGuid x y` is for scrolls, books and quest items and fails the x,y range check with zero coordinates, so it never consumes a belt potion |
 
 ## Level and skill facts (measured with the example bot)
 
@@ -69,7 +69,7 @@ Packet layouts read in `D2Game/Player/PlayerMsg.cpp` of the pinned commit (paths
 
 | Action | Packet | Source | Status |
 | :-- | :-- | :-- | :-- |
-| walk, attack, potion | as in the table above (`0x03`, `0x06`, `0x20`) | `PlayerMsg.cpp` | V (attack: kills; potion: not needed, life never fell under 80 in the runs) |
+| walk, attack, potion | as in the table above (`0x03`, `0x06`, `0x26`) | `PlayerMsg.cpp` | V (attack: kills; potion: not needed, life never fell under 80 in the runs) |
 | select left skill | `3C (skillId \| 0x80000000) u32, owner 0xFFFFFFFF u32` | `PlayerMsg.cpp:3671-3693` (`SCMD_0x3C_SelectSkill`) | V for Attack (id 0); other skills G |
 | spend skill point | `3B skillId u16` | `PlayerMsg.cpp:3622` | G, no unspent point in any run |
 | spend stat point | `3A statId u8, extra u8` (low byte stat, high byte count - 1) | `PlayerMsg.cpp:3597-3610`; stat ids str 0, ene 1, dex 2, vit 3 | G |
@@ -92,3 +92,5 @@ Skill ids (Skills.txt rows, checked in the game's Skills.txt): Attack 0, Bash 12
 `bot_api.cpp` includes engine headers and must be compiled against the same Redivivus commit the library was built from (pinned in `third_party/redivivus`, see README). `scripts/build.sh` takes the compile flags from the library's own `ninja` rule, so nothing is hand-copied. Two bots on the same port at once fail to join: run them one after the other (the example bot takes `RD_PORT`).
 Not implemented or not read: flying and burrowed monster states, repair price and vendor shopping, potion effect state, ping (0 on loopback), chests and pickup, ranged versus wall blocking.
 Attack cadence tip: send a new attack command only after the previous one produced a swing (own mode 7 or 8, `bot_self_mode`) and that swing ended; resending mid-swing restarts it and the hit frame is never reached.
+
+`bot_level_warps(game, char, levelId, xs, ys, cap)`: all warp points of a level, `sWarpCoordinates.nEntriesCount` entries from `anX/anY[0..n-1]` (same level chain walk and units as `bot_level_point(which=1)`). Returns the warp count (may exceed `cap`), -1 if the level is not found. `BotMonster.maxlife` (last field) is stat 7 (maxhp) >> 8, same shift as `life`.

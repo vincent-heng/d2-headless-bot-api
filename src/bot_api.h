@@ -20,6 +20,7 @@ struct BotMonster {
     int life;          // stat value >> 8 (shift under test, see API_NOTES.md); <= 0 when dead
     int lifeRaw;       // raw stat value
     int mode;          // anim mode (0 = death, 12 = dead)
+    int maxlife;       // real max life, stat 7 (maxhp) >> 8, same shift as life
 };
 
 // ---- G0 extensions (all server thread, in-process; sources in API_NOTES.md) ----
@@ -71,13 +72,15 @@ extern "C" int bot_level_id(const char* gameName, const char* charName);  // eD2
 extern "C" int bot_skill_town(int skill);                                // Skills.txt town column (1 = usable in town)
 extern "C" void bot_dump_levels(const char* gameName, const char* charName);
 extern "C" int bot_level_point(const char* gameName, const char* charName, int levelId, int which, int* x, int* y);  // which 0 = centre, 1 = first warp
+// All warp points of a level (same coordinates as which = 1). Writes up to cap points; returns the level's warp count (may exceed cap), -1 if the level is not found.
+extern "C" int bot_level_warps(const char* gameName, const char* charName, int levelId, int* xs, int* ys, int cap);
 
 // Actions: build the client packet and hand it to the sender installed by the host.
 typedef void (*BotSendFn)(const uint8_t* data, size_t n);
 void bot_set_sender(BotSendFn fn);
 void bot_move_to(int x, int y);                // 0x03 run to location
 void bot_attack_unit(uint32_t monsterGuid);    // 0x06 left skill on entity (type 1 = monster)
-void bot_use_potion(uint32_t itemGuid);        // 0x20 use item (potion from belt/inventory)
+void bot_use_potion(uint32_t itemGuid);        // 0x26 use item at player coords (potion from belt/inventory); 0x20 is for scrolls and books and needs x,y
 
 // Collision around (x0,y0), w*h cells: 0 unknown, 1 blocked, 2 free (only rooms near the player are loaded).
 extern "C" int bot_collision(const char* gameName, const char* charName, int x0, int y0, int w, int h, uint8_t* out);
