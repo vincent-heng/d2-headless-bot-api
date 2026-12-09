@@ -8,7 +8,7 @@ A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 
 - **Faster than real time**: `bot_set_frame_rate` and `bot_pump_pass` run a game several times faster than the game clock ([`docs/SPEED.md`](docs/SPEED.md)).
 - **Example bot** ([`examples/simple_bot.cpp`](examples/simple_bot.cpp)): walks from town to Blood Moor and kills a monster, or drinks a potion. It is just enough to exercise the API.
 - **Recorder and viewer**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline.
-- **Level 1 saves** ([`saves/`](saves)): Amazon, Paladin, Barbarian, Druid and Assassin.
+- **Level 1 saves** ([`saves/`](saves)): all seven classes (Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid and Assassin).
 
 The header can be used from C, C++ or any language with a C foreign function interface. All documentation is listed in [`docs/README.md`](docs/README.md).
 

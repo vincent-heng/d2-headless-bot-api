@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: D2_MPQ_DIR=<your 1.14d folder> scripts/run_example.sh [class] [seed]
-#   class: Amazon, Paladin, Barbarian (default), Druid or Assassin; seed: map seed (default 12345)
+#   class: Amazon, Sorceress, Necromancer, Paladin, Barbarian (default), Druid or Assassin; seed: map seed (default 12345)
 #   BOT_STAGE=A|B|P selects the task (see examples/simple_bot.cpp); SPEED=4|7|10 runs faster than real
 #   time (docs/SPEED.md). Exit code 0 = the task succeeded.
 set -uo pipefail
