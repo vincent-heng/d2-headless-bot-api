@@ -17,6 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -58,6 +59,8 @@ struct Bot {
     int level0 = 0, steps = 0;
     bool attacked = false, swung = false;
     int lastAttack = 0;
+    int fightX = 0, fightY = 0, fightStill = 0;  // own position in S_FIGHT, and steps without moving
+    std::vector<uint32_t> ignored;               // targets given up on (unreachable), skipped by S_SEEK
     int lastx = 0, lasty = 0, stuck = 0, noPath = 0, goalIdx = 0;
     int observedFrame = -1;
 };
@@ -152,6 +155,13 @@ void leaveGame() {
 void printSpawnInfo(const BotSelf& me) {
     printf("[bot] self pos=(%d,%d) life=%d/%d level=%d xp=%u\n", me.x, me.y, me.life, me.maxlife, me.level, me.xp);
     printf("[bot] level id=%d, skill 0 (Attack) town flag=%d\n", bot_level_id(H.gameName, H.charName), bot_skill_town(0));
+    // Skills the character can use: hard points or a bonus (the Sorceress and Necromancer start with one
+    // level of Fire Bolt or Raise Skeleton from their staff or wand).
+    BotSkill skills[64];
+    const int nSkills = bot_skills(H.gameName, H.charName, skills, 64);
+    for (int i = 0; i < nSkills; i++)
+        if (skills[i].level + skills[i].bonus > 0)
+            printf("[bot] skill id=%d points=%d bonus=%d\n", skills[i].id, skills[i].level, skills[i].bonus);
     bot_dump_levels(H.gameName, H.charName);
     uint32_t seedLow = 0, seedHigh = 0;
     int wx = 0, wy = 0, bx = 0, by = 0;
@@ -279,6 +289,7 @@ int32_t botStep() {
         for (int i = 0; i < n; i++) {
             if (ms[i].life <= 0 || ms[i].mode == 0 || ms[i].mode == 12) continue;
             if (H.stage == 'A' && ms[i].id != H.target) continue;
+            if (std::find(H.ignored.begin(), H.ignored.end(), ms[i].id) != H.ignored.end()) continue;
             BotMonsterInfo mi;  // town NPCs are monsters too, and can stand next to the town exit
             if (!bot_monster_info(H.gameName, H.charName, ms[i].id, &mi) || mi.npc || mi.alignment != 0) continue;
             const long d = dist2(ms[i].x, ms[i].y, me.x, me.y);
@@ -291,6 +302,10 @@ int32_t botStep() {
             if (bot_monster_hp_range(m.type, &lo, &hi))
                 printf("[bot] life check: raw=%d raw>>8=%d maxlife=%d MonStats.txt HP (Normal) min=%d max=%d\n", m.lifeRaw, m.life, m.maxlife, lo, hi);
             printf("[bot] target id=%u type=%d pos=(%d,%d) life=%d, self=(%d,%d)\n", m.id, m.type, m.x, m.y, m.life, me.x, me.y);
+            H.attacked = H.swung = false;
+            H.fightX = me.x;
+            H.fightY = me.y;
+            H.fightStill = 0;
             next(S_FIGHT);
             break;
         }
@@ -320,10 +335,25 @@ int32_t botStep() {
             leaveGame();
             break;
         }
+        // An attack makes the character walk to its target first, but some targets cannot be reached (seen
+        // once in 120 runs at x10: a monster 55 cells away that the character never walked towards, until the
+        // run timed out). Out of melee range, neither moving nor swinging for about 4 seconds (200 steps at
+        // two steps per frame): give up on that target.
+        const int mode = bot_self_mode(H.gameName, H.charName);
+        if (me.x != H.fightX || me.y != H.fightY || mode == 7 || mode == 8) H.fightStill = 0;
+        else H.fightStill++;
+        H.fightX = me.x;
+        H.fightY = me.y;
+        if (t && dist2(t->x, t->y, me.x, me.y) > 3 * 3 && H.fightStill > kTicksPerSecond * 8) {
+            printf("[bot] giving up on target id=%u: no progress at distance (%d,%d)\n", H.target, t->x - me.x, t->y - me.y);
+            if (H.stage == 'A') return fail("the spawned monster cannot be reached");
+            H.ignored.push_back(H.target);
+            next(S_SEEK);
+            break;
+        }
         // Send a new attack only after the previous one produced a swing (own mode 7 or 8) and that swing
         // ended: resending mid-swing restarts it and the hit frame is never reached. Fallback: resend after
         // 100 steps.
-        const int mode = bot_self_mode(H.gameName, H.charName);
         if (mode == 7 || mode == 8) H.swung = true;
         else if (!H.attacked || H.swung || H.stepTicks - H.lastAttack > 100) {
             bot_attack_unit(H.target);
