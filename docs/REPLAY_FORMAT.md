@@ -23,10 +23,11 @@ One JSON file, written by the recorder ([`recorder/`](../recorder)) and read by 
 - `frames[]`: sorted by `t`. `a` is the index of the frame's area in `areas`. `x`, `y` are engine coordinates minus that area's origin. Life and mana are whole points. `mon` lists the monsters within 18 engine units of the player, with their real maximum life.
 - `events[]`: sorted by `t`, `a` as in frames.
   - `kill`: `type` (monster name), `xp`, `x`, `y`. The experience of a kill shows up in a later frame, so each experience gain is attached to the latest earlier kill that has none yet.
-  - `area`: `name`, when the character enters an area.
+  - `area`: `name`, when the character enters an area. Just before it, `leave`: `name` of the area left (same `t`: the headless server changes level within one frame, there is no loading screen to time; a real client would show one). The viewer logs them as "Left" and "Entered".
   - `level`: `lvl`, when the character reaches a new level.
   - `done`: `name`, the end of the run.
-  - The viewer also displays `potion` (`kind`: `hp` or `mp`), `chicken` and `loot` (`item`) events. They are optional; this recorder does not write them.
+  - `loot`: `item` (the item code, or `Item` in a schematic replay) and `q`, the item quality (1 low, 2 normal, 3 superior, 4 magic, 5 set, 6 rare, 7 unique, 8 crafted; 0 unknown), when a new item shows up in the character's bags (the recorder compares `bot_items` once per game second; the starting kit is ignored). The viewer's **Items** menu shows all of them, only set, rare, unique and crafted ones, or none, in the log and in the counter.
+  - The viewer also displays `potion` (`kind`: `hp` or `mp`) and `chicken` events. They are optional; this recorder does not write them.
 
 ## Time and sampling
 

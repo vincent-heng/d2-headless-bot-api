@@ -110,7 +110,7 @@ class ReplayBank(unittest.TestCase):
             for e in d["events"]:
                 if e["k"] == "kill":
                     self.assertRegex(e["type"], r"^Monster [0-9]+$")
-                if e["k"] == "area":
+                if e["k"] in ("area", "leave"):
                     self.assertRegex(e["name"], r"^Area [0-9]+$")
 
 

@@ -278,6 +278,9 @@ std::string Replay::toJson(const std::string& title, double fps, bool schematic)
             appendf(out, ",\"xp\":%d,\"x\":%.1f,\"y\":%.1f", e.xp, e.x - c.ox, e.y - c.oy);
         } else if (e.kind == "level") {
             appendf(out, ",\"lvl\":%d", e.lvl);
+        } else if (e.kind == "loot") {
+            out += ",\"item\":" + quoted(e.item);
+            appendf(out, ",\"q\":%d", e.quality);
         } else {
             out += ",\"name\":" + quoted(e.name);
         }

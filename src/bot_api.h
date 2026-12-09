@@ -107,6 +107,7 @@ typedef struct BotItem {
     int bodyLoc;   /* equipped items: body location, else 0 */
     int qty;       /* quantity stat (scrolls, tomes), 1 when the item has none */
     int durPct;    /* 100 * durability / max durability, -1 if the item has no durability */
+    int quality;   /* 1 low, 2 normal, 3 superior, 4 magic, 5 set, 6 rare, 7 unique, 8 crafted (ItemQuality), 0 if unknown */
 } BotItem;
 
 typedef struct BotSkill {

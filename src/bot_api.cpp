@@ -344,6 +344,7 @@ extern "C" int bot_items(const char* g, const char* c, BotItem* out, int cap) {
             b.qty = stat(it, kStatQuantity);
             if (b.qty < 1) b.qty = 1;
             b.durPct = durPct(it);
+            b.quality = it->pUnitData.pUnitDataItem ? (int)it->pUnitData.pUnitDataItem->eQuality : 0;
         }
         return n;
     });

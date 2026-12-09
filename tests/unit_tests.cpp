@@ -156,6 +156,25 @@ static void testReplay(const char* outPath) {
         same.addFrame({0.5, 2, 10, 10, 1, 1, 1, 1, 0, 1, {}});  // same cell twice: no division by zero
         CHECK(same.toJson("same", 25, true).find("\"w\":9,\"h\":9") != std::string::npos);
     }
+    {  // loot and leave events
+        Replay l = sampleReplay();
+        ReplayEvent leave;
+        leave.t = 1.0;
+        leave.levelId = 2;
+        leave.kind = "leave";
+        leave.name = "Area 2";
+        l.addEvent(leave);
+        ReplayEvent loot;
+        loot.t = 1.5;
+        loot.levelId = 2;
+        loot.kind = "loot";
+        loot.item = "Item";
+        loot.quality = 7;
+        l.addEvent(loot);
+        const std::string lj = l.toJson("Loot", 25);
+        CHECK(lj.find("\"k\":\"leave\",\"name\":\"Area 2\"") != std::string::npos);
+        CHECK(lj.find("\"k\":\"loot\",\"item\":\"Item\",\"q\":7") != std::string::npos);
+    }
     Replay empty;
     CHECK(empty.toJson("t", 25).find("\"areas\":[\n]") != std::string::npos);
     if (outPath) {

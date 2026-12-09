@@ -60,6 +60,7 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 | Item location | Item animation mode: 0 container, 1 equipped, 2 belt (`d2_enums.h:3100-3108`) | Verified |
 | Inventory cell, belt column | `pPath.pStaticPath` to `D2StaticPathStrc.nPosX/nPosY` (`D2Common/D2Common.h:7680-7685`, read through a local mirror struct) | Verified for the first belt row (column = x); other rows Guess |
 | Body location | `D2UnitDataItemStrc::eBodyLoc` (`D2Common/Unit.h:129`) | Verified: weapon 4, shield 5 |
+| Item quality | `D2UnitDataItemStrc::eQuality` (`D2Common/D2Common.h:7953`), values from `d2_enums.h:3236-3245` | Layout read: not checked in a run (the starting items are all normal or low quality) |
 | Item kind and tier | `bot_item_kind`, Misc.txt codes | Verified for `hp1`, `tsc`, `isc` in runs; the other codes are covered by unit tests of the table only |
 | Skills and hard points | `pSkillsList->pFirstSkill`, `D2SkillStrc::pNext/pRecord/nLevel` (`D2Common/D2SkillStrc.h:23-40`), id `D2SkillsTxt::skill` | Verified: ids 0-5 and 217-220 at level 1 |
 | Skill bonus | `D2Common::Skills::GetSkillBonus` (items, shrines, +all skills), not the raw `nLevelBonus` field | Seen |

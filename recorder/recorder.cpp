@@ -32,6 +32,9 @@ struct Recorder {
     int stride = 5;     // engine frames between scans
     bool schematic = false;  // no names and no map from the game files
     Replay replay;
+    std::map<uint32_t, bool> seenItems;  // item ids already in the bags; a new one is a pickup
+    bool itemsKnown = false;
+    int lastItemRead = -1000;
     std::map<uint32_t, bool> dead;
     std::map<int, std::string> monsterNames;
     int firstFrame = -1, lastScan = -1, lastPhase = -1, lastCollision = -1000, lastWarpRead = -1000;
@@ -85,8 +88,29 @@ void scan(const SimpleBotFrame& f) {
     if (lid <= 0) return;
     if (lid != R.lastLevelId) {
         R.replay.setLevelName(lid, levelName(lid));
+        // The headless server changes level within one frame (no loading screen), so "leave" and "area" carry
+        // the same time; they are recorded as a pair so that a viewer can show the transition.
+        if (R.lastLevelId > 0) addEvent(t, R.lastLevelId, "leave", levelName(R.lastLevelId));
         addEvent(t, lid, "area", levelName(lid));
         R.lastLevelId = lid;
+    }
+    if (f.frame - R.lastItemRead >= 25) {  // pickups: items that were not in the bags at the previous read
+        R.lastItemRead = f.frame;
+        BotItem items[64];
+        const int n = bot_items(f.game, f.charName, items, 64);
+        for (int i = 0; i < n; i++) {
+            if (R.seenItems[items[i].id]) continue;
+            R.seenItems[items[i].id] = true;
+            if (!R.itemsKnown || items[i].loc == BIL_EQUIPPED) continue;  // the first read is the starting kit
+            ReplayEvent e;
+            e.t = t;
+            e.levelId = lid;
+            e.kind = "loot";
+            e.item = R.schematic ? "Item" : items[i].code;
+            e.quality = items[i].quality;
+            R.replay.addEvent(e);
+        }
+        R.itemsKnown = n >= 0;
     }
     R.replay.setArrival(lid, me.x, me.y);
     if (f.frame - R.lastCollision >= 25) {  // the map: one collision window per game second

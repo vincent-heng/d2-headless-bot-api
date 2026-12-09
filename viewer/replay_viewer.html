@@ -52,6 +52,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #message { position: absolute; left: 12px; right: 12px; bottom: 12px; color: var(--hp); }
 #log { margin: 0; padding: 6px 0; list-style: none; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); font-size: 13px; }
 #log li { display: grid; grid-template-columns: 44px 1fr; padding: 3px 12px; color: var(--dim); cursor: pointer; }
+#log li[hidden] { display: none; }
 #log li.past { color: var(--ink); }
 #log li.current { background: var(--line); }
 #log time { color: var(--gold); font-variant-numeric: tabular-nums; }
@@ -74,6 +75,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <option value="Barbarian">Barbarian</option>
     <option value="Necromancer">Necromancer</option>
     <option value="Sorceress">Sorceress</option>
+  </select>
+  <select id="loot" aria-label="Items picked up">
+    <option value="all">Items: all</option>
+    <option value="important">Items: set, rare, unique</option>
+    <option value="none">Items: none</option>
   </select>
   <button id="demo">Demo</button>
 </header>
@@ -121,6 +127,15 @@ let eventIndex = -2;   // last event at or before `time`; -2 forces a refresh
 let zoom = 9;          // pixels per cell
 let lastTimestamp = 0;
 
+// Item quality ("q" of a loot event, the ItemQuality of the engine). Set, rare, unique and crafted items are
+// the "important" ones of the item filter; an event without a quality counts as not important.
+const QUALITY_NAMES = { 1: "low quality", 2: "", 3: "superior", 4: "magic", 5: "set", 6: "rare", 7: "unique", 8: "crafted" };
+const lootShown = (e) => {
+  if (e.k !== "loot") return true;
+  const mode = $("loot").value;
+  return mode === "all" || (mode === "important" && e.q >= 5 && e.q <= 8);
+};
+
 // Text of an event in the log. "potion", "chicken" and "loot" are optional kinds (the demo writes
 // "potion"; the recorder of this repository does not write them).
 function eventText(e) {
@@ -128,10 +143,11 @@ function eventText(e) {
     case "kill": return `Killed ${e.type} (+${e.xp} xp)`;
     case "level": return `Reached level ${e.lvl}`;
     case "area": return `Entered ${e.name}`;
+    case "leave": return `Left ${e.name}`;
     case "done": return e.name || "Run ended";
     case "potion": return `Drank ${e.kind === "mp" ? "mana" : "health"} potion`;
     case "chicken": return "Left the game at low life";
-    case "loot": return `Picked up ${e.item}`;
+    case "loot": return `Picked up ${QUALITY_NAMES[e.q] ? QUALITY_NAMES[e.q] + " " : ""}${e.item}`;
     default: return e.k;
   }
 }
@@ -279,6 +295,7 @@ function load(o) {
     const li = document.createElement("li"), when = document.createElement("time");
     when.textContent = formatTime(e.t);
     li.append(when, eventText(e));  // text nodes only: names from a replay are never parsed as HTML
+    li.hidden = !lootShown(e);
     li.onclick = () => { time = e.t; setPlaying(false); };
     log.append(li);
     return li;
@@ -424,15 +441,16 @@ function syncLog() {
   while (n >= 0 && events[n].t > time) n--;
   if (n === eventIndex) return;
   eventIndex = n;
-  let kills = 0, potions = 0;
+  let kills = 0, potions = 0, loot = 0;
   logItems.forEach((li, j) => {
     li.classList.toggle("past", j <= n);
     li.classList.toggle("current", j === n);
     if (j <= n && events[j].k === "kill") kills++;
     if (j <= n && events[j].k === "potion") potions++;
+    if (j <= n && events[j].k === "loot" && lootShown(events[j])) loot++;
   });
-  if (n >= 0) logItems[n].scrollIntoView({ block: "nearest" });
-  $("counters").textContent = `${kills} kills, ${potions} potions`;
+  if (n >= 0 && !logItems[n].hidden) logItems[n].scrollIntoView({ block: "nearest" });
+  $("counters").textContent = `${kills} kills, ${potions} potions, ${loot} items`;
 }
 
 function setPlaying(value) {
@@ -460,6 +478,10 @@ function tick(timestamp) {
 
 $("play").onclick = () => { if (time >= duration) time = 0; setPlaying(!playing); };
 $("timeline").oninput = (e) => { time = (e.target.value / 1000) * duration; };
+$("loot").onchange = () => {  // show or hide the item pickups in the log and the counter
+  logItems.forEach((li, j) => { li.hidden = !lootShown(events[j]); });
+  eventIndex = -2;
+};
 $("restart").onclick = () => { time = 0; setPlaying(true); };  // back to the start, and play
 $("demo").onclick = () => load(demoReplay());
 // Replay bank: replays/<Class>.json, next to the viewer's folder. It needs the repository served over
