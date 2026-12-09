@@ -320,7 +320,7 @@ extern "C" int bot_skills(const char* g, const char* c, BotSkill* out, int cap) 
     int n = 0;
     const int ok = withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
         for (D2SkillStrc* s = p->pSkillsList ? p->pSkillsList->pFirstSkill : nullptr; s && n < cap; s = s->pNext)
-            if (s->pRecord) out[n++] = BotSkill{s->pRecord->skill, s->nLevel, s->nLevelBonus};
+            if (s->pRecord) out[n++] = BotSkill{s->pRecord->skill, s->nLevel, D2Common::Skills::GetSkillBonus(p, (eD2Skills)s->pRecord->skill)};   // effective bonus: items (item_singleskill etc.), shrines, all-skills
         return 1;
     });
     return ok ? n : -1;

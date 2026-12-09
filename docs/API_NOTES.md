@@ -94,3 +94,5 @@ Not implemented or not read: flying and burrowed monster states, repair price an
 Attack cadence tip: send a new attack command only after the previous one produced a swing (own mode 7 or 8, `bot_self_mode`) and that swing ended; resending mid-swing restarts it and the hit frame is never reached.
 
 `bot_level_warps(game, char, levelId, xs, ys, cap)`: all warp points of a level, `sWarpCoordinates.nEntriesCount` entries from `anX/anY[0..n-1]` (same level chain walk and units as `bot_level_point(which=1)`). Returns the warp count (may exceed `cap`), -1 if the level is not found. `BotMonster.maxlife` (last field) is stat 7 (maxhp) >> 8, same shift as `life`.
+
+`bot_skills` reports `bonus` as the engine's effective skill bonus (`D2Common::Skills::GetSkillBonus`: items such as the start-skill staff of a Sorceress or Necromancer (`item_singleskill`), shrines, all-skills), not the raw `nLevelBonus` field.

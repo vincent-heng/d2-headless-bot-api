@@ -44,7 +44,7 @@ struct BotItem {
     int qty;           // stat 70 (scrolls, tomes), 1 if none
     int durPct;        // 100 * dur / maxdur, -1 if the item has no durability
 };
-struct BotSkill { int id; int level; int bonus; };  // id = Skills.txt row, level = hard points, bonus = item levels
+struct BotSkill { int id; int level; int bonus; };  // id = Skills.txt row, level = hard points, bonus = effective bonus from the engine (GetSkillBonus: items such as a start-skill staff, shrines, all-skills)
 struct BotMonsterInfo {
     int alignment;          // MonStats Align (2 = friendly town NPC)
     int level;              // unit level stat
