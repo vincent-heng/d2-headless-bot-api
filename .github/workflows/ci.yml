@@ -22,8 +22,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: shellcheck
-        run: shellcheck scripts/*.sh tests/*.sh
+      - name: Install ShellCheck 0.12.0
+        run: |
+          curl -fsSL https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz | tar -xJ
+          sudo install shellcheck-v0.12.0/shellcheck /usr/local/bin/shellcheck
+      - name: shellcheck (settings in .shellcheckrc)
+        run: shellcheck --version && shellcheck scripts/*.sh tests/*.sh
 
   build:
     runs-on: ubuntu-24.04

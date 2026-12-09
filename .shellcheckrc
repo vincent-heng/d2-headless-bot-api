@@ -1,0 +1,4 @@
+# ShellCheck settings (scripts/*.sh, tests/*.sh). All optional checks are on, except two pure style
+# rules: braces around every variable (SC2250) and [[ ]] instead of [ ] (SC2292).
+enable=all
+disable=SC2250,SC2292

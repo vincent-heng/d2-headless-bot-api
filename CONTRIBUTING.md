@@ -10,7 +10,7 @@ See the README for the build. Before sending a change:
 scripts/test.sh                        # unit tests (no engine, no game files)
 scripts/build.sh                       # the engine-linked targets must build without warnings
 tests/smoke.sh                         # end to end, with your own game files in D2_MPQ_DIR
-shellcheck scripts/*.sh tests/*.sh
+shellcheck scripts/*.sh tests/*.sh     # ShellCheck 0.12.0, settings in .shellcheckrc
 ```
 
 CI runs the first two and shellcheck (`.github/workflows/ci.yml`). The smoke test needs game files, so it only runs on your machine; say in the pull request that it passed.

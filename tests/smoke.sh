@@ -3,15 +3,23 @@
 # runs locally, not in CI. Every case must exit 0.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+REPLAY=$(mktemp --suffix=.json) || exit 1
+trap 'rm -f "$REPLAY"' EXIT
 fails=0
-run() {  # run <label> <env...> -- <class>
-  local label=$1; shift
-  env "$@" > /dev/null 2>&1; local rc=$?
+run() {  # run <label> [VAR=value ...] <command> [args ...]
+  local label=$1 rc
+  shift
+  env "$@" > /dev/null 2>&1
+  rc=$?
   echo "$label exit=$rc"
   [ "$rc" -eq 0 ] || fails=$((fails + 1))
 }
 run "kill, Barbarian"         "$ROOT/scripts/run_example.sh" Barbarian 12345
 run "kill, Paladin, x10"      SPEED=10 "$ROOT/scripts/run_example.sh" Paladin 777
 run "drink a belt potion"     BOT_STAGE=P "$ROOT/scripts/run_example.sh" Amazon 12345
-run "explore, record, check"  "$ROOT/scripts/run_recorder.sh" "$(mktemp --suffix=.json)" 12345
-[ "$fails" -eq 0 ] && echo "smoke OK" || { echo "smoke FAILED ($fails)"; exit 1; }
+run "explore, record, check"  "$ROOT/scripts/run_recorder.sh" "$REPLAY" 12345
+if [ "$fails" -ne 0 ]; then
+  echo "smoke FAILED ($fails)"
+  exit 1
+fi
+echo "smoke OK"

@@ -15,7 +15,8 @@ cd "$OUT"
 
 # bot_api.cpp includes engine headers, so it is compiled with the exact command of the engine's own
 # ServerApi.cpp rule (compiler, defines, include paths), minus its input, output and dependency flags.
-RULE=$(cd "$RB" && ninja -t commands redivivus_server_objs | grep -m1 'ServerApi\.cpp' || true)
+COMMANDS=$(cd "$RB" && ninja -t commands redivivus_server_objs)
+RULE=$(grep -m1 'ServerApi\.cpp' <<< "$COMMANDS" || true)
 if [ -z "$RULE" ]; then
   echo "could not find the ServerApi.cpp compile rule in $RB: is it a build of the pinned Redivivus commit?" >&2
   exit 1
