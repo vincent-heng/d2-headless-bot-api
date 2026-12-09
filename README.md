@@ -23,7 +23,7 @@ Diablo II and Lord of Destruction are trademarks of Blizzard Entertainment. This
 
 ## Build
 
-Tested on Ubuntu 26.04 (also under WSL 2) with clang 21.1.8, lld, CMake 4.2.3 (3.20 or later should work) and ninja.
+Tested from a fresh clone on Ubuntu 26.04 (clang 21.1.8, CMake 4.2.3, Ninja 1.13.2) and Ubuntu 24.04 (clang 18.1.3, CMake 3.28.3, Ninja 1.11.1), both under WSL 2, with the packages below. CMake 3.20 or later is required.
 
 ```sh
 sudo apt install clang lld cmake ninja-build git python3
@@ -36,7 +36,7 @@ scripts/test.sh              # unit tests, no game files needed
 
 On WSL, clone inside the Linux file system (for example under `~/`), not under `/mnt/c`: the build is much slower there.
 
-Redivivus is pinned to commit `950fbe79b8ee` on purpose: `bot_api.cpp` reads engine structs, and later Redivivus commits change them. If you already have a build of that exact commit (for example from [d2-headless-benchmark](https://github.com/vincent-heng/d2-headless-benchmark)), point `REDIVIVUS_SRC` at its source and `REDIVIVUS_BUILD` at its build folder instead of building it again. The same variables are the way out if the upstream repository ever disappears: the build works from any copy of the pinned commit.
+Redivivus is pinned to commit [`950fbe79b8ee`](https://github.com/jaenster/redivivus/tree/950fbe79b8ee10aa04290e4350037ca3a936b389) on purpose: `bot_api.cpp` reads engine structs, and later Redivivus commits change them. If you already have a build of that exact commit (for example from [d2-headless-benchmark](https://github.com/vincent-heng/d2-headless-benchmark)), point `REDIVIVUS_SRC` at its source and `REDIVIVUS_BUILD` at its build folder instead of building it again. The same variables are the way out if the upstream repository ever disappears: the build works from any copy of the pinned commit.
 
 Nothing in the build reads your game files. They are only needed at run time.
 
