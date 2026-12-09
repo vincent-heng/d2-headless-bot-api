@@ -92,3 +92,8 @@ struct BotObject { uint32_t id; int classId; int x, y; int mode; };
 extern "C" int bot_objects(const char* gameName, const char* charName, int maxDist, BotObject* out, int cap);
 // Own anim mode (eD2PlayerMode: 0 death, 1 neutral, 2 walk, 3 run, 4 get hit, 5 town neutral, 6 town walk, 7 attack1, ...). -1 on error.
 extern "C" int bot_self_mode(const char* gameName, const char* charName);
+
+// ---- Faster than real time (server thread only, call from on_tick; recipe in docs/SPEED.md) ----
+extern "C" void bot_set_frame_rate(int fps);              // engine frame rate, default 25; the period is 1000/fps whole ms
+extern "C" int bot_game_frame(const char* gameName);      // frame counter of the game, -1 if not found
+extern "C" void bot_pump_pass(void);                      // network in, one game frame if due, network out

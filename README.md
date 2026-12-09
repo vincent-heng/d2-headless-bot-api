@@ -9,7 +9,9 @@ A small C++ API to write bots for a **headless Diablo II (Lord of Destruction 1.
 - **Example bot** (`examples/simple_bot.cpp`): walks from town to Blood Moor and kills one monster. Just enough to test the API.
 - **Level 1 saves** (`saves/`): Amazon, Paladin, Barbarian, Druid, Assassin (Sorceress and Necromancer are not included yet).
 
-Docs: `docs/API_NOTES.md` (engine sources and packet layouts, verified or guessed), `docs/GAME_RULES.md`, `docs/REPLAY_FORMAT.md`.
+- **Speed**: `bot_set_frame_rate` and `bot_pump_pass` let a run go about 4x to 14x faster than the game clock (`SPEED=10 scripts/run_example.sh`, see `docs/SPEED.md`).
+
+Docs: `docs/SPEED.md` (faster than real time), `docs/API_NOTES.md` (engine sources and packet layouts, verified or guessed), `docs/GAME_RULES.md`, `docs/REPLAY_FORMAT.md`.
 
 ## You need your own game files
 

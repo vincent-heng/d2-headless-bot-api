@@ -388,3 +388,22 @@ extern "C" int bot_self_mode(const char* g, const char* c) {
     withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) { m = (int)p->eAnimMode.eMonsterMode; return 1; });
     return m;
 }
+
+// ---- Faster than real time (server thread only; see docs/SPEED.md) ----
+extern "C" void bot_set_frame_rate(int fps) { GS::GAME_SetFrameRate(fps); }
+extern "C" int bot_game_frame(const char* g) {
+    char name[32]; strncpy(name, g, sizeof name - 1); name[sizeof name - 1] = 0;
+    const uint32_t token = GS::QSERVER_FindGameTokenByName(name);
+    if (!token) return -1;
+    ::SGAMEDATA* pGame = GS::QSERVER_FindAndLockGame(token);
+    if (!pGame) return -1;
+    const int f = pGame->dwGameFrame;
+    GS::Unlock(pGame);
+    return f;
+}
+// One extra server pass: network in, at most one game frame (when one is due), network out.
+extern "C" void bot_pump_pass(void) {
+    GS::NET_D2GS_SERVER_HandleAnyIncomingPacket();
+    GS::SrvProcessAllGames(0);
+    GS::QSERVER_DispatchAndCleanup(nullptr, 0);
+}

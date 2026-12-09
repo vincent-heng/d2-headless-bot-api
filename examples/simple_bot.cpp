@@ -118,7 +118,7 @@ static void RD_CALL saveCharacter(void*, const rd_character_save*) {}
 static void RD_CALL onEnter(void*, const rd_player_info*) { H.entered = true; }
 static void RD_CALL onLeave(void*, const rd_player_info*) { H.left = true; }
 
-static int32_t RD_CALL onTick(void*) {
+static int32_t botStep() {
     H.ticks++; H.stepTicks++;
     const int budget = H.stage == 'A' ? 25 * 120 : 25 * 240;
     if (H.ticks > budget) { fail("timeout"); return 1; }
@@ -287,6 +287,30 @@ static int32_t RD_CALL onTick(void*) {
         break;
     }
     return 0;
+}
+
+// Faster than real time: RD_FPS = engine frame rate, RD_PUMP_MS = ms of extra frame passes per server pass (both unset = real time).
+// The server loop runs at most one frame per pass and sleeps between passes, so passes are repeated here. The bot steps twice per
+// game frame, as in real time (about 48 passes/s for 25 frames/s), so its tick counters keep their real-time meaning.
+// Pumping starts only after the character is set up (S_WALK): joining needs real-time passes. See docs/SPEED.md.
+static long wallMs() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L; }
+static int32_t RD_CALL onTick(void*) {
+    static int fps = -1, pumpMs = 0;
+    if (fps < 0) { fps = getenv("RD_FPS") ? atoi(getenv("RD_FPS")) : 0; pumpMs = getenv("RD_PUMP_MS") ? atoi(getenv("RD_PUMP_MS")) : 0; if (fps > 0) bot_set_frame_rate(fps); }
+    if (pumpMs <= 0 || !H.gameName[0] || H.step < S_WALK) return botStep();
+    int last = bot_game_frame(H.gameName);
+    if (last < 0) return botStep();
+    int32_t r = botStep();
+    const long t0 = wallMs(); bool half = false;
+    while (!r && wallMs() - t0 < pumpMs) {
+        bot_pump_pass();
+        if (H.sock >= 0) pump();
+        const int f = bot_game_frame(H.gameName);
+        if (f != last) { last = f; r = botStep(); half = true; }
+        else if (half) { half = false; r = botStep(); }
+        else usleep(200);
+    }
+    return r;
 }
 
 int main() {
