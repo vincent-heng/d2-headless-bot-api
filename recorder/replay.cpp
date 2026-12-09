@@ -1,0 +1,237 @@
+#include "replay.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+
+namespace {
+
+// Length of the valid UTF-8 sequence starting at s[i], or 0 if it is not valid.
+size_t utf8Length(const std::string& s, size_t i) {
+    const unsigned char c = (unsigned char)s[i];
+    size_t n;
+    uint32_t cp;
+    if (c < 0x80) return 1;
+    if ((c & 0xE0) == 0xC0) { n = 2; cp = c & 0x1F; }
+    else if ((c & 0xF0) == 0xE0) { n = 3; cp = c & 0x0F; }
+    else if ((c & 0xF8) == 0xF0) { n = 4; cp = c & 0x07; }
+    else return 0;
+    if (i + n > s.size()) return 0;
+    for (size_t k = 1; k < n; k++) {
+        const unsigned char b = (unsigned char)s[i + k];
+        if ((b & 0xC0) != 0x80) return 0;
+        cp = cp << 6 | (b & 0x3F);
+    }
+    const uint32_t minimum[] = {0, 0, 0x80, 0x800, 0x10000};
+    if (cp < minimum[n] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return 0;  // overlong, out of range, surrogate
+    return n;
+}
+
+void appendf(std::string& out, const char* fmt, ...) {
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    if (n > 0) out.append(buf, (size_t)std::min(n, (int)sizeof buf - 1));
+}
+
+std::string quoted(const std::string& s) { return "\"" + jsonEscape(s) + "\""; }
+
+}  // namespace
+
+std::string jsonEscape(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = (unsigned char)s[i];
+        if (c == '"') out += "\\\"";
+        else if (c == '\\') out += "\\\\";
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else if (c < 0x20) appendf(out, "\\u%04x", c);
+        else if (c < 0x80) out += (char)c;
+        else {
+            const size_t n = utf8Length(s, i);
+            if (n) out.append(s, i, n);
+            else out += "\xEF\xBF\xBD";  // U+FFFD
+            i += n ? n : 1;
+            continue;
+        }
+        i++;
+    }
+    return out;
+}
+
+void Replay::addCollision(int levelId, int x0, int y0, int w, int h, const uint8_t* cells) {
+    Level& l = levels_[levelId];
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++) {
+            const uint8_t v = cells[(size_t)j * w + i];
+            if (!v) continue;
+            const int x = x0 + i, y = y0 + j;
+            const int cx = (int)std::floor((double)x / kChunk), cy = (int)std::floor((double)y / kChunk);
+            std::vector<uint8_t>& chunk = l.chunks[{cx, cy}];
+            if (chunk.empty()) chunk.assign((size_t)kChunk * kChunk, 0);
+            uint8_t& c = chunk[(size_t)(y - cy * kChunk) * kChunk + (x - cx * kChunk)];
+            if (v > c) c = v;
+        }
+}
+
+void Replay::setLevelName(int levelId, const std::string& name) { levels_[levelId].name = name; }
+
+void Replay::setArrival(int levelId, int x, int y) {
+    Level& l = levels_[levelId];
+    if (l.hasArrival) return;
+    l.hasArrival = true;
+    l.arrivalX = x;
+    l.arrivalY = y;
+}
+
+bool Replay::hasWarps(int levelId) const {
+    auto it = levels_.find(levelId);
+    return it != levels_.end() && it->second.warpsKnown;
+}
+
+void Replay::setWarps(int levelId, const std::vector<std::pair<int, int>>& warps) {
+    Level& l = levels_[levelId];
+    l.warps = warps;
+    l.warpsKnown = true;
+}
+
+void Replay::attributeKillXp() {
+    for (size_t i = 1; i < frames_.size(); i++) {
+        const int gain = frames_[i].xp - frames_[i - 1].xp;
+        if (gain <= 0 || frames_[i].lvl != frames_[i - 1].lvl) continue;
+        for (size_t k = events_.size(); k-- > 0;) {
+            ReplayEvent& e = events_[k];
+            if (e.kind == "kill" && e.t <= frames_[i].t && e.xp == 0) {
+                e.xp = gain;
+                break;
+            }
+        }
+    }
+}
+
+bool Replay::cut(const Level& l, Cut* out) const {
+    int minx = 0, miny = 0, maxx = -1, maxy = -1;
+    bool any = false;
+    for (const auto& kv : l.chunks)
+        for (int j = 0; j < kChunk; j++)
+            for (int i = 0; i < kChunk; i++) {
+                if (!kv.second[(size_t)j * kChunk + i]) continue;
+                const int x = kv.first.first * kChunk + i, y = kv.first.second * kChunk + j;
+                if (!any || x < minx) minx = x;
+                if (!any || y < miny) miny = y;
+                if (!any || x > maxx) maxx = x;
+                if (!any || y > maxy) maxy = y;
+                any = true;
+            }
+    if (!any) return false;
+    out->ox = minx;
+    out->oy = miny;
+    out->w = maxx - minx + 1;
+    out->h = maxy - miny + 1;
+    out->rows.assign(out->h, std::string(out->w, '1'));
+    for (const auto& kv : l.chunks)
+        for (int j = 0; j < kChunk; j++)
+            for (int i = 0; i < kChunk; i++)
+                if (kv.second[(size_t)j * kChunk + i] == 2)  // free; unknown and blocked stay '1'
+                    out->rows[kv.first.second * kChunk + j - miny][kv.first.first * kChunk + i - minx] = '0';
+    return true;
+}
+
+std::string Replay::toJson(const std::string& title, double fps) const {
+    // Areas in order of first appearance in the frames; each gets its index and its cut.
+    std::vector<int> order;
+    std::map<int, Cut> cuts;
+    std::map<int, int> index;
+    for (const ReplayFrame& f : frames_) {
+        if (index.count(f.levelId) || cuts.count(f.levelId)) continue;
+        auto it = levels_.find(f.levelId);
+        Cut c;
+        if (it == levels_.end() || !cut(it->second, &c)) continue;
+        cuts[f.levelId] = c;
+        index[f.levelId] = (int)order.size();
+        order.push_back(f.levelId);
+    }
+    auto levelName = [&](int id) {
+        auto it = levels_.find(id);
+        return it != levels_.end() && !it->second.name.empty() ? it->second.name : "Level " + std::to_string(id);
+    };
+
+    std::string out;
+    out += "{\"v\":2,\"meta\":{\"title\":" + quoted(title);
+    appendf(out, ",\"fps\":%g},\n\"areas\":[\n", fps);
+    for (size_t ai = 0; ai < order.size(); ai++) {
+        const int id = order[ai];
+        const Level& l = levels_.at(id);
+        const Cut& c = cuts.at(id);
+        appendf(out, "%s{\"id\":%d,\"area\":", ai ? ",\n" : "", id);
+        out += quoted(levelName(id));
+        appendf(out, ",\"origin\":[%d,%d],\"w\":%d,\"h\":%d,\"rows\":[\n", c.ox, c.oy, c.w, c.h);
+        for (int j = 0; j < c.h; j++) out += "\"" + c.rows[j] + "\"" + (j + 1 < c.h ? ",\n" : "\n");
+        out += "],\"marks\":[";
+        std::vector<std::pair<int, int>> placed;
+        auto mark = [&](int ex, int ey, const std::string& label, const char* kind) {
+            const int mx = ex - c.ox, my = ey - c.oy;
+            if (mx < 0 || my < 0 || mx >= c.w || my >= c.h) return;
+            for (auto& p : placed)
+                if (std::abs(p.first - mx) < 5 && std::abs(p.second - my) < 5) return;  // no stacked labels
+            appendf(out, "%s{\"x\":%d,\"y\":%d,\"k\":\"%s\",\"label\":", placed.empty() ? "" : ",", mx, my, kind);
+            out += quoted(label) + "}";
+            placed.push_back({mx, my});
+        };
+        if (l.hasArrival) mark(l.arrivalX, l.arrivalY, ai == 0 ? "Spawn" : "Arrival", "spawn");
+        // Where the character actually left the area: the last frame before a frame in another area.
+        for (size_t q = 0; q + 1 < frames_.size(); q++)
+            if (frames_[q].levelId == id && frames_[q + 1].levelId != id) {
+                mark(frames_[q].x, frames_[q].y, "To " + levelName(frames_[q + 1].levelId), "exit");
+                break;
+            }
+        // Every warp of the level: not necessarily the exit the character took.
+        for (size_t q = 0; q < l.warps.size(); q++) mark(l.warps[q].first, l.warps[q].second, "Warp " + std::to_string(q), "exit");
+        out += "]}";
+    }
+    out += "],\n\"frames\":[\n";
+    bool first = true;
+    for (const ReplayFrame& f : frames_) {
+        auto it = index.find(f.levelId);
+        if (it == index.end()) continue;
+        const Cut& c = cuts.at(f.levelId);
+        appendf(out, "%s{\"a\":%d,\"t\":%.2f,\"x\":%d,\"y\":%d,\"hp\":%d,\"mhp\":%d,\"mp\":%d,\"mmp\":%d,\"xp\":%d,\"lvl\":%d,\"mon\":[",
+                first ? "" : ",\n", it->second, f.t, f.x - c.ox, f.y - c.oy, f.hp, f.mhp, f.mp, f.mmp, f.xp, f.lvl);
+        first = false;
+        for (size_t i = 0; i < f.mon.size(); i++) {
+            const ReplayMonster& m = f.mon[i];
+            appendf(out, "%s[%u,", i ? "," : "", m.id);
+            out += quoted(m.name);
+            appendf(out, ",%d,%d,%d,%d]", m.x - c.ox, m.y - c.oy, m.hp, m.mhp);
+        }
+        out += "]}";
+    }
+    out += "],\n\"events\":[\n";
+    first = true;
+    for (const ReplayEvent& e : events_) {
+        auto it = index.find(e.levelId);
+        if (it == index.end()) continue;
+        const Cut& c = cuts.at(e.levelId);
+        appendf(out, "%s{\"t\":%.2f,\"a\":%d,\"k\":", first ? "" : ",\n", e.t, it->second);
+        out += quoted(e.kind);
+        first = false;
+        if (e.kind == "kill") {
+            out += ",\"type\":" + quoted(e.type);
+            appendf(out, ",\"xp\":%d,\"x\":%.1f,\"y\":%.1f", e.xp, e.x - c.ox, e.y - c.oy);
+        } else if (e.kind == "level") {
+            appendf(out, ",\"lvl\":%d", e.lvl);
+        } else {
+            out += ",\"name\":" + quoted(e.name);
+        }
+        out += "}";
+    }
+    out += "]}\n";
+    return out;
+}
