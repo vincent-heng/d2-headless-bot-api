@@ -1,10 +1,14 @@
 // Example bot for d2-headless-bot-api. It hosts an in-process Redivivus server, connects a raw loopback
-// client with a character loaded from a .d2s save, and runs one of five tasks:
+// client with a character loaded from a .d2s save, and runs one of six tasks:
 //   BOT_STAGE=A (default): walk to Blood Moor, spawn a Fallen next to the character, kill it.
 //   BOT_STAGE=B: walk to Blood Moor, explore it and kill the first natural monster.
 //   BOT_STAGE=P: in town, drink a belt health potion and check that it is consumed.
 //   BOT_STAGE=L: drop one item of each quality at the character's feet, pick them up with packet 0x16 and
 //   check in the bags that each picked item keeps its quality (what the replay recorder turns into loot events).
+//   BOT_STAGE=R: runs. Explore Blood Moor and kill BOT_KILLS monsters (default 10), leave the game, join a
+//   new game with the same character (saved on leave, loaded on join: experience and level carry over) and
+//   kill BOT_KILLS monsters again, BOT_RUNS times in all (default 2). The monsters of a game do not come
+//   back, so a new game is how a run starts over.
 //   BOT_STAGE=M: exercise the world-changing calls (life and mana, gold, teleport, level warp, chests and
 //   monsters spawned and removed) and check each result with the reads.
 // Environment: D2_MPQ_DIR (your own 1.14d game folder), BOT_D2S (save file), BOT_SEED (map seed),
@@ -64,6 +68,8 @@ struct Bot {
     bool attacked = false, swung = false;
     int lastAttack = 0;
     int fightX = 0, fightY = 0, fightStill = 0;  // own position in S_FIGHT, and steps without moving
+    int runs = 1, run = 1, killsPerRun = 1, runKills = 0;  // S_FIGHT counts kills; stage R repeats the task per game
+    uint32_t runXpEnd = 0;                                 // experience when the previous run ended (stage R)
     std::vector<uint32_t> ignored;               // targets given up on (unreachable), skipped by S_SEEK
     int lastx = 0, lasty = 0, stuck = 0, noPath = 0, goalIdx = 0;
     int observedFrame = -1;
@@ -152,7 +158,11 @@ void RD_CALL loadCharacter(void*, const rd_character_request* req) {
     H.loadReq = req->request_id;
     H.loadPending = true;
 }
-void RD_CALL saveCharacter(void*, const rd_character_save*) {}
+// The engine saves the character when it leaves a game; the next join loads that save, so the character
+// keeps its experience, level and items from one game to the next (stage R checks it).
+void RD_CALL saveCharacter(void*, const rd_character_save* s) {
+    if (s->data && s->size > 0x30 && strcmp(s->char_name, H.charName) == 0) H.save.assign(s->data, s->data + s->size);
+}
 void RD_CALL onEnter(void*, const rd_player_info*) { H.entered = true; }
 void RD_CALL onLeave(void*, const rd_player_info*) { H.left = true; }
 
@@ -160,6 +170,25 @@ void leaveGame() {
     const uint8_t quit = 0x69;
     sendBytes(&quit, 1);
     next(S_LEAVE);
+}
+
+// Stage R: closes the finished game and prepares the next one. The state of the run is reset; the character
+// (H.save) is kept, as the engine saved it on leave.
+void startNextRun() {
+    if (H.sock >= 0) close(H.sock);
+    H.sock = -1;
+    rd_game_close(H.server, H.game);
+    H.run++;
+    H.exitCode = 1;  // success only once the last run is done
+    H.in.clear();
+    H.greeted = H.entered = H.left = H.attacked = H.swung = false;
+    H.target = 0;
+    H.runKills = 0;
+    H.ignored.clear();
+    H.goalIdx = H.steps = H.stuck = H.noPath = 0;
+    H.lastx = H.lasty = 0;
+    H.observedFrame = -1;
+    next(S_CREATE);
 }
 
 void printSpawnInfo(const BotSelf& me) {
@@ -401,7 +430,7 @@ int stepLoot() {
 int32_t botStep() {
     H.ticks++;
     H.stepTicks++;
-    const int budget = H.stage == 'B' ? kTicksPerSecond * 240 : kTicksPerSecond * 120;
+    const int budget = H.stage == 'R' ? kTicksPerSecond * 600 * H.runs : H.stage == 'B' ? kTicksPerSecond * 240 : kTicksPerSecond * 120;
     if (H.ticks > budget) return fail("timeout");
     if (H.loadPending) {
         H.loadPending = false;
@@ -413,7 +442,7 @@ int32_t botStep() {
     case S_CREATE: {
         if (const char* seed = getenv("BOT_SEED")) bot_set_seed((uint32_t)strtoul(seed, nullptr, 0));
         rd_game_params p = {};
-        snprintf(H.gameName, sizeof H.gameName, "examplegame");
+        snprintf(H.gameName, sizeof H.gameName, H.runs > 1 ? "examplegame%d" : "examplegame", H.run);
         p.name = H.gameName;
         p.expansion = 1;
         if (rd_game_create(H.server, &p, &H.game) != RD_OK) return fail("game create");
@@ -462,7 +491,12 @@ int32_t botStep() {
             H.level0 = me.level;
             if (me.life <= 0 || me.maxlife <= 0) return fail("life is not > 0 after load");
             printSpawnInfo(me);
-            next(H.stage == 'P' ? S_POTION : H.stage == 'M' ? S_MOD : H.stage == 'L' ? S_LOOT : S_WALK);
+            if (H.stage == 'R') {
+                printf("[run] run %d/%d: joined game %s, character level %d, xp %u\n", H.run, H.runs, H.gameName, me.level, me.xp);
+                if (H.run > 1 && me.xp != H.runXpEnd) return fail("the character did not keep its experience from the previous game");
+                if (bot_level_id(H.gameName, H.charName) != kLevelTown) return fail("a new game does not start in town");
+            }
+            next(H.stage == 'P' ? S_POTION : H.stage == 'M' ? S_MOD : H.stage == 'L' ? S_LOOT : S_WALK);  // stages A, B and R walk to Blood Moor
         }
         break;
     case S_WALK: {  // goal: centre of Blood Moor, from the level table loaded with the map
@@ -522,7 +556,7 @@ int32_t botStep() {
             next(S_FIGHT);
             break;
         }
-        if (H.stage == 'B' && H.stepTicks % 8 == 0) {  // explore Blood Moor: its centre, then its four corners
+        if ((H.stage == 'B' || H.stage == 'R') && H.stepTicks % 8 == 0) {  // explore Blood Moor: its centre, then its four corners
             int gx = 0, gy = 0;
             const int which = H.goalIdx == 0 ? BOT_POINT_CENTRE : BOT_POINT_CORNER_MIN_X_MIN_Y + H.goalIdx - 1;
             if (!bot_level_point(H.gameName, H.charName, kLevelBloodMoor, which, &gx, &gy)) return fail("no Blood Moor level");
@@ -543,8 +577,23 @@ int32_t botStep() {
         if (H.attacked && (!t || t->life <= 0 || t->mode == 0 || t->mode == 12)) {
             printf("[bot] target dead (id=%u)\n", H.target);
             printf("[bot] xp before=%u after=%u level %d -> %d\n", H.xp0, me.xp, H.level0, me.level);
-            if (H.xp0 < me.xp) H.exitCode = 0;
-            else fail("xp did not increase");
+            if (H.xp0 >= me.xp) {
+                fail("xp did not increase");
+                leaveGame();
+                break;
+            }
+            H.xp0 = me.xp;
+            H.level0 = me.level;
+            if (++H.runKills < H.killsPerRun) {  // stage R: the next monster of this game
+                printf("[run] run %d/%d: %d of %d kills\n", H.run, H.runs, H.runKills, H.killsPerRun);
+                next(S_SEEK);
+                break;
+            }
+            if (H.stage == 'R') {
+                H.runXpEnd = me.xp;
+                printf("[run] run %d/%d done: %d kills, level %d, xp %u, leaving the game\n", H.run, H.runs, H.runKills, me.level, me.xp);
+            }
+            H.exitCode = 0;
             leaveGame();
             break;
         }
@@ -610,6 +659,11 @@ int32_t botStep() {
         if (stepLoot()) return 1;
         break;
     case S_LEAVE:
+        if (H.stage == 'R' && H.run < H.runs && H.exitCode == 0) {
+            if (H.stepTicks > kTicksPerSecond * 10) return fail("the character did not leave the game");
+            if (H.left) startNextRun();
+            break;
+        }
         if (H.left || H.stepTicks > kTicksPerSecond * 3) return 1;
         break;
     }
@@ -622,7 +676,7 @@ void observe() {
     const int f = bot_game_frame(H.gameName);
     if (f < 0 || f == H.observedFrame) return;
     H.observedFrame = f;
-    const SimpleBotFrame info = {H.gameName, H.charName, f, (int)H.step, H.step == S_LEAVE};
+    const SimpleBotFrame info = {H.gameName, H.charName, f, (int)H.step, H.step == S_LEAVE, H.run, H.runs};
     H.observer->on_frame(H.observer->user, &info);
 }
 
@@ -702,9 +756,19 @@ int simple_bot_run(const SimpleBotObserver* observer) {
     }
     H.observer = observer;
     if (const char* s = getenv("BOT_STAGE")) H.stage = s[0];
-    if (H.stage != 'A' && H.stage != 'B' && H.stage != 'P' && H.stage != 'M' && H.stage != 'L') {
-        fprintf(stderr, "BOT_STAGE must be A, B, P, M or L\n");
+    if (H.stage != 'A' && H.stage != 'B' && H.stage != 'P' && H.stage != 'M' && H.stage != 'L' && H.stage != 'R') {
+        fprintf(stderr, "BOT_STAGE must be A, B, P, M, L or R\n");
         return 2;
+    }
+    if (H.stage == 'R') {
+        const long runs = getenv("BOT_RUNS") ? strtol(getenv("BOT_RUNS"), nullptr, 10) : 2;
+        const long kills = getenv("BOT_KILLS") ? strtol(getenv("BOT_KILLS"), nullptr, 10) : 10;
+        if (runs < 1 || runs > 20 || kills < 1 || kills > 100) {
+            fprintf(stderr, "BOT_RUNS must be 1..20 and BOT_KILLS 1..100\n");
+            return 2;
+        }
+        H.runs = (int)runs;
+        H.killsPerRun = (int)kills;
     }
     if (const char* p = getenv("BOT_PORT")) {
         const long port = strtol(p, nullptr, 10);

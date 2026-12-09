@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: D2_MPQ_DIR=<your 1.14d folder> scripts/run_example.sh [class] [seed]
 #   class: Amazon, Sorceress, Necromancer, Paladin, Barbarian (default), Druid or Assassin; seed: map seed (default 12345)
-#   BOT_STAGE=A|B|P|M selects the task (see examples/simple_bot.cpp); SPEED=4|7|10 runs faster than real
+#   BOT_STAGE=A|B|P|M|L|R selects the task (see examples/simple_bot.cpp); SPEED=4|7|10 runs faster than real
 #   time (docs/SPEED.md). Exit code 0 = the task succeeded.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,5 +19,5 @@ case "${SPEED:-}" in
 esac
 export D2_MPQ_DIR BOT_SEED=$SEED BOT_STAGE=${BOT_STAGE:-A} BOT_D2S=$ROOT/saves/$CLASS.d2s
 # The engine logs lines that start with a timestamp ("20..."); they are hidden here.
-timeout 300 "$ROOT/build/simple_bot" 2>&1 | grep -v "^20"
+timeout "${RUN_TIMEOUT:-300}" "$ROOT/build/simple_bot" 2>&1 | grep -v "^20"
 exit "${PIPESTATUS[0]}"

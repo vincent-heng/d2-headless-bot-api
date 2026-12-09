@@ -88,6 +88,7 @@ Layouts from `D2Game/Player/PlayerMsg.h` and `PlayerMsg.cpp`. Multi-byte fields 
 | :-- | :-- | :-- |
 | `bot_move_to` | `03 x:u16 y:u16` (run to location) | Verified |
 | `bot_attack_unit` | `06 unitType:u32 (1 = monster) guid:u32` (left skill on entity, `PlayerMsg.cpp:200-228`) | Verified: kills |
+| Leave and join a game | Host side, not part of the bot API: `0x69` (leave game) from the client, then `rd_game_close` and a new `rd_game_create`; the engine calls `save_character` on leave (`rd_character_save`, the whole `.d2s`) and `load_character` on the next join (`server.h`) | Verified by `BOT_STAGE=R`: experience 264 after game 1 is the experience at the start of game 2, the level-up of game 2 is saved, and the fresh game starts in town with new monsters |
 | `bot_pickup_item` | `16 unitType:u32 = 4 (item) guid:u32 param:u32 = 0`, 13 bytes (`D2GSPacketClt0x16_PickUpItem`, `PlayerMsg.h:226`, handler `SCMD_0x16_InteractWithEntityEx`, `PlayerMsg.cpp:2596`) | Verified by `BOT_STAGE=L`: 8 of 8 dropped items walked to and picked up into the bags, with the same GUID and quality as on the ground |
 | `bot_use_potion` | `26 itemGuid:u32 arg:i32 = 0 unused:u32 = 0`, 13 bytes (`D2GSPacketClt0x26_UseItemAtPlayerCoords`, `PlayerMsg.h:355`) | Verified for a belt potion by `BOT_STAGE=P`: the potion leaves the inventory. Not tested for an inventory potion |
 

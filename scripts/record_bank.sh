@@ -35,6 +35,12 @@ if [ $# -eq 0 ]; then  # the loot demo: the bot drops items of every quality and
     fails=$((fails + 1))
   fi
 fi
+if [ $# -eq 0 ]; then  # the runs demo: 10 kills, leave, join a new game with the same character, 10 kills (BOT_STAGE=R)
+  if ! BOT_STAGE=R SPEED=10 RUN_TIMEOUT=900 BOT_REC_SCHEMATIC=1 BOT_REC_TITLE=", Barbarian, two runs" CHECK_ARGS="--runs 2 --kills 10" BOT_PORT=${BOT_PORT:-4800}     "$ROOT/scripts/run_recorder.sh" "$ROOT/replays/RunsDemo.json" 12345 Barbarian; then
+    echo "bank: RunsDemo FAILED"
+    fails=$((fails + 1))
+  fi
+fi
 if [ "$fails" -ne 0 ]; then
   echo "bank FAILED ($fails)"
   exit 1

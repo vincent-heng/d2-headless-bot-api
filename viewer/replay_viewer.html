@@ -76,6 +76,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <option value="Necromancer">Necromancer</option>
     <option value="Sorceress">Sorceress</option>
     <option value="LootDemo">Loot demo (item filter)</option>
+    <option value="RunsDemo">Runs demo (two games)</option>
   </select>
   <select id="loot" aria-label="Items picked up">
     <option value="all">Items: all</option>
@@ -145,6 +146,8 @@ function eventText(e) {
     case "level": return `Reached level ${e.lvl}`;
     case "area": return `Entered ${e.name}`;
     case "leave": return `Left ${e.name}`;
+    case "exit": return e.name || "Left the game";
+    case "join": return e.name || "Joined a game";
     case "done": return e.name || "Run ended";
     case "potion": return `Drank ${e.kind === "mp" ? "mana" : "health"} potion`;
     case "chicken": return "Left the game at low life";

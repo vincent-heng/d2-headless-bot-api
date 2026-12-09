@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Validates a replay written by the recorder (format v1 or v2, docs/REPLAY_FORMAT.md).
 
-usage: check_replay.py <replay.json> [--loot N]
+usage: check_replay.py <replay.json> [--loot N] [--runs N [--kills K]]
 
 --loot N also requires at least N loot events that carry an item quality.
+--runs N also requires N games (a "join" event each) with a "exit" event after each but the last, in time
+order; --kills K requires at least K kills in every game.
 
 Prints a short report and exits 0 when the replay is valid, 1 otherwise. Needs only Python 3.
 """
@@ -15,7 +17,25 @@ MIN_WALKABLE_PCT = 95  # frames must be on a walkable cell of their area
 LARGE_GRID = 300       # warn above this size: the viewer still works, but the area was probably merged wrongly
 
 
-def validate(d, min_loot=0):
+def run_segments(events):
+    """Splits the kill events by game: returns (joins, exits, kills per game) from the join and exit events."""
+    joins = [e for e in events if e.get("k") == "join"]
+    exits = [e for e in events if e.get("k") == "exit"]
+    kills = []
+    count = None
+    for e in events:  # events are sorted by t
+        if e.get("k") == "join":
+            if count is not None:
+                kills.append(count)
+            count = 0
+        elif e.get("k") == "kill" and count is not None:
+            count += 1
+    if count is not None:
+        kills.append(count)
+    return joins, exits, kills
+
+
+def validate(d, min_loot=0, runs=0, min_kills=0):
     """Returns (errors, report lines) for a parsed replay."""
     err = []
     frames, events = d.get("frames") or [], d.get("events") or []
@@ -51,6 +71,17 @@ def validate(d, min_loot=0):
     if len(loot) < min_loot:
         err.append("only %d loot events with a quality (need %d)" % (len(loot), min_loot))
     report = []
+    if runs:
+        joins, exits, kills = run_segments(events)
+        if len(joins) != runs:
+            err.append("%d join events (need %d)" % (len(joins), runs))
+        if len(exits) != runs - 1:
+            err.append("%d exit events (need %d)" % (len(exits), runs - 1))
+        if any(k < min_kills for k in kills):
+            err.append("kills per game %s (need at least %d each)" % (kills, min_kills))
+        if any(e["t"] > x["t"] for e, x in zip(exits, joins[1:])):
+            err.append("a game is joined before the previous one is left")
+        report.append("runs: %d games, kills per game %s" % (len(joins), kills))
     for a in areas:
         marks = [(m["k"], m["x"], m["y"]) for m in a.get("marks", [])]
         report.append("area %s: grid %d x %d, marks %s" % (a.get("area"), a.get("w", 0), a.get("h", 0), marks))
@@ -63,10 +94,14 @@ def validate(d, min_loot=0):
 
 
 def main(argv):
-    min_loot = 0
-    if len(argv) == 4 and argv[2] == "--loot" and argv[3].isdigit():
-        min_loot = int(argv[3])
-    elif len(argv) != 2:
+    opts = {"--loot": 0, "--runs": 0, "--kills": 0}
+    rest = argv[2:]
+    while rest:
+        if len(rest) < 2 or rest[0] not in opts or not rest[1].isdigit():
+            sys.exit(__doc__)
+        opts[rest[0]] = int(rest[1])
+        rest = rest[2:]
+    if len(argv) < 2:
         sys.exit(__doc__)
     path = argv[1]
     try:
@@ -74,7 +109,7 @@ def main(argv):
             d = json.load(f)
     except (OSError, ValueError) as e:
         sys.exit("CHECK FAIL: cannot read %s: %s" % (path, e))
-    err, report = validate(d, min_loot)
+    err, report = validate(d, opts["--loot"], opts["--runs"], opts["--kills"])
     print("\n".join(report))
     print("file: %d bytes" % os.path.getsize(path))
     if err:

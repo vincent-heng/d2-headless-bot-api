@@ -40,6 +40,10 @@ struct Recorder {
     int lastLevelId = -1, lastCharLevel = 0;
     double nextStored = 0;
     bool done = false;
+    int run = 0, runKills = 0;  // game number (stage R: one game per run), and kills seen in it
+    bool firstScanOfGame = true;
+    bool exited = false;        // the exit event of this game was written
+    double offset = 0, lastT = 0;  // game time at which this game starts in the replay, and the last time stored
     double wall0 = 0, wall1 = 0, inScans = 0;
     long scans = 0;
 };
@@ -82,9 +86,14 @@ void scan(const SimpleBotFrame& f) {
         R.firstFrame = f.frame;
         R.wall0 = wallS();
     }
-    const double t = (f.frame - R.firstFrame) / kFps;
+    const double t = R.offset + (f.frame - R.firstFrame) / kFps;
     const int lid = bot_level_id(f.game, f.charName);
     if (lid <= 0) return;
+    R.lastT = t;
+    if (R.firstScanOfGame) {  // a game joined after the first: the time continues where the last game ended
+        R.firstScanOfGame = false;
+        if (f.runs > 1) addEvent(t, lid, "join", "Joined game " + std::to_string(f.run) + " of " + std::to_string(f.runs));
+    }
     if (lid != R.lastLevelId) {
         R.replay.setLevelName(lid, levelName(lid));
         // The headless server changes level within one frame (no loading screen), so "leave" and "area" carry
@@ -145,6 +154,7 @@ void scan(const SimpleBotFrame& f) {
         const bool isDead = ms[i].life <= 0 || ms[i].mode == 0 || ms[i].mode == 12;
         if (isDead && !R.dead[ms[i].id] && ms[i].maxlife > 0) {
             R.dead[ms[i].id] = true;
+            R.runKills++;
             ReplayEvent e;
             e.t = t;
             e.levelId = lid;
@@ -164,14 +174,35 @@ void scan(const SimpleBotFrame& f) {
             fr.mon.push_back({ms[i].id, monsterName(ms[i].type), ms[i].x, ms[i].y, std::max(ms[i].life, 0), ms[i].maxlife});
         R.replay.addFrame(fr);
     }
-    if (!R.done && f.leaving) {
-        addEvent(t, lid, "done", "Kill target reached, leaving the game");
+    if (f.leaving && f.run < f.runs && !R.exited) {
+        addEvent(t, lid, "exit", "Left game " + std::to_string(f.run) + " of " + std::to_string(f.runs) + ", " + std::to_string(R.runKills) + " kills");
+        R.exited = true;
+    }
+    if (!R.done && f.leaving && f.run >= f.runs) {
+        addEvent(t, lid, "done", f.runs > 1 ? "All runs done, leaving the game" : "Kill target reached, leaving the game");
         R.done = true;
     }
 }
 
 // Scans every `stride` frames, and always when the bot changes task (to catch short phases).
 void onFrame(void*, const SimpleBotFrame* f) {
+    if (f->run != R.run) {  // a new game: frame counters, unit ids and the item baseline start over
+        if (R.run > 0) {
+            R.offset = R.lastT;
+            R.firstFrame = -1;
+            R.lastScan = R.lastPhase = -1;
+            R.lastCollision = R.lastWarpRead = -1000;
+            R.lastLevelId = -1;
+            R.nextStored = R.offset;
+            R.dead.clear();
+            R.seenItems.clear();
+            R.itemsKnown = false;
+            R.runKills = 0;
+            R.exited = false;
+            R.firstScanOfGame = true;
+        }
+        R.run = f->run;
+    }
     if (R.lastScan >= 0 && f->frame - R.lastScan < R.stride && f->phase == R.lastPhase) return;
     R.lastScan = f->frame;
     R.lastPhase = f->phase;

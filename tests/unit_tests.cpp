@@ -177,6 +177,16 @@ static void testReplay(const char* outPath) {
         const std::string lj = l.toJson("Loot", 25);
         CHECK(lj.find("\"k\":\"leave\",\"name\":\"Area 2\"") != std::string::npos);
         CHECK(lj.find("\"k\":\"loot\",\"item\":\"Item\",\"q\":7") != std::string::npos);
+        ReplayEvent exitGame = leave, joinGame = leave;
+        exitGame.kind = "exit";
+        exitGame.name = "Left game 1 of 2, 10 kills";
+        joinGame.kind = "join";
+        joinGame.name = "Joined game 2 of 2";
+        l.addEvent(exitGame);
+        l.addEvent(joinGame);
+        const std::string gj = l.toJson("Runs", 25);
+        CHECK(gj.find("\"k\":\"exit\",\"name\":\"Left game 1 of 2, 10 kills\"") != std::string::npos);
+        CHECK(gj.find("\"k\":\"join\",\"name\":\"Joined game 2 of 2\"") != std::string::npos);
     }
     Replay empty;
     CHECK(empty.toJson("t", 25).find("\"areas\":[\n]") != std::string::npos);

@@ -25,8 +25,8 @@ struct ReplayFrame {
 struct ReplayEvent {
     double t;
     int levelId;
-    std::string kind;  // "kill", "area" (joined), "leave" (left an area), "level", "loot" or "done"
-    std::string name;  // area, leave and done: text shown in the viewer
+    std::string kind;  // "kill", "area" (joined), "leave" (left an area), "level", "loot", "exit" (left a game), "join" (joined a game) or "done"
+    std::string name;  // area, leave, exit, join and done: text shown in the viewer
     std::string type;  // kill: monster name
     std::string item;  // loot: what was picked up
     int quality = 0;   // loot: item quality (bot_api.h BotItem.quality), 0 if unknown
