@@ -29,6 +29,20 @@
 extern "C" {
 #endif
 
+/* ---- Why a read returned nothing ----------------------------------------------------------- */
+
+/* Set by every read that looks up the game and the player (server thread only, like the reads): read it
+ * right after a call that returned 0, -1 or an empty list. */
+typedef enum BotStatus {
+    BOT_OK = 0,
+    BOT_NO_GAME,    /* no game with that name (not created yet, or closed) */
+    BOT_GAME_BUSY,  /* the game exists but could not be locked */
+    BOT_NO_PLAYER,  /* the game has no client with that character name (not joined yet) */
+    BOT_NO_DATA     /* the player exists but the requested data is missing (no room, no level, ...) */
+} BotStatus;
+BotStatus bot_last_error(void);
+const char* bot_status_name(BotStatus s); /* "ok", "no game", "game busy", "no player", "no data" */
+
 /* ---- Self ---------------------------------------------------------------------------------- */
 
 typedef struct BotSelf {

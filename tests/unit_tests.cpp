@@ -56,6 +56,15 @@ static void testLevels() {
     CHECK(bot_level_is_town(2) == 0);  // Blood Moor
 }
 
+static void testStatusNames() {
+    CHECK(std::strcmp(bot_status_name(BOT_OK), "ok") == 0);
+    CHECK(std::strcmp(bot_status_name(BOT_NO_GAME), "no game") == 0);
+    CHECK(std::strcmp(bot_status_name(BOT_GAME_BUSY), "game busy") == 0);
+    CHECK(std::strcmp(bot_status_name(BOT_NO_PLAYER), "no player") == 0);
+    CHECK(std::strcmp(bot_status_name(BOT_NO_DATA), "no data") == 0);
+    CHECK(std::strcmp(bot_status_name((BotStatus)99), "?") == 0);
+}
+
 static void testItemKinds() {
     int tier = -1;
     CHECK(bot_item_kind("hp1", &tier) == BIK_HEALTH && tier == 1);
@@ -207,6 +216,7 @@ static void testReplay(const char* outPath) {
 
 int main(int argc, char** argv) {
     testActions();
+    testStatusNames();
     testItemKinds();
     testLevels();
     testPathing();
