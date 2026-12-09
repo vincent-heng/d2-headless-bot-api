@@ -81,8 +81,9 @@ typedef struct BotMonsterInfo {
 int bot_monsters(const char* gameName, const char* charName, int maxDist, BotMonster* out, int cap);
 /* Details of one monster near the player, by GUID. */
 int bot_monster_info(const char* gameName, const char* charName, uint32_t guid, BotMonsterInfo* out);
-/* MonStats.txt hit points of a class, Normal difficulty. Needs the game data loaded (any thread
- * once the server is created). */
+/* MonStats.txt hit points of a class, Normal difficulty: the raw table values, which the engine
+ * scales by the monster level when the monster spawns (use BotMonster.maxlife for a monster's real
+ * life). Needs the game data loaded, that is a created server. */
 int bot_monster_hp_range(int classId, int* low, int* high);
 /* Display name of a monster class or a level, from the game's own string tables, as UTF-8.
  * Return 1 and a NUL-terminated name (truncated to cap - 1 bytes), 0 for an unknown id. */

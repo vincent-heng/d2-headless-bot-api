@@ -1,0 +1,47 @@
+# Checks that need no game files: unit tests, shell scripts, and a full compile and link against the
+# pinned Redivivus commit. The end-to-end smoke test (tests/smoke.sh) needs the user's own MPQ files
+# and stays local.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests (C++ and Python)
+        run: scripts/test.sh
+
+  shellcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck scripts/*.sh tests/*.sh
+
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install the toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang lld cmake ninja-build
+      - name: Redivivus commit
+        id: redivivus
+        run: echo "sha=$(git rev-parse HEAD:third_party/redivivus)" >> "$GITHUB_OUTPUT"
+      - name: Cache the Redivivus build
+        uses: actions/cache@v4
+        with:
+          path: build/redivivus
+          key: redivivus-${{ steps.redivivus.outputs.sha }}-${{ runner.os }}-${{ hashFiles('scripts/build_redivivus.sh') }}
+      - name: Build Redivivus
+        run: scripts/build_redivivus.sh
+      - name: Build the bot API, the example bot and the recorder
+        run: scripts/build.sh

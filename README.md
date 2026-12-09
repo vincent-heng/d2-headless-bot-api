@@ -1,50 +1,67 @@
 # d2-headless-bot-api
 
-A small C++ API to write bots for a **headless Diablo II (Lord of Destruction 1.14d) server**, running in-process on top of [Redivivus](https://github.com/jaenster/redivivus). It gives a bot what a client cannot see: exact state reads from the engine, plus actions sent as ordinary client packets.
+A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 1.14d server** that runs in the bot's own process, on top of [Redivivus](https://github.com/jaenster/redivivus). A bot gets what a game client cannot see, exact state read from the engine, and acts only through ordinary client packets.
 
-- **State reads** (`src/bot_api.h`): own position, life, mana, xp, level; monsters around the player (id, class, position, life, mode); items, skills, stats; level id and warp points; objects; collision grid; the map seed.
-- **Actions** (`src/bot_actions.cpp`): run to a location, attack a unit, use an item or potion (client packets `0x03`, `0x06`, `0x20`).
-- **Seed hook**: `bot_set_seed` forces the map seed of games created afterwards, so runs are reproducible. `bot_spawn_monster` is a test helper.
-- **Recorder + viewer**: `recorder/` samples a run into a JSON replay (`docs/REPLAY_FORMAT.md`), `viewer/replay_viewer.html` plays it in a browser.
-- **Example bot** (`examples/simple_bot.cpp`): walks from town to Blood Moor and kills one monster. Just enough to test the API.
-- **Level 1 saves** (`saves/`): Amazon, Paladin, Barbarian, Druid, Assassin (Sorceress and Necromancer are not included yet).
+- **State reads** ([`src/bot_api.h`](src/bot_api.h)): own position, life, mana, experience, level and stats; monsters around the player (class, position, life, mode, champion or unique, town NPC); items and skills; level id, level points and warps; objects such as town portals; the collision grid; monster and level names; the map seed.
+- **Actions**: run to a location, attack a monster, drink a potion (client packets `0x03`, `0x06`, `0x26`).
+- **Reproducible maps**: `bot_set_seed` forces the map seed of the next games.
+- **Faster than real time**: `bot_set_frame_rate` and `bot_pump_pass` run a game several times faster than the game clock ([`docs/SPEED.md`](docs/SPEED.md)).
+- **Example bot** ([`examples/simple_bot.cpp`](examples/simple_bot.cpp)): walks from town to Blood Moor and kills a monster, or drinks a potion. It is just enough to exercise the API.
+- **Recorder and viewer**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline.
+- **Level 1 saves** ([`saves/`](saves)): Amazon, Paladin, Barbarian, Druid and Assassin.
 
-- **Speed**: `bot_set_frame_rate` and `bot_pump_pass` let a run go about 4x to 14x faster than the game clock (`SPEED=10 scripts/run_example.sh`, see `docs/SPEED.md`).
+The header can be used from C, C++ or any language with a C foreign function interface. All documentation is listed in [`docs/README.md`](docs/README.md).
 
-Docs: `docs/SPEED.md` (faster than real time), `docs/API_NOTES.md` (engine sources and packet layouts, verified or guessed), `docs/GAME_RULES.md`, `docs/REPLAY_FORMAT.md`.
+## Legal notice
 
-## You need your own game files
+- **Bring your own game.** This repository contains no Blizzard files and no data extracted from them. You need your own legitimate copy of Diablo II and Lord of Destruction, patched to 1.14d.
+- **Redivivus is a decompilation.** Redivivus describes itself as the shipped `Game.exe` recovered as C++ source. Its MIT license is a grant from the Redivivus authors; it cannot grant any right in Blizzard's own code. This repository only references Redivivus as a git submodule and contains none of its code.
+- **Do not distribute built binaries.** Programs built from this repository link that decompilation. Build them yourself, for your own use.
+- **Offline research only.** The server runs on your own machine, with your own characters. Never use this project on Battle.net, or on any server or service whose terms forbid automation.
 
-This repository contains no Blizzard files and no data extracted from them. Provide your own legitimate Diablo II + Lord of Destruction **1.14d** folder (the MPQ files) and point `D2_MPQ_DIR` at it.
+Diablo II and Lord of Destruction are trademarks of Blizzard Entertainment. This project is not affiliated with or endorsed by Blizzard. Third-party components are listed in [`NOTICE.md`](NOTICE.md). This notice is not legal advice.
 
-## Build (Linux or WSL Ubuntu)
+## Build
+
+Tested on Ubuntu 26.04 (also under WSL 2) with clang 21.1.8, lld, CMake 4.2.3 (3.20 or later should work) and ninja.
 
 ```sh
 sudo apt install clang lld cmake ninja-build git python3
-git clone --recursive https://github.com/<you>/d2-headless-bot-api && cd d2-headless-bot-api
-scripts/build_redivivus.sh      # Redivivus pinned at 950fbe79b8ee, about 6 min, about 450 MB
-scripts/build.sh                # builds build/simple_bot and build/recorder_bot
+git clone --recursive --shallow-submodules https://github.com/vincent-heng/d2-headless-bot-api
+cd d2-headless-bot-api
+scripts/build_redivivus.sh   # pinned Redivivus server library into build/redivivus: 2 to 6 minutes, about 450 MB
+scripts/build.sh             # build/simple_bot and build/recorder_bot
+scripts/test.sh              # unit tests, no game files needed
 ```
 
-Nothing in the build touches your game files. You point at them only at run time (next section).
+On WSL, clone inside the Linux file system (for example under `~/`), not under `/mnt/c`: the build is much slower there.
 
-The Redivivus commit is pinned on purpose: `bot_api.cpp` reads engine structs, and later commits of Redivivus change them (the link fails or the player is never seen). Redivivus is MIT licensed, "Copyright (c) 2026 the Redivivus contributors". If you already have a build of that exact commit, set `REDIVIVUS_SRC` (and `REDIVIVUS_BUILD`) instead.
+Redivivus is pinned to commit `950fbe79b8ee` on purpose: `bot_api.cpp` reads engine structs, and later Redivivus commits change them. If you already have a build of that exact commit (for example from [d2-server-bench](https://github.com/vincent-heng/d2-server-bench)), point `REDIVIVUS_SRC` at its source and `REDIVIVUS_BUILD` at its build folder instead of building it again. The same variables are the way out if the upstream repository ever disappears: the build works from any copy of the pinned commit.
 
-## Run (step 3: point at your own game files)
+Nothing in the build reads your game files. They are only needed at run time.
+
+## Run
+
+Point `D2_MPQ_DIR` at the folder that holds your 1.14d MPQ files (`d2data.mpq`, `d2exp.mpq`, `patch_d2.mpq`, ...). Linux file names are case sensitive: keep them lowercase.
 
 ```sh
-export D2_MPQ_DIR=/path/to/your/d2-1.14d   # step 3, the only place: the folder with your patched 1.14d MPQs (d2data.mpq, d2exp.mpq, patch_d2.mpq, ...)
-scripts/run_example.sh Barbarian 12345       # class, map seed; exit code 0 = the monster was killed
-RD_STAGE=B scripts/run_example.sh            # explore Blood Moor and kill the first natural monster
-pip install mpyq && scripts/run_recorder.sh  # writes replay.json (names read from your own MPQ) and validates it
+export D2_MPQ_DIR=/path/to/your/diablo2-1.14d
+scripts/run_example.sh Barbarian 12345        # class and map seed; exit code 0 = the monster was killed
+BOT_STAGE=B scripts/run_example.sh            # explore Blood Moor and kill the first natural monster
+BOT_STAGE=P scripts/run_example.sh Amazon     # drink a belt potion and check that it was consumed
+SPEED=10 scripts/run_example.sh Paladin 777   # about 10 times faster than real time
+scripts/run_recorder.sh replay.json           # record a run and validate the replay
+tests/smoke.sh                                # all of the above as one end-to-end test
 ```
 
-Then open `viewer/replay_viewer.html` in a browser and load `replay.json`. Unit test of the replay check: `python3 -m unittest discover tests`. End-to-end: `tests/smoke.sh`.
+Then open `viewer/replay_viewer.html` in a browser and load `replay.json`.
 
-## Replay format
+While it runs, the example bot's server listens on port 4123 (`BOT_PORT`) **on every network interface** and accepts any client that knows the fixed join hash. Run it on a trusted machine or behind a firewall; see [`SECURITY.md`](SECURITY.md).
 
-JSON v2: `areas[]` (name, origin, walkable grid, marks), `frames[]` every 0.5 s of game time (position, life, mana, xp, nearby monsters), `events[]` (kill, area, level, done). Coordinates are engine coordinates minus the area origin. Details in `docs/REPLAY_FORMAT.md`.
+## Writing a bot
 
-## Licenses
+Read [`src/bot_api.h`](src/bot_api.h) first: it states the threading rule (engine reads run on the server thread, from `on_tick`) and the single return-value convention. Then follow [`examples/simple_bot.cpp`](examples/simple_bot.cpp), which hosts the server, joins with a character and calls the API about twice per game frame. [`docs/ENGINE_FACTS.md`](docs/ENGINE_FACTS.md) lists the game rules a bot author needs, and [`docs/API_NOTES.md`](docs/API_NOTES.md) cites the engine source of every read and packet, with what was verified in a run.
 
-MIT for the code in this repository (`LICENSE`). Third-party components: see `NOTICE.md`. Not affiliated with Blizzard Entertainment.
+## License
+
+MIT for the code in this repository ([`LICENSE`](LICENSE)). Third-party notices: [`NOTICE.md`](NOTICE.md). Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).

@@ -129,7 +129,7 @@ void scan(const SimpleBotFrame& f) {
             R.replay.addEvent(e);
         }
     }
-    if (t + 1e-9 >= R.nextStored) {
+    if (t + 1e-9 >= R.nextStored || (f.leaving && !R.done)) {  // always store the final state (it holds the last kill's xp)
         R.nextStored = (std::floor(t / R.step) + 1) * R.step;
         BotStats st = {};
         bot_stats(f.game, f.charName, &st);

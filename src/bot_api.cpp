@@ -524,9 +524,11 @@ extern "C" void bot_dump_state(const char* g, const char* c) {
     const int nm = bot_monsters(g, c, 400, ms, 16);
     for (int i = 0; i < nm; i++) {
         BotMonsterInfo mi;
+        char name[64];
+        if (!bot_monster_name(ms[i].type, name, sizeof name)) snprintf(name, sizeof name, "?");
         if (bot_monster_info(g, c, ms[i].id, &mi))
-            fprintf(stderr, "[state] monster id=%u class=%d align=%d level=%d special=%d unique=%d support=%d never=%d fly=%d npc=%d physImm=%d\n",
-                    ms[i].id, mi.classId, mi.alignment, mi.level, mi.special, mi.unique, mi.supportCaster, mi.neverCount, mi.flying, mi.npc,
-                    mi.physImmune);
+            fprintf(stderr, "[state] monster id=%u class=%d name=\"%s\" align=%d level=%d special=%d unique=%d support=%d never=%d fly=%d npc=%d physImm=%d\n",
+                    ms[i].id, mi.classId, name, mi.alignment, mi.level, mi.special, mi.unique, mi.supportCaster, mi.neverCount, mi.flying,
+                    mi.npc, mi.physImmune);
     }
 }

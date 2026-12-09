@@ -279,6 +279,8 @@ int32_t botStep() {
         for (int i = 0; i < n; i++) {
             if (ms[i].life <= 0 || ms[i].mode == 0 || ms[i].mode == 12) continue;
             if (H.stage == 'A' && ms[i].id != H.target) continue;
+            BotMonsterInfo mi;  // town NPCs are monsters too, and can stand next to the town exit
+            if (!bot_monster_info(H.gameName, H.charName, ms[i].id, &mi) || mi.npc || mi.alignment != 0) continue;
             const long d = dist2(ms[i].x, ms[i].y, me.x, me.y);
             if (best < 0 || d < bestDist) { bestDist = d; best = i; }
         }
