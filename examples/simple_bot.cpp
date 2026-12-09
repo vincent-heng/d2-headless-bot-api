@@ -1,8 +1,10 @@
 // Example bot for d2-headless-bot-api. It hosts an in-process Redivivus server, connects a raw loopback
-// client with a character loaded from a .d2s save, and runs one of four tasks:
+// client with a character loaded from a .d2s save, and runs one of five tasks:
 //   BOT_STAGE=A (default): walk to Blood Moor, spawn a Fallen next to the character, kill it.
 //   BOT_STAGE=B: walk to Blood Moor, explore it and kill the first natural monster.
 //   BOT_STAGE=P: in town, drink a belt health potion and check that it is consumed.
+//   BOT_STAGE=L: drop one item of each quality at the character's feet, pick them up with packet 0x16 and
+//   check in the bags that each picked item keeps its quality (what the replay recorder turns into loot events).
 //   BOT_STAGE=M: exercise the world-changing calls (life and mana, gold, teleport, level warp, chests and
 //   monsters spawned and removed) and check each result with the reads.
 // Environment: D2_MPQ_DIR (your own 1.14d game folder), BOT_D2S (save file), BOT_SEED (map seed),
@@ -40,7 +42,7 @@ const uint32_t kJoinHash = 0x5eed1234u;  // any value: validateJoin below only c
 const int kTicksPerSecond = 25;          // the bot steps about twice per frame; budgets are in steps
 const int kLevelTown = 1, kLevelBloodMoor = 2, kClassFallen = 19;
 
-enum Step { S_CREATE, S_CONNECT, S_LOGON, S_WAIT_LOAD, S_SETTLE, S_WALK, S_SEEK, S_FIGHT, S_POTION, S_MOD, S_LEAVE };
+enum Step { S_CREATE, S_CONNECT, S_LOGON, S_WAIT_LOAD, S_SETTLE, S_WALK, S_SEEK, S_FIGHT, S_POTION, S_MOD, S_LOOT, S_LEAVE };
 
 struct Bot {
     rd_server* server = nullptr;
@@ -67,6 +69,10 @@ struct Bot {
     int observedFrame = -1;
     int modStep = 0, modX = 0, modY = 0, modLevel = 0;  // S_MOD: sub-step, and values kept between sub-steps
     uint32_t modGuid = 0;
+    int lootStep = 0, lootWait = 0, lootPicked = 0;  // S_LOOT
+    uint32_t lootTarget = 0;
+    int lootTargetQuality = 0;
+    std::vector<uint32_t> lootTried;
 };
 Bot H;
 
@@ -322,6 +328,75 @@ int stepMod() {
 }
 #undef MOD_CHECK
 
+// BOT_STAGE=L. Step 0 drops one item of each quality, step 1 lists the ground, step 2 picks the items up one
+// by one: send 0x16, wait up to 4 seconds for the item to show up in the bags with the same quality. An item
+// that does not fit stays on the ground and is skipped. At least 3 items must be picked up.
+int stepLoot() {
+    const char* g = H.gameName;
+    const char* c = H.charName;
+    switch (H.lootStep) {
+    case 0: {
+        if (H.stepTicks < 3) return 0;
+        int made = 0;
+        for (int q = 1; q <= 8; q++) made += bot_drop_item(g, c, q) != 0;
+        printf("[loot] dropped %d of 8 items\n", made);
+        if (made < 4) return fail("bot_drop_item made fewer than 4 items");
+        H.lootStep = 1;
+        H.stepTicks = 0;
+        return 0;
+    }
+    case 1: {
+        if (H.stepTicks < 10) return 0;
+        BotGroundItem gi[32];
+        const int n = bot_ground_items(g, c, 40, gi, 32);
+        for (int i = 0; i < n; i++) printf("[loot] on the ground: code=%s quality=%d\n", gi[i].code, gi[i].quality);
+        if (n < 4) return fail("fewer than 4 items on the ground");
+        H.lootStep = 2;
+        H.stepTicks = 0;
+        return 0;
+    }
+    default: {
+        BotGroundItem gi[32];
+        BotItem bag[64];
+        if (!H.lootTarget) {  // choose the next item
+            const int n = bot_ground_items(g, c, 40, gi, 32);
+            for (int i = 0; i < n && !H.lootTarget; i++)
+                if (std::find(H.lootTried.begin(), H.lootTried.end(), gi[i].id) == H.lootTried.end()) {
+                    H.lootTarget = gi[i].id;
+                    H.lootTargetQuality = gi[i].quality;
+                    H.lootTried.push_back(gi[i].id);
+                }
+            if (!H.lootTarget) {  // nothing left to try
+                printf("[loot] picked up %d items\n", H.lootPicked);
+                if (H.lootPicked < 3) return fail("fewer than 3 items were picked up");
+                H.exitCode = 0;
+                leaveGame();
+                return 0;
+            }
+            bot_pickup_item(H.lootTarget);
+            H.stepTicks = 0;
+            return 0;
+        }
+        const int n = bot_items(g, c, bag, 64);
+        for (int i = 0; i < n; i++)
+            if (bag[i].id == H.lootTarget) {
+                printf("[loot] picked up quality %d (code %s)\n", bag[i].quality, bag[i].code);
+                if (bag[i].quality != H.lootTargetQuality) return fail("the quality changed between the ground and the bags");
+                H.lootPicked++;
+                H.lootTarget = 0;
+                H.stepTicks = 0;
+                return 0;
+            }
+        if (H.stepTicks > kTicksPerSecond * 8) {  // about 4 seconds
+            printf("[loot] not picked up: quality %d (no room?)\n", H.lootTargetQuality);
+            H.lootTarget = 0;
+            H.stepTicks = 0;
+        }
+        return 0;
+    }
+    }
+}
+
 // One bot step (about two per engine frame). Returns 1 to stop the server.
 int32_t botStep() {
     H.ticks++;
@@ -387,7 +462,7 @@ int32_t botStep() {
             H.level0 = me.level;
             if (me.life <= 0 || me.maxlife <= 0) return fail("life is not > 0 after load");
             printSpawnInfo(me);
-            next(H.stage == 'P' ? S_POTION : H.stage == 'M' ? S_MOD : S_WALK);
+            next(H.stage == 'P' ? S_POTION : H.stage == 'M' ? S_MOD : H.stage == 'L' ? S_LOOT : S_WALK);
         }
         break;
     case S_WALK: {  // goal: centre of Blood Moor, from the level table loaded with the map
@@ -531,6 +606,9 @@ int32_t botStep() {
     case S_MOD:
         if (stepMod()) return 1;
         break;
+    case S_LOOT:
+        if (stepLoot()) return 1;
+        break;
     case S_LEAVE:
         if (H.left || H.stepTicks > kTicksPerSecond * 3) return 1;
         break;
@@ -624,8 +702,8 @@ int simple_bot_run(const SimpleBotObserver* observer) {
     }
     H.observer = observer;
     if (const char* s = getenv("BOT_STAGE")) H.stage = s[0];
-    if (H.stage != 'A' && H.stage != 'B' && H.stage != 'P' && H.stage != 'M') {
-        fprintf(stderr, "BOT_STAGE must be A, B, P or M\n");
+    if (H.stage != 'A' && H.stage != 'B' && H.stage != 'P' && H.stage != 'M' && H.stage != 'L') {
+        fprintf(stderr, "BOT_STAGE must be A, B, P, M or L\n");
         return 2;
     }
     if (const char* p = getenv("BOT_PORT")) {

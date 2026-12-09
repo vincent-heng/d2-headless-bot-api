@@ -13,8 +13,9 @@ SEED=${2:-12345}
 CLASS=${3:-Barbarian}
 [ -f "$ROOT/saves/$CLASS.d2s" ] || { echo "no save for class $CLASS in saves/" >&2; exit 2; }
 [ -x "$ROOT/build/recorder_bot" ] || { echo "missing build/recorder_bot: run scripts/build.sh first" >&2; exit 2; }
-export D2_MPQ_DIR BOT_PORT=${BOT_PORT:-4800} BOT_REC_TITLE=", $CLASS" BOT_SEED=$SEED BOT_STAGE=${BOT_STAGE:-B} BOT_REPLAY=$OUT BOT_D2S=$ROOT/saves/$CLASS.d2s
+export D2_MPQ_DIR BOT_PORT=${BOT_PORT:-4800} BOT_REC_TITLE="${BOT_REC_TITLE-, $CLASS}" BOT_SEED=$SEED BOT_STAGE=${BOT_STAGE:-B} BOT_REPLAY=$OUT BOT_D2S=$ROOT/saves/$CLASS.d2s
 timeout 400 "$ROOT/build/recorder_bot" 2>&1 | grep -v "^20" | tail -5
 rc=${PIPESTATUS[0]}
 [ "$rc" -eq 0 ] || { echo "recorder_bot exited with $rc" >&2; exit "$rc"; }
-python3 "$ROOT/recorder/check_replay.py" "$OUT"
+read -r -a check_args <<< "${CHECK_ARGS:-}"  # for example --loot 3
+python3 "$ROOT/recorder/check_replay.py" "$OUT" "${check_args[@]}"

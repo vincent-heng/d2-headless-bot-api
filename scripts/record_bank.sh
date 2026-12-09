@@ -29,6 +29,12 @@ for class in "${CLASSES[@]}"; do
     fails=$((fails + 1))
   fi
 done
+if [ $# -eq 0 ]; then  # the loot demo: the bot drops items of every quality and picks them up (BOT_STAGE=L)
+  if ! BOT_STAGE=L BOT_REC_SCHEMATIC=1 BOT_REC_TITLE=", Sorceress, loot demo" CHECK_ARGS="--loot 5" BOT_PORT=${BOT_PORT:-4800}     "$ROOT/scripts/run_recorder.sh" "$ROOT/replays/LootDemo.json" 12345 Sorceress; then
+    echo "bank: LootDemo FAILED"
+    fails=$((fails + 1))
+  fi
+fi
 if [ "$fails" -ne 0 ]; then
   echo "bank FAILED ($fails)"
   exit 1

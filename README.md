@@ -4,6 +4,7 @@ A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 
 
 - **State reads** ([`src/bot_api.h`](src/bot_api.h)): own position, life, mana, experience, level and stats; monsters around the player (class, position, life, mode, champion or unique, town NPC); items and skills; level id, level points and warps; objects such as town portals; the collision grid; monster and level names; the map seed.
 - **Actions**: run to a location, attack a monster, drink a potion (client packets `0x03`, `0x06`, `0x26`).
+- **Item pickup**: `bot_ground_items` lists items on the ground and `bot_pickup_item` (packet `0x16`) picks one up; `BOT_STAGE=L` drops items of every quality and picks them all up.
 - **World changes for mods and scenarios**: teleport, warp to another level of the act, spawn and remove chests and monsters, set life, mana and gold. They call the engine directly, not through packets, and each one is covered by the smoke test (`BOT_STAGE=M`).
 - **Reproducible maps**: `bot_set_seed` forces the map seed of the next games.
 - **Faster than real time**: `bot_set_frame_rate` and `bot_pump_pass` run a game several times faster than the game clock ([`docs/SPEED.md`](docs/SPEED.md)).
@@ -53,6 +54,7 @@ BOT_STAGE=P scripts/run_example.sh Amazon     # drink a belt potion and check th
 SPEED=10 scripts/run_example.sh Paladin 777   # about 10 times faster than real time
 scripts/run_recorder.sh replay.json           # record a run and validate the replay (a third argument picks the class)
 BOT_STAGE=M scripts/run_example.sh Sorceress  # try the world-changing calls: teleport, warp, chests, monsters, vitals, gold
+BOT_STAGE=L scripts/run_example.sh Sorceress  # drop items of every quality, pick them up for real, check them in the bags
 scripts/record_bank.sh                        # re-record replays/ for Barbarian, Necromancer and Sorceress
 tests/smoke.sh                                # all of the above as one end-to-end test
 ```

@@ -124,6 +124,15 @@ int bot_skill_town(int skillId);
  * writes the tier to *tier when tier is not NULL. */
 int bot_item_kind(const char* code, int* tier);
 
+/* Items lying on the ground (unit type 4, mode 3) in the rooms loaded around the player, within maxDist. */
+typedef struct BotGroundItem {
+    uint32_t id;   /* unit GUID */
+    char code[5];  /* item code, NUL-terminated */
+    int quality;   /* as BotItem.quality */
+    int x, y;      /* engine coordinates */
+} BotGroundItem;
+int bot_ground_items(const char* gameName, const char* charName, int maxDist, BotGroundItem* out, int cap);
+
 /* ---- Level and map ------------------------------------------------------------------------- */
 
 /* Level id of the player's room: 1 Rogue Encampment, 2 Blood Moor, ... */
@@ -182,6 +191,9 @@ int bot_attack_unit(uint32_t monsterGuid);   /* 0x06: left skill on a monster */
 /* 0x26: drink a potion. Verified in a run for a belt potion (docs/API_NOTES.md). Scrolls and
  * tomes use packet 0x20, which needs the player's coordinates. */
 int bot_use_potion(uint32_t itemGuid);
+/* 0x16: pick up a ground item (bot_ground_items) into the inventory. The character walks to the item first,
+ * so the item shows up in bot_items a few frames later, when the bags have room. */
+int bot_pickup_item(uint32_t itemGuid);
 
 /* ---- World changes (server thread; for mods, scenarios and tests) ---------------------------- */
 
@@ -217,6 +229,12 @@ uint32_t bot_spawn_object(const char* gameName, const char* charName, int classI
  * numbers units per type, so a monster and an object can share a GUID: use the function of the right kind. */
 int bot_remove_object(const char* gameName, const char* charName, uint32_t guid);
 int bot_remove_monster(const char* gameName, const char* charName, uint32_t guid);
+
+/* Drops a random item of the given quality (BotItem.quality: 1 low .. 8 crafted) at the player's feet, as
+ * the engine does for a chest reward, with the player's level as item level, and returns its GUID, 0 on
+ * failure. The engine may roll another quality when none exists for the item (a unique or set item needs
+ * a base that has one): read BotGroundItem.quality to know what was made. */
+uint32_t bot_drop_item(const char* gameName, const char* charName, int quality);
 
 /* Sets the player's life and mana in whole points: life is clamped to 1..maxlife and mana to 0..maxmana;
  * pass -1 to leave one of them as it is. */

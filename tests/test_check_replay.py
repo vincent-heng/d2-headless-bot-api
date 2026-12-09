@@ -66,6 +66,20 @@ class CheckReplay(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_loot_requirement(self):
+        d = good()
+        d["events"] += [{"t": 1.0, "a": 0, "k": "loot", "item": "Item", "q": q} for q in (2, 4, 6)]
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(d, f)
+        try:
+            ok = subprocess.run([sys.executable, CHECK, f.name, "--loot", "3"], capture_output=True, text=True)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertIn("qualities [2, 4, 6]", ok.stdout)
+            bad = subprocess.run([sys.executable, CHECK, f.name, "--loot", "4"], capture_output=True, text=True)
+            self.assertNotEqual(bad.returncode, 0)
+        finally:
+            os.unlink(f.name)
+
     def test_replay_written_by_the_cpp_writer(self):
         """tests/unit_tests writes a replay with the recorder's own writer when given a path."""
         path = os.environ.get("REPLAY_FROM_UNIT_TESTS")
@@ -84,7 +98,7 @@ class ReplayBank(unittest.TestCase):
 
     def files(self):
         names = sorted(n for n in os.listdir(BANK) if n.endswith(".json"))
-        self.assertEqual([n[:-5] for n in names], ["Barbarian", "Necromancer", "Sorceress"])
+        self.assertEqual([n[:-5] for n in names], ["Barbarian", "LootDemo", "Necromancer", "Sorceress"])
         return [os.path.join(BANK, n) for n in names]
 
     def test_valid_and_small(self):
@@ -92,6 +106,14 @@ class ReplayBank(unittest.TestCase):
             self.assertLess(os.path.getsize(path), 200000, path)
             r = run_check(path)
             self.assertEqual(r.returncode, 0, path + r.stdout + r.stderr)
+
+    def test_loot_demo_has_important_items(self):
+        with open(os.path.join(BANK, "LootDemo.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        qualities = [e["q"] for e in d["events"] if e["k"] == "loot"]
+        self.assertGreaterEqual(len(qualities), 5)
+        self.assertTrue(any(5 <= q <= 8 for q in qualities), "the demo needs set, rare, unique or crafted items")
+        self.assertTrue(any(q < 5 for q in qualities), "the demo needs items the filter hides")
 
     def test_no_game_names_and_corridor_maps(self):
         for path in self.files():
@@ -110,6 +132,8 @@ class ReplayBank(unittest.TestCase):
             for e in d["events"]:
                 if e["k"] == "kill":
                     self.assertRegex(e["type"], r"^Monster [0-9]+$")
+                if e["k"] == "loot":
+                    self.assertEqual(e["item"], "Item")
                 if e["k"] in ("area", "leave"):
                     self.assertRegex(e["name"], r"^Area [0-9]+$")
 

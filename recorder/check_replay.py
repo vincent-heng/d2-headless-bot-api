@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Validates a replay written by the recorder (format v1 or v2, docs/REPLAY_FORMAT.md).
 
-usage: check_replay.py <replay.json>
+usage: check_replay.py <replay.json> [--loot N]
+
+--loot N also requires at least N loot events that carry an item quality.
 
 Prints a short report and exits 0 when the replay is valid, 1 otherwise. Needs only Python 3.
 """
@@ -13,7 +15,7 @@ MIN_WALKABLE_PCT = 95  # frames must be on a walkable cell of their area
 LARGE_GRID = 300       # warn above this size: the viewer still works, but the area was probably merged wrongly
 
 
-def validate(d):
+def validate(d, min_loot=0):
     """Returns (errors, report lines) for a parsed replay."""
     err = []
     frames, events = d.get("frames") or [], d.get("events") or []
@@ -45,18 +47,26 @@ def validate(d):
         pct = 100.0 * on / len(frames)
         if pct < MIN_WALKABLE_PCT:
             err.append("only %.1f%% of frames are on a walkable cell (need %d)" % (pct, MIN_WALKABLE_PCT))
+    loot = [e for e in events if e.get("k") == "loot" and isinstance(e.get("q"), int) and e["q"] > 0]
+    if len(loot) < min_loot:
+        err.append("only %d loot events with a quality (need %d)" % (len(loot), min_loot))
     report = []
     for a in areas:
         marks = [(m["k"], m["x"], m["y"]) for m in a.get("marks", [])]
         report.append("area %s: grid %d x %d, marks %s" % (a.get("area"), a.get("w", 0), a.get("h", 0), marks))
         if a.get("w", 0) > LARGE_GRID or a.get("h", 0) > LARGE_GRID:
             report.append("warning: the grid of %s is larger than %d cells in one dimension" % (a.get("area"), LARGE_GRID))
+    if loot:
+        report.append("loot: %d items, qualities %s" % (len(loot), sorted({e["q"] for e in loot})))
     report.append("replay: %d frames, %d events, %d areas, %.1f%% of frames on walkable cells" % (len(frames), len(events), len(areas), pct))
     return err, report
 
 
 def main(argv):
-    if len(argv) != 2:
+    min_loot = 0
+    if len(argv) == 4 and argv[2] == "--loot" and argv[3].isdigit():
+        min_loot = int(argv[3])
+    elif len(argv) != 2:
         sys.exit(__doc__)
     path = argv[1]
     try:
@@ -64,7 +74,7 @@ def main(argv):
             d = json.load(f)
     except (OSError, ValueError) as e:
         sys.exit("CHECK FAIL: cannot read %s: %s" % (path, e))
-    err, report = validate(d)
+    err, report = validate(d, min_loot)
     print("\n".join(report))
     print("file: %d bytes" % os.path.getsize(path))
     if err:

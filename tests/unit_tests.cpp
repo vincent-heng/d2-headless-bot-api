@@ -33,7 +33,10 @@ static void testActions() {
     CHECK((g_sent == std::vector<uint8_t>{0x06, 1, 0, 0, 0, 0xDD, 0xCC, 0xBB, 0xAA}));
     CHECK(bot_use_potion(7) == 1);
     CHECK(g_sent.size() == 13 && g_sent[0] == 0x26 && g_sent[1] == 7 && g_sent[5] == 0 && g_sent[12] == 0);
+    CHECK(bot_pickup_item(0x01020304) == 1);
+    CHECK((g_sent == std::vector<uint8_t>{0x16, 4, 0, 0, 0, 0x04, 0x03, 0x02, 0x01, 0, 0, 0, 0}));
     bot_set_sender(nullptr);
+    CHECK(bot_pickup_item(1) == 0);
 }
 
 static void testLevels() {

@@ -12,6 +12,7 @@ First public version.
 - Example bot with four tasks: kill a spawned monster, explore and kill, drink a belt potion, and exercise the world-changing calls. It gives up on a target it cannot reach and picks another one.
 - Replay recorder and offline viewer (replay format v2), with Pause, Restart (also the `R` key) and a Bank menu.
 - Replay events: `leave` before each `area` (level changes take no loading time in the headless server), and `loot` events (item quality in `q`) from new items in the bags; the viewer logs "Left"/"Entered" and has an Items menu (all, set/rare/unique, none). `BotItem` gets a `quality` field.
+- Item pickup, tested for real: `bot_ground_items`, `bot_pickup_item` (packet `0x16`) and the test helper `bot_drop_item`; `BOT_STAGE=L` of the example bot drops items, picks them up and checks their quality in the bags; `replays/LootDemo.json` is that run recorded, with the loot events the viewer's Items menu filters.
 - Replay bank: `replays/` holds one replay per class (Barbarian, Necromancer, Sorceress), recorded by `scripts/record_bank.sh` in the new schematic mode (`BOT_REC_SCHEMATIC=1`): no level or monster names and no level map from the game files, only the path, life, experience and kills. `scripts/run_recorder.sh` takes a class as its third argument.
 - Level 1 saves for all seven classes; the Sorceress and the Necromancer carry their start skill (Fire Bolt, Raise Skeleton) as the engine gives it.
 - Unit tests, an end-to-end smoke test, and CI for everything that needs no game files (including ShellCheck).

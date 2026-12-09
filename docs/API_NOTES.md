@@ -60,7 +60,8 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 | Item location | Item animation mode: 0 container, 1 equipped, 2 belt (`d2_enums.h:3100-3108`) | Verified |
 | Inventory cell, belt column | `pPath.pStaticPath` to `D2StaticPathStrc.nPosX/nPosY` (`D2Common/D2Common.h:7680-7685`, read through a local mirror struct) | Verified for the first belt row (column = x); other rows Guess |
 | Body location | `D2UnitDataItemStrc::eBodyLoc` (`D2Common/Unit.h:129`) | Verified: weapon 4, shield 5 |
-| Item quality | `D2UnitDataItemStrc::eQuality` (`D2Common/D2Common.h:7953`), values from `d2_enums.h:3236-3245` | Layout read: not checked in a run (the starting items are all normal or low quality) |
+| Ground items | Unit type 4 in the room lists, animation mode 3 `Ground` (`d2_enums.h:3100-3108`), position from the static path | Verified by `BOT_STAGE=L`: the dropped items are listed with their code and quality |
+| Item quality | `D2UnitDataItemStrc::eQuality` (`D2Common/D2Common.h:7953`), values from `d2_enums.h:3236-3245` | Verified by `BOT_STAGE=L`: qualities 2 (normal), 3 (superior), 4 (magic), 6 (rare) and 8 (crafted) read on the ground and again in the bags. 1 (low), 5 (set) and 7 (unique) were never seen: the character is level 1, and the engine rolled another quality for them |
 | Item kind and tier | `bot_item_kind`, Misc.txt codes | Verified for `hp1`, `tsc`, `isc` in runs; the other codes are covered by unit tests of the table only |
 | Skills and hard points | `pSkillsList->pFirstSkill`, `D2SkillStrc::pNext/pRecord/nLevel` (`D2Common/D2SkillStrc.h:23-40`), id `D2SkillsTxt::skill` | Verified: ids 0-5 and 217-220 at level 1 |
 | Skill bonus | `D2Common::Skills::GetSkillBonus` (items, shrines, +all skills), not the raw `nLevelBonus` field | Seen |
@@ -87,6 +88,7 @@ Layouts from `D2Game/Player/PlayerMsg.h` and `PlayerMsg.cpp`. Multi-byte fields 
 | :-- | :-- | :-- |
 | `bot_move_to` | `03 x:u16 y:u16` (run to location) | Verified |
 | `bot_attack_unit` | `06 unitType:u32 (1 = monster) guid:u32` (left skill on entity, `PlayerMsg.cpp:200-228`) | Verified: kills |
+| `bot_pickup_item` | `16 unitType:u32 = 4 (item) guid:u32 param:u32 = 0`, 13 bytes (`D2GSPacketClt0x16_PickUpItem`, `PlayerMsg.h:226`, handler `SCMD_0x16_InteractWithEntityEx`, `PlayerMsg.cpp:2596`) | Verified by `BOT_STAGE=L`: 8 of 8 dropped items walked to and picked up into the bags, with the same GUID and quality as on the ground |
 | `bot_use_potion` | `26 itemGuid:u32 arg:i32 = 0 unused:u32 = 0`, 13 bytes (`D2GSPacketClt0x26_UseItemAtPlayerCoords`, `PlayerMsg.h:355`) | Verified for a belt potion by `BOT_STAGE=P`: the potion leaves the inventory. Not tested for an inventory potion |
 
 Packet `0x20` (`20 itemGuid:u32 x:i32 y:i32`, `PlayerMsg.h:955`) is the one for scrolls, tomes and quest items. It checks that x, y are near the player: with zero coordinates it does nothing, so it cannot drink a belt potion.
@@ -119,6 +121,7 @@ These functions call the engine on the server thread, with the game locked, like
 | `bot_spawn_object` | `D2Game/Unit/SUnit.h:166` `SpawnUnitByType(game, room, UNIT_OBJECT, class, x, y, 0, 0)`, used for every preset object (`SUnit.cpp:2362-2369`). Rows 573 and above are random-object generators (`Objects.cpp:425`), and the engine halts on a class it does not know, so they are refused | Verified for `BOT_OBJECT_CHEST` (row 5, from the random chest list of `Objects.cpp:368-371`): the chest shows up in `bot_objects` with that class id. Other rows are not tested; the chest is not opened, so what it drops is not checked |
 | `bot_remove_object`, `bot_remove_monster` | `Dungeon::AllocDrlgDelete` (room bookkeeping for clients that arrive later), then `Server::RemoveObjects` (`D2Game/Game/Server.cpp:1678`): tells the connected clients and calls `FreeServerUnit`, the pattern of the portal removal (`ObjectsMode.cpp:2790-2794`) | Verified: the chest and a spawned monster leave the reads, and a second call returns 0. Packets seen by a client are not checked. GUIDs are numbered per unit type, so an object and a monster can share one |
 | `bot_set_vitals` | `STATLIST_SetUnitStat` on `UNITSTAT_life` and `UNITSTAT_mana`, fixed point with 8 fractional bits, as the shrine refill (`ObjectsMode.cpp:2974-2978`) | Verified: life 1 and mana 0 read back, then a request above the maximum is clamped to `maxlife` and `maxmana` |
+| `bot_drop_item` | `Drop::ITEM_RewardItemToDrop` (`D2Game/Items/Items/Drop.h:149`), as the quest chest reward calls it (`ObjectsMode.cpp:2258`); a gold pile is removed and rolled again | Verified by `BOT_STAGE=L`: 8 requests gave 8 items next to the character, qualities 2, 3, 4, 6 and 8 among them. The requested quality is not always the one made (level 1: no set or unique) |
 | `bot_set_gold` | `STATLIST_SetUnitStat` on `UNITSTAT_gold` | Verified: `bot_stats` reads 1234 back. The engine's gold limit (level times 10000) is not enforced, only 0 to 990000 |
 
 ## Not covered

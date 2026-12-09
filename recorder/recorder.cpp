@@ -34,7 +34,6 @@ struct Recorder {
     Replay replay;
     std::map<uint32_t, bool> seenItems;  // item ids already in the bags; a new one is a pickup
     bool itemsKnown = false;
-    int lastItemRead = -1000;
     std::map<uint32_t, bool> dead;
     std::map<int, std::string> monsterNames;
     int firstFrame = -1, lastScan = -1, lastPhase = -1, lastCollision = -1000, lastWarpRead = -1000;
@@ -94,8 +93,7 @@ void scan(const SimpleBotFrame& f) {
         addEvent(t, lid, "area", levelName(lid));
         R.lastLevelId = lid;
     }
-    if (f.frame - R.lastItemRead >= 25) {  // pickups: items that were not in the bags at the previous read
-        R.lastItemRead = f.frame;
+    {  // pickups: items that were not in the bags at the previous scan (a scan is every 5 frames)
         BotItem items[64];
         const int n = bot_items(f.game, f.charName, items, 64);
         for (int i = 0; i < n; i++) {
