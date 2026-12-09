@@ -27,11 +27,11 @@ eval "$ENGINE_CXX -Wno-invalid-offsetof -I\"$RV\" -I\"$ROOT/src\" -c \"$ROOT/src
 
 # Everything else only needs the public Redivivus server header.
 FLAGS=(-std=c++17 -O1 -g -Wall -Wextra -I"$ROOT/src" -I"$ROOT/examples" -I"$ROOT/recorder" -I"$RV/Redivivus/Server/include")
-for src in src/bot_actions.cpp src/bot_item_kind.cpp examples/pathing.cpp examples/simple_bot.cpp examples/simple_bot_main.cpp \
+for src in src/bot_actions.cpp src/bot_item_kind.cpp src/bot_levels.cpp examples/pathing.cpp examples/simple_bot.cpp examples/simple_bot_main.cpp \
            recorder/replay.cpp recorder/recorder.cpp; do
   "$CXX" "${FLAGS[@]}" -c "$ROOT/$src" -o "$(basename "${src%.cpp}").o"
 done
-API=(bot_api.o bot_actions.o bot_item_kind.o)
+API=(bot_api.o bot_actions.o bot_item_kind.o bot_levels.o)
 LINK=("$LIB" -lstdc++ -lm -lpthread -ldl)
 "$CXX" simple_bot_main.o simple_bot.o pathing.o "${API[@]}" "${LINK[@]}" -o simple_bot
 "$CXX" recorder.o replay.o simple_bot.o pathing.o "${API[@]}" "${LINK[@]}" -o recorder_bot

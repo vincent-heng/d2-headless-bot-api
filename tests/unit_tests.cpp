@@ -36,6 +36,23 @@ static void testActions() {
     bot_set_sender(nullptr);
 }
 
+static void testLevels() {
+    // Level ids of the acts: 1..39 (town: Rogue Encampment), 40..74 (Lut Gholein), 75..102 (Kurast Docks),
+    // 103..108 (Pandemonium Fortress), 109..136 (Harrogath).
+    const int first[5] = {1, 40, 75, 103, 109}, last[5] = {39, 74, 102, 108, 136};
+    for (int a = 0; a < 5; a++) {
+        CHECK(bot_level_act(first[a]) == a + 1);
+        CHECK(bot_level_act(last[a]) == a + 1);
+        CHECK(bot_level_is_town(first[a]) == 1);
+        CHECK(bot_level_is_town(first[a] + 1) == 0);
+    }
+    CHECK(bot_level_act(0) == -1);  // "None"
+    CHECK(bot_level_act(-5) == -1);
+    CHECK(bot_level_act(137) == -1);
+    CHECK(bot_level_is_town(0) == 0 && bot_level_is_town(137) == 0 && bot_level_is_town(-1) == 0);
+    CHECK(bot_level_is_town(2) == 0);  // Blood Moor
+}
+
 static void testItemKinds() {
     int tier = -1;
     CHECK(bot_item_kind("hp1", &tier) == BIK_HEALTH && tier == 1);
@@ -154,6 +171,7 @@ static void testReplay(const char* outPath) {
 int main(int argc, char** argv) {
     testActions();
     testItemKinds();
+    testLevels();
     testPathing();
     testJsonEscape();
     testReplay(argc > 1 ? argv[1] : nullptr);

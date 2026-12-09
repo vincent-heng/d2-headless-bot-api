@@ -106,6 +106,20 @@ A host can send these itself through its sender.
 | Quit the game | `69` | Verified |
 | Game logon, enter game | `68` (hash, game id, class, version `0x0e`, name at offset `0x15`), then `6B` | Verified (see `examples/simple_bot.cpp`) |
 
+## World changes (not client packets)
+
+These functions call the engine on the server thread, with the game locked, like the reads. A real client cannot do any of this, so they are for scenarios, mods and tests. Each row is exercised by `BOT_STAGE=M` (`scripts/run_example.sh`, part of `tests/smoke.sh`), which calls the function and checks the result with the reads; the check is given in the row. Run it with `BOT_STAGE=M scripts/run_example.sh Sorceress 12345`.
+
+| Function | Engine source | Status |
+| :-- | :-- | :-- |
+| `bot_teleport` | `D2Game/Unit/SUnit.h:156` `SUNIT_RelocateUnit(game, unit, nullptr, x, y, 0, 0)`, the call of the Teleport skill (`D2Game/Skills/SkillSor.cpp:944`). With `bFindFreeSpace` 0 the engine looks for the nearest free cell, so a blocked target lands next to it | Verified: the character moves 15 or more units to a free cell found with `bot_collision`. A teleport can cross into the next level (seen from town to Blood Moor), because the room is found from the coordinates. Negative coordinates are refused |
+| `bot_warp_to_level` | `D2Game/Game/Level.h:41` `InitLevel(game, unit, level, mask)`, the call of `TakeWaypoint` (`D2Game/Objects/ObjectsMode.cpp:2949`); mask `0xd` for a town, else 0. Same act: `SUNIT_RelocateUnit` to `Dungeon::SpawnUnit` (`D2Game/Game/Level.cpp:507-513`). Another act: `CLIENT_WarpToAct`, which waits for the client | Verified between the town and Blood Moor, both ways: the level id read with `bot_level_id` changes and the position moves 5 or more units. Refused (and checked unchanged) for level 0, level 999 and a level of another act. Cross-act warps are refused on purpose: they are not exercised |
+| `bot_level_act`, `bot_level_is_town` | The act table of `Levels.txt`: first levels 1, 40, 75, 103 and 109, 137 rows | Unit tests for every act boundary. Not compared with the engine's `GetActNoFromLevelNumber` |
+| `bot_spawn_object` | `D2Game/Unit/SUnit.h:166` `SpawnUnitByType(game, room, UNIT_OBJECT, class, x, y, 0, 0)`, used for every preset object (`SUnit.cpp:2362-2369`). Rows 573 and above are random-object generators (`Objects.cpp:425`), and the engine halts on a class it does not know, so they are refused | Verified for `BOT_OBJECT_CHEST` (row 5, from the random chest list of `Objects.cpp:368-371`): the chest shows up in `bot_objects` with that class id. Other rows are not tested; the chest is not opened, so what it drops is not checked |
+| `bot_remove_object`, `bot_remove_monster` | `Dungeon::AllocDrlgDelete` (room bookkeeping for clients that arrive later), then `Server::RemoveObjects` (`D2Game/Game/Server.cpp:1678`): tells the connected clients and calls `FreeServerUnit`, the pattern of the portal removal (`ObjectsMode.cpp:2790-2794`) | Verified: the chest and a spawned monster leave the reads, and a second call returns 0. Packets seen by a client are not checked. GUIDs are numbered per unit type, so an object and a monster can share one |
+| `bot_set_vitals` | `STATLIST_SetUnitStat` on `UNITSTAT_life` and `UNITSTAT_mana`, fixed point with 8 fractional bits, as the shrine refill (`ObjectsMode.cpp:2974-2978`) | Verified: life 1 and mana 0 read back, then a request above the maximum is clamped to `maxlife` and `maxmana` |
+| `bot_set_gold` | `STATLIST_SetUnitStat` on `UNITSTAT_gold` | Verified: `bot_stats` reads 1234 back. The engine's gold limit (level times 10000) is not enforced, only 0 to 990000 |
+
 ## Not covered
 
-Flying and burrowed monster states, elemental immunities, vendors and repair, item pickup and chests, potion effect state, and line-of-sight blocking for ranged attacks are not read by the API.
+Flying and burrowed monster states, elemental immunities, vendors and repair, item pickup, opening chests, potion effect state, and line-of-sight blocking for ranged attacks are not read by the API.

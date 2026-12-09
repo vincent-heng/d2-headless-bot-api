@@ -51,6 +51,17 @@ namespace D2Common::Stats::StatsEx {
 int __stdcall STATLIST_GetBaseStatValue(struct D2StatListExStrc* pStatList, eD2UnitStat eUnitStat, uint32_t nLayer);  // Stats/StatsEx.h:91
 }
 
+// Declarations copied from headers whose module gates keep them out of this translation unit, as above.
+namespace D2Game::UNIT::SUnit {
+BOOL __fastcall SUNIT_RelocateUnit(::SGAMEDATA* pGame, struct D2UnitStrc* pUnit, struct D2RoomStrc* pRoom, uint32_t nX, uint32_t nY,
+                                   int32_t bFindFreeSpace, int32_t nRelocMode);  // Unit/SUnit.h:156
+struct D2UnitStrc* __fastcall SpawnUnitByType(::SGAMEDATA* pGame, struct D2RoomStrc* pRoom, eD2UnitType eUnitType, int nClassId, int32_t nX,
+                                              int32_t nY, int32_t bInitItem, uint32_t dwParam8);  // Unit/SUnit.h:166
+}
+namespace D2Game::GAME::Level {
+void __fastcall InitLevel(::SGAMEDATA* pGame, struct D2UnitStrc* pUnit, eD2LevelId eLevel, int32_t nMasks);  // Game/Level.h:41
+}
+
 namespace GS = D2Game::GAME::Server;
 
 namespace {
@@ -531,4 +542,96 @@ extern "C" void bot_dump_state(const char* g, const char* c) {
                     ms[i].id, mi.classId, name, mi.alignment, mi.level, mi.special, mi.unique, mi.supportCaster, mi.neverCount, mi.flying,
                     mi.npc, mi.physImmune);
     }
+}
+
+// ---- World changes ---------------------------------------------------------------------------
+
+// The Teleport skill's own call: SUNIT_RelocateUnit with no room (it looks the room up from the
+// coordinates) and no free-space search (D2Game/Skills/SkillSor.cpp:944).
+extern "C" int bot_teleport(const char* g, const char* c, int x, int y) {
+    if (x < 0 || y < 0) return 0;
+    return withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        return D2Game::UNIT::SUnit::SUNIT_RelocateUnit(pGame, p, nullptr, (uint32_t)x, (uint32_t)y, 0, 0) ? 1 : 0;
+    });
+}
+
+// The waypoint's own call (OBJMODE TakeWaypoint, D2Game/Objects/ObjectsMode.cpp:2949): InitLevel with the
+// spawn mask 0xd for a town and 0 otherwise. Within an act it relocates the player to the level's entry
+// point (D2Game/Game/Level.cpp:507-513); for another act it starts an act warp that needs the client to
+// answer, so this function refuses it.
+extern "C" int bot_warp_to_level(const char* g, const char* c, int levelId) {
+    const int act = bot_level_act(levelId);
+    if (act < 0) return 0;
+    return withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
+        if (!room || bot_level_act((int)D2Common::DUNGEON::Dungeon::DRLGROOM_GetLevelIdFromRoom(room)) != act) return 0;
+        D2Game::GAME::Level::InitLevel(pGame, p, (eD2LevelId)levelId, bot_level_is_town(levelId) ? 0xd : 0);
+        room = D2Common::Units::UNITS_GetRoom(p);
+        return room && (int)D2Common::DUNGEON::Dungeon::DRLGROOM_GetLevelIdFromRoom(room) == levelId ? 1 : 0;
+    });
+}
+
+// SpawnUnitByType is the call the engine makes for every preset object (D2Game/Unit/SUnit.cpp:2362). Rows
+// from 0x23d (573) are not plain objects: 0x23d returns nothing and the rows above it are random-object
+// generators (shrines, chests, portals) that choose their own class.
+extern "C" uint32_t bot_spawn_object(const char* g, const char* c, int classId, int dx, int dy) {
+    if (classId < 1 || classId >= 0x23d) return 0;
+    uint32_t guid = 0;
+    withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        const tagPOINT pt = coords(p);
+        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
+        if (!room || pt.x + dx < 0 || pt.y + dy < 0) return 0;
+        D2UnitStrc* o = D2Game::UNIT::SUnit::SpawnUnitByType(pGame, room, UNIT_OBJECT, classId, pt.x + dx, pt.y + dy, 0, 0);
+        if (o) guid = o->nUnitGUID;
+        return 1;
+    });
+    return guid;
+}
+
+namespace {
+// Unspawns a unit of the given type found near the player. As the engine does when it deletes an object
+// (D2Game/Objects/ObjectsMode.cpp:2790-2794): note the deletion in the room for clients that arrive later,
+// then RemoveObjects, which tells the connected clients and frees the unit (D2Game/Game/Server.cpp:1678).
+int removeUnit(const char* g, const char* c, int unitType, uint32_t guid) {
+    return withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        D2UnitStrc* found = nullptr;
+        forEachUnitNear(p, unitType, [&](D2UnitStrc* u) {
+            if (u->nUnitGUID != guid) return true;
+            found = u;
+            return false;
+        });
+        if (!found) return 0;
+        if (D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(found)) D2Common::DUNGEON::Dungeon::AllocDrlgDelete(room, (eD2UnitType)unitType, (int32_t)guid);
+        GS::RemoveObjects(found, pGame);
+        return 1;
+    });
+}
+}  // namespace
+
+extern "C" int bot_remove_object(const char* g, const char* c, uint32_t guid) { return removeUnit(g, c, kUnitObject, guid); }
+extern "C" int bot_remove_monster(const char* g, const char* c, uint32_t guid) { return removeUnit(g, c, kUnitMonster, guid); }
+
+// Life and mana stats are fixed point with 8 fractional bits, as in the shrine refill code
+// (D2Game/Objects/ObjectsMode.cpp:2974-2978).
+extern "C" int bot_set_vitals(const char* g, const char* c, int life, int mana) {
+    if (life < -1 || mana < -1) return 0;
+    return withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        if (life >= 0) {
+            const int maxLife = wholePoints(stat(p, kStatMaxLife));
+            D2Common::Stats::StatsEx::STATLIST_SetUnitStat(p, (eD2UnitStat)kStatLife, (life < 1 ? 1 : life > maxLife ? maxLife : life) << 8, 0);
+        }
+        if (mana >= 0) {
+            const int maxMana = wholePoints(stat(p, kStatMaxMana));
+            D2Common::Stats::StatsEx::STATLIST_SetUnitStat(p, (eD2UnitStat)kStatMana, (mana > maxMana ? maxMana : mana) << 8, 0);
+        }
+        return 1;
+    });
+}
+
+extern "C" int bot_set_gold(const char* g, const char* c, int gold) {
+    if (gold < 0 || gold > 990000) return 0;
+    return withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        D2Common::Stats::StatsEx::STATLIST_SetUnitStat(p, (eD2UnitStat)kStatGold, gold, 0);
+        return 1;
+    });
 }

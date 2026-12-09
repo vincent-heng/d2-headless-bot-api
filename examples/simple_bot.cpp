@@ -1,8 +1,10 @@
 // Example bot for d2-headless-bot-api. It hosts an in-process Redivivus server, connects a raw loopback
-// client with a character loaded from a .d2s save, and runs one of three tasks:
+// client with a character loaded from a .d2s save, and runs one of four tasks:
 //   BOT_STAGE=A (default): walk to Blood Moor, spawn a Fallen next to the character, kill it.
 //   BOT_STAGE=B: walk to Blood Moor, explore it and kill the first natural monster.
 //   BOT_STAGE=P: in town, drink a belt health potion and check that it is consumed.
+//   BOT_STAGE=M: exercise the world-changing calls (life and mana, gold, teleport, level warp, chests and
+//   monsters spawned and removed) and check each result with the reads.
 // Environment: D2_MPQ_DIR (your own 1.14d game folder), BOT_D2S (save file), BOT_SEED (map seed),
 // BOT_PORT (default 4123), BOT_FPS and BOT_PUMP_MS (faster than real time, docs/SPEED.md),
 // BOT_MAP=1 (print the collision map around the spawn), BOT_DUMP_STATE=1 (print every read once).
@@ -38,7 +40,7 @@ const uint32_t kJoinHash = 0x5eed1234u;  // any value: validateJoin below only c
 const int kTicksPerSecond = 25;          // the bot steps about twice per frame; budgets are in steps
 const int kLevelTown = 1, kLevelBloodMoor = 2, kClassFallen = 19;
 
-enum Step { S_CREATE, S_CONNECT, S_LOGON, S_WAIT_LOAD, S_SETTLE, S_WALK, S_SEEK, S_FIGHT, S_POTION, S_LEAVE };
+enum Step { S_CREATE, S_CONNECT, S_LOGON, S_WAIT_LOAD, S_SETTLE, S_WALK, S_SEEK, S_FIGHT, S_POTION, S_MOD, S_LEAVE };
 
 struct Bot {
     rd_server* server = nullptr;
@@ -63,6 +65,8 @@ struct Bot {
     std::vector<uint32_t> ignored;               // targets given up on (unreachable), skipped by S_SEEK
     int lastx = 0, lasty = 0, stuck = 0, noPath = 0, goalIdx = 0;
     int observedFrame = -1;
+    int modStep = 0, modX = 0, modY = 0, modLevel = 0;  // S_MOD: sub-step, and values kept between sub-steps
+    uint32_t modGuid = 0;
 };
 Bot H;
 
@@ -184,6 +188,140 @@ void printSpawnInfo(const BotSelf& me) {
     if (getenv("BOT_DUMP_STATE")) bot_dump_state(H.gameName, H.charName);
 }
 
+bool objectNear(uint32_t guid, int* classId) {
+    BotObject os[64];
+    const int n = bot_objects(H.gameName, H.charName, 60, os, 64);
+    for (int i = 0; i < n; i++)
+        if (os[i].id == guid) {
+            *classId = os[i].classId;
+            return true;
+        }
+    return false;
+}
+
+bool monsterNear(uint32_t guid) {
+    BotMonster ms[64];
+    const int n = bot_monsters(H.gameName, H.charName, 60, ms, 64);
+    for (int i = 0; i < n; i++)
+        if (ms[i].id == guid) return true;
+    return false;
+}
+
+// Finds a free cell 20 to 40 units from (px, py) in the loaded rooms, for the teleport.
+bool freeCellAway(int px, int py, int* gx, int* gy) {
+    enum { N = 81 };
+    static uint8_t cells[N * N];
+    const int x0 = px - N / 2, y0 = py - N / 2;
+    if (!bot_collision(H.gameName, H.charName, x0, y0, N, N, cells)) return false;
+    for (int j = 0; j < N; j++)
+        for (int i = 0; i < N; i++) {
+            const long d = dist2(x0 + i, y0 + j, px, py);
+            if (cells[j * N + i] == 2 && d >= 20 * 20 && d <= 40 * 40) {
+                *gx = x0 + i;
+                *gy = y0 + j;
+                return true;
+            }
+        }
+    return false;
+}
+
+// BOT_STAGE=M: calls each world-changing function, then checks the result with the reads. Each sub-step
+// waits a few steps after the previous action. Returns 1 to stop the server (after a failure).
+#define MOD_CHECK(cond, why)                  \
+    do {                                      \
+        if (!(cond)) return fail(why);        \
+    } while (0)
+int stepMod() {
+    if (H.stepTicks < 3) return 0;
+    const char* g = H.gameName;
+    const char* c = H.charName;
+    BotSelf me = {};
+    BotStats st = {};
+    MOD_CHECK(bot_self(g, c, &me) && bot_stats(g, c, &st), "cannot read the character");
+    int classId = 0;
+    switch (H.modStep) {
+    case 0:  // life and mana
+        MOD_CHECK(bot_set_vitals(g, c, -2, 0) == 0, "set_vitals accepted life -2");
+        MOD_CHECK(bot_set_vitals(g, c, 1, 0) == 1, "set_vitals refused 1, 0");
+        break;
+    case 1:
+        MOD_CHECK(me.life == 1 && st.mana == 0, "life and mana were not set to 1 and 0");
+        MOD_CHECK(bot_set_vitals(g, c, 99999, 99999) == 1, "set_vitals refused the maximum");
+        break;
+    case 2:  // gold
+        MOD_CHECK(me.life == me.maxlife && st.mana == st.maxmana, "life and mana were not clamped to their maximum");
+        printf("[mod] vitals OK (life %d/%d, mana %d/%d)\n", me.life, me.maxlife, st.mana, st.maxmana);
+        MOD_CHECK(bot_set_gold(g, c, -1) == 0 && bot_set_gold(g, c, 990001) == 0, "set_gold accepted an invalid amount");
+        MOD_CHECK(bot_set_gold(g, c, 1234) == 1, "set_gold refused 1234");
+        break;
+    case 3:  // teleport inside the level
+        MOD_CHECK(st.gold == 1234, "gold was not set to 1234");
+        printf("[mod] gold OK\n");
+        H.modX = me.x;
+        H.modY = me.y;
+        MOD_CHECK(bot_teleport(g, c, -1, 5) == 0, "teleport accepted a negative coordinate");
+        {
+            int gx = 0, gy = 0;
+            MOD_CHECK(freeCellAway(me.x, me.y, &gx, &gy), "no free cell to teleport to");
+            MOD_CHECK(bot_teleport(g, c, gx, gy) == 1, "teleport refused a free cell");
+            printf("[mod] teleport (%d,%d) -> (%d,%d)\n", me.x, me.y, gx, gy);
+        }
+        break;
+    case 4:  // chest
+        MOD_CHECK(dist2(me.x, me.y, H.modX, H.modY) >= 15 * 15, "the character did not move");
+        printf("[mod] teleported to (%d,%d)\n", me.x, me.y);
+        MOD_CHECK(bot_spawn_object(g, c, 0, 6, 0) == 0 && bot_spawn_object(g, c, 0x23d, 6, 0) == 0, "spawn_object accepted a bad class");
+        H.modGuid = bot_spawn_object(g, c, BOT_OBJECT_CHEST, 6, 0);
+        MOD_CHECK(H.modGuid != 0, "spawn_object returned 0");
+        break;
+    case 5:
+        MOD_CHECK(objectNear(H.modGuid, &classId) && classId == BOT_OBJECT_CHEST, "the spawned chest is not in the object list");
+        printf("[mod] chest spawned, guid=%u\n", H.modGuid);
+        MOD_CHECK(bot_remove_object(g, c, H.modGuid) == 1, "remove_object refused the chest");
+        break;
+    case 6:  // level warp
+        MOD_CHECK(!objectNear(H.modGuid, &classId), "the chest is still there after remove_object");
+        MOD_CHECK(bot_remove_object(g, c, H.modGuid) == 0, "remove_object found the chest twice");
+        printf("[mod] chest removed\n");
+        MOD_CHECK(bot_warp_to_level(g, c, 0) == 0 && bot_warp_to_level(g, c, 999) == 0, "warp accepted a bad level");
+        MOD_CHECK(bot_warp_to_level(g, c, 40) == 0, "warp accepted a level of another act");
+        // The teleport above may have crossed from the town into Blood Moor, so warp to the other one.
+        H.modLevel = bot_level_id(g, c);
+        MOD_CHECK(H.modLevel == kLevelTown || H.modLevel == kLevelBloodMoor, "the character is not in town or Blood Moor");
+        H.modX = me.x;
+        H.modY = me.y;
+        MOD_CHECK(bot_warp_to_level(g, c, H.modLevel == kLevelTown ? kLevelBloodMoor : kLevelTown) == 1, "warp refused");
+        break;
+    case 7:  // monster
+        MOD_CHECK(bot_level_id(g, c) == (H.modLevel == kLevelTown ? kLevelBloodMoor : kLevelTown), "not in the other level after the warp");
+        MOD_CHECK(dist2(me.x, me.y, H.modX, H.modY) >= 5 * 5, "the warp did not move the character");
+        printf("[mod] warped from level %d to level %d at (%d,%d)\n", H.modLevel, bot_level_id(g, c), me.x, me.y);
+        H.modGuid = bot_spawn_monster(g, c, kClassFallen, 6, 0);
+        MOD_CHECK(H.modGuid != 0, "spawn_monster returned 0");
+        break;
+    case 8:
+        MOD_CHECK(monsterNear(H.modGuid), "the spawned monster is not in the monster list");
+        MOD_CHECK(bot_remove_monster(g, c, H.modGuid) == 1, "remove_monster refused the monster");
+        break;
+    case 9:
+        MOD_CHECK(!monsterNear(H.modGuid), "the monster is still there after remove_monster");
+        MOD_CHECK(bot_remove_monster(g, c, H.modGuid) == 0, "remove_monster found the monster twice");
+        printf("[mod] monster spawned and removed\n");
+        MOD_CHECK(bot_warp_to_level(g, c, H.modLevel) == 1, "warp back refused");
+        break;
+    default:
+        MOD_CHECK(bot_level_id(g, c) == H.modLevel, "not back in the first level");
+        printf("[mod] all checks passed\n");
+        H.exitCode = 0;
+        leaveGame();
+        return 0;
+    }
+    H.modStep++;
+    H.stepTicks = 0;
+    return 0;
+}
+#undef MOD_CHECK
+
 // One bot step (about two per engine frame). Returns 1 to stop the server.
 int32_t botStep() {
     H.ticks++;
@@ -249,7 +387,7 @@ int32_t botStep() {
             H.level0 = me.level;
             if (me.life <= 0 || me.maxlife <= 0) return fail("life is not > 0 after load");
             printSpawnInfo(me);
-            next(H.stage == 'P' ? S_POTION : S_WALK);
+            next(H.stage == 'P' ? S_POTION : H.stage == 'M' ? S_MOD : S_WALK);
         }
         break;
     case S_WALK: {  // goal: centre of Blood Moor, from the level table loaded with the map
@@ -390,6 +528,9 @@ int32_t botStep() {
         }
         break;
     }
+    case S_MOD:
+        if (stepMod()) return 1;
+        break;
     case S_LEAVE:
         if (H.left || H.stepTicks > kTicksPerSecond * 3) return 1;
         break;
@@ -483,8 +624,8 @@ int simple_bot_run(const SimpleBotObserver* observer) {
     }
     H.observer = observer;
     if (const char* s = getenv("BOT_STAGE")) H.stage = s[0];
-    if (H.stage != 'A' && H.stage != 'B' && H.stage != 'P') {
-        fprintf(stderr, "BOT_STAGE must be A, B or P\n");
+    if (H.stage != 'A' && H.stage != 'B' && H.stage != 'P' && H.stage != 'M') {
+        fprintf(stderr, "BOT_STAGE must be A, B, P or M\n");
         return 2;
     }
     if (const char* p = getenv("BOT_PORT")) {

@@ -19,6 +19,7 @@ run "kill, Paladin, x10"      SPEED=10 "$ROOT/scripts/run_example.sh" Paladin 77
 run "drink a belt potion"     BOT_STAGE=P "$ROOT/scripts/run_example.sh" Amazon 12345
 run "kill, Sorceress"         "$ROOT/scripts/run_example.sh" Sorceress 12345
 run "kill, Necromancer, x4"   SPEED=4 "$ROOT/scripts/run_example.sh" Necromancer 2026
+run "world calls, Sorceress"   BOT_STAGE=M "$ROOT/scripts/run_example.sh" Sorceress 12345
 run "explore, record, check"  "$ROOT/scripts/run_recorder.sh" "$REPLAY" 12345
 if [ "$fails" -ne 0 ]; then
   echo "smoke FAILED ($fails)"
