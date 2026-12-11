@@ -225,6 +225,17 @@ extern "C" int bot_difficulty(const char* g, const char* c) {
     return out;
 }
 
+// Raw resistances: SERVER_GetUnitStat on STAT_FIRERESIST 39, STAT_COLDRESIST 43, STAT_LIGHTRESIST 41, STAT_POISONRESIST 45
+// (ItemStatCost.txt rows). The difficulty penalty is not a stat: the damage code subtracts it, so these are the raw values
+// SoloPlay calls me.realFR and friends.
+extern "C" int bot_self_resists(const char* g, const char* c, int out[4]) {
+    if (!out) return 0;
+    return withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        out[0] = stat(p, 39); out[1] = stat(p, 43); out[2] = stat(p, 41); out[3] = stat(p, 45);
+        return 1;
+    });
+}
+
 // Warp units (unit type 5: tiles and stairs, the targets of packet 0x13 with unit type 5) in the active rooms around the player.
 extern "C" int bot_warp_units(const char* g, const char* c, int maxDist, BotObject* out, int cap) {
     int n = 0;

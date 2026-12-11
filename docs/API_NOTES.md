@@ -38,6 +38,7 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 | Durability, max durability | 72, 73 | Verified: 100% on the starting weapon and shield, -1 without durability |
 | Quantity | 70 | Guess: absent on the starting scrolls (reported as 1); tomes not tested |
 | Physical resist | 36 (`>= 100` = physically immune) | Layout read |
+| Player resists (`bot_self_resists`) | 39 fire, 43 cold, 41 lightning, 45 poison, raw (no difficulty penalty) | Layout read, not verified live |
 
 ## Monsters
 

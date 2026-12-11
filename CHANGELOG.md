@@ -4,6 +4,9 @@
 
 First public version.
 
+- `bot_self_resists`: raw fire, cold, lightning and poison resists of the player (stats 39, 43, 41, 45).
+- `Replay::resetTimeline` and `Replay::clear`, for recorders that write a replay as a stream of self-contained segments.
+
 - Bot API as a C header usable from C and C++, with one return-value convention for every function.
 - State reads: self, stats, animation mode, monsters and monster details, items, skills, level id, level points and warps, collision, objects, map seed, monster and level names from the game's own string tables.
 - Actions: move (`0x03`), attack (`0x06`), drink a potion (`0x26`).

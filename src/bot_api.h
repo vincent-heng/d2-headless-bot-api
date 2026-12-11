@@ -235,6 +235,9 @@ int bot_quest_state(const char* gameName, const char* charName, int questId, int
 int bot_waypoint_active(const char* gameName, const char* charName, int waypointNo);
 /* Difficulty of the player's game: 0 Normal, 1 Nightmare, 2 Hell; -1 on error. */
 int bot_difficulty(const char* gameName, const char* charName);
+/* Raw resistances of the player (ItemStatCost rows 39 fire, 43 cold, 41 lightning, 45 poison), items included, without the
+ * difficulty penalty (the game applies it in the damage formula). out[4] = {fire, cold, lightning, poison}. 1, 0 on error. */
+int bot_self_resists(const char* gameName, const char* charName, int out[4]);
 /* Warp units (unit type 5: tiles and stairs, the targets of packet 0x13) in the rooms around the player. */
 int bot_warp_units(const char* gameName, const char* charName, int maxDist, BotObject* out, int cap);
 

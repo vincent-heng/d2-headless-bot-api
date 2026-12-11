@@ -152,6 +152,15 @@ static void testReplay(const char* outPath) {
     CHECK(json.find("\"label\":\"Warp 0\"") != std::string::npos);
     CHECK(json.find("\"xp\":18") != std::string::npos);
     CHECK(json.find("\"x\":5,\"y\":5") != std::string::npos);  // first frame relative to the origin
+    {  // streaming: resetTimeline keeps the map, clear drops it
+        Replay seg = sampleReplay();
+        seg.resetTimeline();
+        CHECK(seg.frames().empty() && seg.events().empty());
+        seg.addFrame({3.0, 2, -95, 55, 1, 1, 1, 1, 0, 1, {}});
+        CHECK(seg.toJson("seg", 25).find("\"origin\":[-100,50],\"w\":20,\"h\":10") != std::string::npos);
+        seg.clear();
+        CHECK(seg.frames().empty() && seg.toJson("empty", 25).find("\"origin\"") == std::string::npos);
+    }
     // Schematic mode: nothing from the level data (no cell of the collision map, no warp), only a corridor along
     // the path.
     {

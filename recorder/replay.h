@@ -54,6 +54,11 @@ public:
 
     const std::vector<ReplayFrame>& frames() const { return frames_; }
     const std::vector<ReplayEvent>& events() const { return events_; }
+    // Streaming: drops the frames and events written so far and keeps the maps, so the next toJson is a
+    // self-contained segment that continues the timeline (frame times are not rebased).
+    void resetTimeline() { frames_.clear(); events_.clear(); }
+    // A new game: drops the maps too.
+    void clear() { levels_.clear(); frames_.clear(); events_.clear(); }
 
     // The xp of a kill shows up in a later frame than the kill. Each xp gain between two frames (at the
     // same character level) goes to the latest earlier kill that has no xp yet.
