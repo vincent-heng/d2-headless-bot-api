@@ -30,6 +30,13 @@
 #include "Source/D2Lang/D2Lang.h"
 #include "bot_api.h"
 
+// Extra fields of the core reads, filled in bot_ext.cpp.
+void bot_ext_stats(::SGAMEDATA* pGame, D2UnitStrc* p, BotStats* o);
+void bot_ext_monster(D2UnitStrc* u, BotMonster* bm);
+void bot_ext_monster_info(D2UnitStrc* u, BotMonsterInfo* o);
+void bot_ext_item(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* it, BotItem* b);
+void bot_ext_ground(D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o);
+
 // Engine functions whose declarations live in headers this translation unit cannot include (the
 // engine's module gates forbid them outside their own module). The signatures are copied from the
 // headers named next to each one.
@@ -282,7 +289,7 @@ extern "C" int bot_self(const char* g, const char* c, BotSelf* out) {
 
 extern "C" int bot_stats(const char* g, const char* c, BotStats* out) {
     if (!out) return 0;
-    return withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {
+    return withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
         out->mana = wholePoints(stat(p, kStatMana));
         out->maxmana = wholePoints(stat(p, kStatMaxMana));
         out->gold = stat(p, kStatGold);
@@ -301,6 +308,7 @@ extern "C" int bot_stats(const char* g, const char* c, BotStats* out) {
             const int d = durPct(it);
             if (d >= 0 && d < out->minDurPct) out->minDurPct = d;
         }
+        bot_ext_stats(pGame, p, out);
         return 1;
     });
 }
@@ -324,6 +332,7 @@ extern "C" int bot_monsters(const char* g, const char* c, int maxDist, BotMonste
             const int raw = stat(u, kStatLife);
             out[n++] = BotMonster{u->nUnitGUID, (int)u->nClassId, pt.x, pt.y, wholePoints(raw), raw,
                                   (int)u->eAnimMode.eMonsterMode, wholePoints(stat(u, kStatMaxLife))};
+            bot_ext_monster(u, &out[n - 1]);
             return true;
         });
         return n;
@@ -352,6 +361,7 @@ extern "C" int bot_monster_info(const char* g, const char* c, uint32_t guid, Bot
                 out->npc = t->npc;
             }
             out->physImmune = stat(u, kStatPhysResist) >= 100;
+            bot_ext_monster_info(u, out);
             found = 1;
             return false;
         });
@@ -396,10 +406,10 @@ extern "C" int bot_level_name(int levelId, char* out, int cap) {
 
 extern "C" int bot_items(const char* g, const char* c, BotItem* out, int cap) {
     if (!arrayArgsOk(out, cap)) return -1;
-    return withPlayer(g, c, -1, [&](::SGAMEDATA*, D2UnitStrc* p) {
+    return withPlayer(g, c, -1, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
         namespace Inv = D2Common::INVENTORY::Inventory;
         int n = 0;
-        for (D2UnitStrc* it = p->pInventory ? Inv::INVENTORY_GetFirstItem(p->pInventory) : nullptr; it && n < cap; it = Inv::INVENTORY_GetNextItem(it)) {
+        auto fill = [&](D2UnitStrc* it) {
             BotItem& b = out[n++];
             memset(&b, 0, sizeof b);
             b.id = it->nUnitGUID;
@@ -413,6 +423,15 @@ extern "C" int bot_items(const char* g, const char* c, BotItem* out, int cap) {
             b.qty = stat(it, kStatQuantity);
             if (b.qty < 1) b.qty = 1;
             b.durPct = durPct(it);
+            bot_ext_item(pGame, p, it, &b);
+        };
+        for (D2UnitStrc* it = p->pInventory ? Inv::INVENTORY_GetFirstItem(p->pInventory) : nullptr; it && n < cap; it = Inv::INVENTORY_GetNextItem(it)) fill(it);
+        // The item held on the cursor may not be in the inventory list: add it when missing.
+        D2UnitStrc* cur = p->pInventory ? p->pInventory->pCursorItem : nullptr;
+        if (cur && n < cap) {
+            bool seen = false;
+            for (int i = 0; i < n; i++) seen |= out[i].id == cur->nUnitGUID;
+            if (!seen) fill(cur);
         }
         return n;
     });
@@ -434,6 +453,7 @@ extern "C" int bot_ground_items(const char* g, const char* c, int maxDist, BotGr
             itemName(u, b.name);
             b.qty = stat(u, kStatGold) > 0 ? stat(u, kStatGold) : 1;
             itemCell(u, &b.x, &b.y);
+            bot_ext_ground(p, u, &b);
             if (within(tagPOINT{b.x, b.y}, me, maxDist)) out[n++] = b;
             return true;
         });

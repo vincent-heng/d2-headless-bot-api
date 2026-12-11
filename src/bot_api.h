@@ -59,6 +59,7 @@ typedef struct BotStats {
     int statPoints, skillPoints; /* unspent */
     int str, dex, vit, ene;      /* base values, without item bonuses */
     int minDurPct;               /* lowest durability percent of the equipped items, 100 if none has durability */
+    int repairCost;              /* gold a repair-all of the equipped items would cost now (Charsi prices), 0 when nothing needs repair */
 } BotStats;
 
 int bot_self(const char* gameName, const char* charName, BotSelf* out);
@@ -77,6 +78,9 @@ typedef struct BotMonster {
     int lifeRaw;  /* raw stat value (life << 8) */
     int mode;     /* animation mode: 0 death, 12 dead */
     int maxlife;  /* whole points */
+    int typeFlags;    /* monster type word: champion 0x04, unique 0x08, minion 0x10, ghostly 0x40 (MONTYPE_*) */
+    uint64_t umods;   /* bit n set when the monster has modifier n (MonUMod.txt row: enchants) */
+    int res[6];       /* resist stats: physical 36, magic 37, fire 39, lightning 41, cold 43, poison 45; 100 or more = immune */
 } BotMonster;
 
 typedef struct BotMonsterInfo {
@@ -88,6 +92,7 @@ typedef struct BotMonsterInfo {
     int supportCaster; /* 1 for the shaman classes (Fallen Shaman and its variants); Blood Raven is not included */
     int neverCount, flying, npc; /* MonStats.txt flags */
     int physImmune;    /* 1 if the physical resist stat is >= 100 */
+    int res[6];        /* as BotMonster.res */
 } BotMonsterInfo;
 
 /* Monsters (unit type 1) in the rooms loaded around the player, within maxDist. Town NPCs are
@@ -109,7 +114,16 @@ int bot_level_name(int levelId, char* out, int cap);
 typedef enum BotItemKind {
     BIK_OTHER = 0, BIK_HEALTH, BIK_MANA, BIK_REJUV, BIK_TP_SCROLL, BIK_ID_SCROLL, BIK_TP_TOME, BIK_ID_TOME, BIK_BELT
 } BotItemKind;
-typedef enum BotItemLoc { BIL_INVENTORY = 0, BIL_EQUIPPED = 1, BIL_BELT = 2, BIL_OTHER = 9 } BotItemLoc;
+typedef enum BotItemLoc { BIL_INVENTORY = 0, BIL_EQUIPPED = 1, BIL_BELT = 2, BIL_CURSOR = 4, BIL_STASH = 7, BIL_OTHER = 9 } BotItemLoc;
+
+/* Magic properties of an item, whole engine values. Stat ids: 127 all skills, 83 class skills, 188 skill tab, 105 fcr, 93 ias,
+ * 96 frw, 99 fhr, 102 fbr, 7 life, 9 mana, 39 fire, 43 cold, 41 lightning, 45 poison resist, 80 mf, 79 gold find, 0..3 str ene dex vit,
+ * 60 life leech, 62 mana leech, 136 crushing blow, 141 deadly strike, 20 to block. */
+typedef struct BotAffix {
+    int allSkills, classSkills, tabSkills, fcr, ias, frw, fhr, fbr, life, mana;
+    int resFire, resCold, resLight, resPois, mf, gf, str, dex, vit, ene;
+    int lifeLeech, manaLeech, crushing, deadly, block;
+} BotAffix;
 
 typedef struct BotItem {
     uint32_t id;   /* unit GUID */
@@ -124,6 +138,22 @@ typedef struct BotItem {
     int quality;   /* 1 low, 2 normal, 3 superior, 4 magic, 5 set, 6 rare, 7 unique, 8 crafted (ItemQuality), 0 if unknown */
     char name[64]; /* name as the game shows it, UTF-8: base item, with the magic affixes, the rare name, or the unique or
                       set name; "" if the tables are not loaded. Read from the game's own data files at run time */
+    /* Equipment reads (zero for items that do not go to a body slot or have no such stat) */
+    int slot;          /* body location the item goes to, 0 if none (potions, scrolls, charms); weapons 4, shields 5, rings 6 */
+    int w, h;          /* inventory size in cells */
+    int twoHanded;     /* 1 if two-handed */
+    int minDmg, maxDmg; /* weapon damage as held */
+    int edPct;         /* enhanced damage percent (stat 17) */
+    int defence;       /* armour class (stat 31) */
+    int reqStr, reqDex, reqLvl; /* requirements */
+    int reqOk;         /* 1 if this character meets the requirements (engine check) */
+    int identified, ethereal, runeword, sockets; /* item flags, socket count (stat 194) */
+    int mercOk;        /* 1 if the hired mercenary could wear it */
+    BotAffix af;       /* magic properties */
+    int unid;          /* 1 if the item is not identified */
+    int page;          /* inventory page of a stored item: 0 backpack, 3 cube, 4 stash */
+    int sellValue;     /* gold a vendor pays now (backpack and stash items, 0 for potions and scrolls) */
+    int socketed, starter; /* item flags: has sockets, start item */
 } BotItem;
 
 typedef struct BotSkill {
@@ -148,6 +178,10 @@ typedef struct BotGroundItem {
     int x, y;      /* engine coordinates */
     int qty;       /* gold piles: the amount of gold, else 1 */
     char name[64]; /* as BotItem.name */
+    int kind, tier;   /* as BotItem.kind and BotItem.tier */
+    int amount;       /* gold piles: the gold amount, else 0 */
+    int w, h;         /* inventory size in cells */
+    BotItem gear;     /* equipment reads of the item (BotItem equipment fields), for items that are not gold, potions or scrolls */
 } BotGroundItem;
 int bot_ground_items(const char* gameName, const char* charName, int maxDist, BotGroundItem* out, int cap);
 
@@ -191,6 +225,93 @@ typedef struct BotObject {
 
 /* Objects (unit type 2) in the rooms loaded around the player, within maxDist. */
 int bot_objects(const char* gameName, const char* charName, int maxDist, BotObject* out, int cap);
+
+/* ---- Quests, waypoints, warps (server thread) ---------------------------------------------- */
+
+/* Quest record bit of the player: questId eD2Quests (1 = Den of Evil), state eD2QuestState (0 Completed, 1 RewardAwaits,
+ * 13 JustCompleted). Returns 0 or 1, -1 on error. */
+int bot_quest_state(const char* gameName, const char* charName, int questId, int state);
+/* Waypoint number (Levels.txt Waypoint column) activated for the player in the current difficulty: 0 or 1, -1 on error. */
+int bot_waypoint_active(const char* gameName, const char* charName, int waypointNo);
+/* Difficulty of the player's game: 0 Normal, 1 Nightmare, 2 Hell; -1 on error. */
+int bot_difficulty(const char* gameName, const char* charName);
+/* Warp units (unit type 5: tiles and stairs, the targets of packet 0x13) in the rooms around the player. */
+int bot_warp_units(const char* gameName, const char* charName, int maxDist, BotObject* out, int cap);
+
+/* ---- Town: vendors, gambling (server thread) ----------------------------------------------- */
+
+/* One item an NPC offers. price = gold the server charges for one purchase (buy, or gamble for bot_gamble_items). */
+typedef struct BotStoreItem { uint32_t id; char code[5]; int kind; int tier; int price; int qty; } BotStoreItem;
+/* Items of the NPC whose trade window is open (filled after the trade menu, packet 0x38 action 1). Count, -1 if the NPC is not near. */
+int bot_store_items(const char* gameName, const char* charName, uint32_t npcGuid, BotStoreItem* out, int cap);
+/* Items the gamble vendor offers this player after the gamble menu was opened. Count, -1 if the NPC is not near. */
+int bot_gamble_items(const char* gameName, const char* charName, uint32_t npcGuid, BotStoreItem* out, int cap);
+
+/* ---- Mercenary (server thread) ------------------------------------------------------------- */
+
+typedef struct BotMerc {
+    int has, alive;
+    int mode;               /* animation mode (0 death, 1 neutral, 12 dead) */
+    uint32_t id;            /* unit GUID */
+    int classId;            /* MonStats row (Rogue Scout 271) */
+    int level;
+    int life, maxlife;      /* whole points; life is 0 when dead */
+    int nameId;             /* name string id */
+    int hirelingId;         /* Hireling.txt Id of its line */
+    int reviveCost;         /* gold the revive packet would charge */
+    int x, y;
+} BotMerc;
+/* The player's hired mercenary, alive or dead (has = 0 when none). Returns 1, -1 on error. */
+int bot_merc(const char* gameName, const char* charName, BotMerc* out);
+/* Items worn by the mercenary (loc = BIL_EQUIPPED). Count, 0 when no mercenary, -1 on error. */
+int bot_merc_items(const char* gameName, const char* charName, BotItem* out, int cap);
+
+typedef struct BotMercOffer {
+    int nameId;             /* what packet 0x36 carries */
+    int cost;               /* gold, rolled by the engine like the hire handler */
+    int hirelingId, level, classId;
+} BotMercOffer;
+/* Mercenaries the NPC offers now (0 until its hire menu was opened). Count, -1 on error. */
+int bot_merc_offers(const char* gameName, const char* charName, uint32_t npcGuid, BotMercOffer* out, int cap);
+
+/* ---- Death (server thread) ----------------------------------------------------------------- */
+
+typedef struct BotCorpse { uint32_t id; int x, y; } BotCorpse;
+/* The player's own corpse after a death. 1 when one lies near the player, 0 when none, -1 on error. */
+int bot_player_corpse(const char* gameName, const char* charName, BotCorpse* out);
+
+/* ---- Crafting (server thread; the table reads need no game) -------------------------------- */
+
+typedef struct BotItemExtra {
+    uint32_t id;
+    int page;            /* inventory page: 0 backpack, 3 cube, 4 stash, 255 not in a grid */
+    int quality, ilvl;
+    int sockets, filled; /* socket count, items socketed in it */
+    int identified, ethereal, runeword;
+    int rwIndex;         /* Runes.txt row of the runeword the item forms, -1 if none */
+    int typeId;          /* ItemTypes row of the base */
+    int ntypes;
+    uint16_t types[24];  /* item types the base is equivalent to, among the types Runes.txt mentions */
+    char gems[6][5];     /* codes of the socketed items in socket order */
+} BotItemExtra;
+/* Crafting facts for every item the player holds (backpack, stash, cube, equipped, cursor). Count, -1 on error. */
+int bot_item_extras(const char* gameName, const char* charName, BotItemExtra* out, int cap);
+
+typedef struct BotRuneword {
+    int index;           /* Runes.txt row */
+    char name[48];
+    int complete, server;
+    int nrunes;
+    char runes[6][5];
+    int nitypes, netypes;
+    int itypes[6], etypes[3];
+} BotRuneword;
+/* Runes.txt rows. Count, -1 on error. */
+int bot_runeword_defs(BotRuneword* out, int cap);
+
+typedef struct BotCubeRecipe { int nin; char in[3][5]; int inQty[3]; char out[5]; int outQty; } BotCubeRecipe;
+/* CubeMain.txt recipes whose inputs and first output are named items (rune and gem upgrades). Count, -1 on error. */
+int bot_cube_recipes(BotCubeRecipe* out, int cap);
 
 /* ---- Map seed ------------------------------------------------------------------------------ */
 
