@@ -41,7 +41,7 @@
 
 namespace D2Common::Units {
 void __stdcall GetCoords(struct D2UnitStrc* pUnit, POINT* pPoint);
-struct D2RoomStrc* __stdcall UNITS_GetRoom(struct D2UnitStrc* pUnit);
+struct D2RoomStrc* __stdcall UnitGetRoom(struct D2UnitStrc* pUnit);
 }
 namespace GS = D2Game::GAME::Server;
 
@@ -53,9 +53,9 @@ BotStatus g_status = BOT_OK;  // server thread only, like every perception call
     char name[32];
     strncpy(name, gameName, sizeof name - 1);
     name[sizeof name - 1] = 0;
-    const uint32_t token = GS::QSERVER_FindGameTokenByName(name);
+    const uint32_t token = GS::QServerFindGameTokenByName(name);
     if (!token) { g_status = BOT_NO_GAME; return nullptr; }
-    ::SGAMEDATA* pGame = GS::QSERVER_FindAndLockGame(token);
+    ::SGAMEDATA* pGame = GS::QServerFindAndLockGame(token);
     if (!pGame) { g_status = BOT_GAME_BUSY; return nullptr; }
     return pGame;
 }
@@ -72,11 +72,11 @@ template <class F> int withPlayer(const char* gameName, const char* charName, F 
     GS::Unlock(pGame);
     return r;
 }
-int stat(D2UnitStrc* u, uint32_t s) { return D2Common::Stats::StatsEx::SERVER_GetUnitStat(u, s, 0); }
+int stat(D2UnitStrc* u, uint32_t s) { return D2Common::Stats::StatsEx::GetUnitStat(u, s, 0); }
 }  // namespace
-namespace D2Common::INVENTORY::Inventory { struct D2UnitStrc* __stdcall INVENTORY_GetNextItem(struct D2UnitStrc* pUnit); struct D2UnitStrc* __stdcall INVENTORY_GetFirstItem(struct D2InventoryStrc* pInventory); }
-namespace D2Common::ITEMS::Items { uint32_t __stdcall ITEM_GetItemsTxt_szCode(struct D2UnitStrc* pUnit); }
-namespace D2Common::Stats::StatsEx { int __stdcall STATLIST_GetBaseStatValue(struct D2StatListExStrc* pStatList, eD2UnitStat eUnitStat, uint32_t nLayer); }
+namespace D2Common::INVENTORY::Inventory { struct D2UnitStrc* __stdcall GetNextItem(struct D2UnitStrc* pUnit); struct D2UnitStrc* __stdcall GetFirstItem(struct D2InventoryStrc* pInventory); }
+namespace D2Common::ITEMS::Items { uint32_t __stdcall GetItemsTxtCode(struct D2UnitStrc* pUnit); }
+namespace D2Common::Stats::StatsEx { int __stdcall GetBaseStatValue(struct D2StatListExStrc* pStatList, eD2UnitStat eUnitStat, uint32_t nLayer); }
 
 namespace {
 // Static path of an item: D2UnitStrc::pPath.pStaticPath -> D2StaticPathStrc {pRoom, nScreenX, nScreenY, nPosX, nPosY}
@@ -117,15 +117,15 @@ bool isSupportCaster(int id) {
 
 // equip-related reads of one item (slot, size, damage, defence, requirements). Table: D2ItemsTxt (Items.h), line by class id.
 namespace D2Common::ITEMS::Items {
-void __stdcall ITEM_GetTxtItemTypes_BodyLoc1andBodyLoc2(struct D2UnitStrc* pUnit, eD2BodyLoc* nBodyLoc1, eD2BodyLoc* nBodyLoc2);
+void __stdcall GetTxtItemTypesBodyLoc1andBodyLoc2(struct D2UnitStrc* pUnit, eD2BodyLoc* nBodyLoc1, eD2BodyLoc* nBodyLoc2);
 int __stdcall GetItemQuality(struct D2UnitStrc* pUnit);
-uint32_t __stdcall ITEM_GetRequiredLevel(struct D2UnitStrc* pUnit, struct D2UnitStrc* pUnit2);
-uint32_t __stdcall ITEMS_IsA(struct D2UnitStrc* pUnit, eD2ItemTypes eItemType);
-BOOL __stdcall ITEM_CheckEquipRequirements(struct D2UnitStrc* pUnit, struct D2UnitStrc* pCharUnit, int32_t bIncludeSocketedStats, int* pnStrength, int* pnDexterity, int* pnLevel);
-int __stdcall ITEM_GetItemData_eD2ItemFlag(struct D2UnitStrc* pUnit);
+uint32_t __stdcall GetRequiredLevel(struct D2UnitStrc* pUnit, struct D2UnitStrc* pUnit2);
+uint32_t __stdcall ITEMSIsA(struct D2UnitStrc* pUnit, eD2ItemTypes eItemType);
+BOOL __stdcall CheckEquipRequirements(struct D2UnitStrc* pUnit, struct D2UnitStrc* pCharUnit, int32_t bIncludeSocketedStats, int* pnStrength, int* pnDexterity, int* pnLevel);
+int __stdcall GetItemDataD2ItemFlag(struct D2UnitStrc* pUnit);
 }
 namespace {
-int statL(D2UnitStrc* u, uint32_t s, uint32_t layer) { return D2Common::Stats::StatsEx::SERVER_GetUnitStat(u, s, layer); }
+int statL(D2UnitStrc* u, uint32_t s, uint32_t layer) { return D2Common::Stats::StatsEx::GetUnitStat(u, s, layer); }
 // magic properties (stat ids in bot_api.h). Class skills use the class id as layer, skill trees tab + 8 * class (D2Skills.cpp GetSkillLevel in D2MOO).
 void affixInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b) {
     const uint32_t cls = (uint32_t)p->nClassId;
@@ -145,7 +145,7 @@ void affixInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b) {
 int mercCanWear(D2UnitStrc* merc, D2UnitStrc* it, const D2ItemsTxt* t) {
     namespace I = D2Common::ITEMS::Items;
     if (!merc) return 0;
-    auto isA = [&](int type) { return I::ITEMS_IsA(it, (eD2ItemTypes)type) != 0; };
+    auto isA = [&](int type) { return I::ITEMSIsA(it, (eD2ItemTypes)type) != 0; };
     bool ok = isA(3) || isA(37);
     switch (merc->nClassId) {
     case 271: ok = ok || isA(27); break;
@@ -155,14 +155,14 @@ int mercCanWear(D2UnitStrc* merc, D2UnitStrc* it, const D2ItemsTxt* t) {
     case 562: ok = ok || isA(30) || isA(71); break;
     default: break;
     }
-    return ok && I::ITEM_CheckEquipRequirements(it, merc, 0, nullptr, nullptr, nullptr) ? 1 : 0;
+    return ok && I::CheckEquipRequirements(it, merc, 0, nullptr, nullptr, nullptr) ? 1 : 0;
 }
 void equipInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b, D2UnitStrc* merc = nullptr) {
     namespace I = D2Common::ITEMS::Items;
-    const D2ItemsTxt* t = D2Common::DATATBLS::ItemTbls::TXT_Items_GetLine((uint32_t)it->nClassId);
+    const D2ItemsTxt* t = D2Common::DATATBLS::ItemTbls::ItemsGetLine((uint32_t)it->nClassId);
     if (!t) return;
     b->quality = I::GetItemQuality(it);
-    { const uint32_t fl = (uint32_t)I::ITEM_GetItemData_eD2ItemFlag(it); b->identified = (fl & 0x10) != 0; b->ethereal = (fl & 0x400000) != 0; b->runeword = (fl & 0x4000000) != 0; }
+    { const uint32_t fl = (uint32_t)I::GetItemDataD2ItemFlag(it); b->identified = (fl & 0x10) != 0; b->ethereal = (fl & 0x400000) != 0; b->runeword = (fl & 0x4000000) != 0; }
     b->sockets = stat(it, 194);                              // item_numsockets
     affixInfo(p, it, b);
     b->mercOk = mercCanWear(merc, it, t);
@@ -171,14 +171,14 @@ void equipInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b, D2UnitStrc* merc = nul
     b->defence = stat(it, 31);                                // armorclass
     b->edPct = stat(it, 17);                                  // item_maxdamage_percent
     b->reqStr = t->nReqStr; b->reqDex = t->wReqDex;
-    b->reqLvl = (int)I::ITEM_GetRequiredLevel(it, p);
-    b->reqOk = I::ITEM_CheckEquipRequirements(it, p, 0, nullptr, nullptr, nullptr) ? 1 : 0;
+    b->reqLvl = (int)I::GetRequiredLevel(it, p);
+    b->reqOk = I::CheckEquipRequirements(it, p, 0, nullptr, nullptr, nullptr) ? 1 : 0;
     // Slot: body location of the item type. Weapons, shields and quivers all list right then left arm, so tell them apart by item type
     // (ItemTypes.txt rows, checked live: 2 shield, 46 melee weapon, 47 missile weapon, 48 thrown weapon; 68 orb (ITEMTYPE_Orb), a Sorceress
     // weapon that is not a melee weapon in ItemTypes.txt).
     eD2BodyLoc l1 = (eD2BodyLoc)0, l2 = (eD2BodyLoc)0;
-    I::ITEM_GetTxtItemTypes_BodyLoc1andBodyLoc2(it, &l1, &l2);
-    auto isA = [&](int type) { return I::ITEMS_IsA(it, (eD2ItemTypes)type) != 0; };
+    I::GetTxtItemTypesBodyLoc1andBodyLoc2(it, &l1, &l2);
+    auto isA = [&](int type) { return I::ITEMSIsA(it, (eD2ItemTypes)type) != 0; };
     if ((int)l1 == 4 && (int)l2 == 5) {
         if (isA(2)) b->slot = 5;                                                                  // shield
         else if (isA(46) && !isA(47) && !isA(48) && !t->nMaxMisDam) b->slot = 4;                  // melee weapon (bows, javelins, thrown weapons excluded)
@@ -227,7 +227,7 @@ extern "C" int bot_difficulty(const char* g, const char* c) {
     return out;
 }
 
-// Raw resistances: SERVER_GetUnitStat on STAT_FIRERESIST 39, STAT_COLDRESIST 43, STAT_LIGHTRESIST 41, STAT_POISONRESIST 45
+// Raw resistances: GetUnitStat on STAT_FIRERESIST 39, STAT_COLDRESIST 43, STAT_LIGHTRESIST 41, STAT_POISONRESIST 45
 // (ItemStatCost.txt rows). The difficulty penalty is not a stat: the damage code subtracts it, so these are the raw values
 // SoloPlay calls me.realFR and friends.
 extern "C" int bot_self_resists(const char* g, const char* c, int out[4]) {
@@ -244,7 +244,7 @@ extern "C" int bot_warp_units(const char* g, const char* c, int maxDist, BotObje
     int ok = withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
         tagPOINT me = {};
         D2Common::Units::GetCoords(p, &me);
-        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
         if (!room) return 1;
         for (uint32_t i = 0; i < room->nRoomListCount && room->ppRoomList; i++) {
             D2RoomStrc* r = room->ppRoomList[i];
@@ -267,7 +267,7 @@ extern "C" int bot_warp_units(const char* g, const char* c, int maxDist, BotObje
 extern "C" int bot_store_items(const char* g, const char* c, uint32_t npcGuid, BotStoreItem* out, int cap) {
     int n = -1;
     withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
-        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
         D2UnitDataPlayerStrc* pd = D2Common::Units::GetPlayerData(p);
         if (!room || !pd || pGame->nDifficulty > 2) return 0;
         for (uint32_t i = 0; i < room->nRoomListCount && room->ppRoomList; i++) {
@@ -275,17 +275,17 @@ extern "C" int bot_store_items(const char* g, const char* c, uint32_t npcGuid, B
             for (D2UnitStrc* u = r ? r->pUnitList : nullptr; u; u = u->pRoomNext) {
                 if (u->eUnitType != 1 || u->nUnitGUID != npcGuid) continue;
                 n = 0;
-                for (D2UnitStrc* it = u->pInventory ? D2Common::INVENTORY::Inventory::INVENTORY_GetFirstItem(u->pInventory) : nullptr; it && n < cap; it = D2Common::INVENTORY::Inventory::INVENTORY_GetNextItem(it)) {
+                for (D2UnitStrc* it = u->pInventory ? D2Common::INVENTORY::Inventory::GetFirstItem(u->pInventory) : nullptr; it && n < cap; it = D2Common::INVENTORY::Inventory::GetNextItem(it)) {
                     if (it->eUnitType != 4 || it->eAnimMode.eItemMode != 0) continue;   // stored (container) items only
                     BotStoreItem& o = out[n++];
                     memset(&o, 0, sizeof o);
                     o.id = it->nUnitGUID;
-                    const uint32_t code = D2Common::ITEMS::Items::ITEM_GetItemsTxt_szCode(it);
+                    const uint32_t code = D2Common::ITEMS::Items::GetItemsTxtCode(it);
                     memcpy(o.code, &code, 4);
                     for (int k = 3; k >= 0 && o.code[k] == ' '; k--) o.code[k] = 0;
                     classify(o.code, &o.kind, &o.tier);
                     o.qty = stat(it, 70); if (o.qty < 1) o.qty = 1;
-                    o.price = D2Common::ITEMS::Items::CalculateTransactionCost_Thunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], (int)u->nClassId, 0);
+                    o.price = D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], (int)u->nClassId, 0);
                 }
                 return 1;
             }
@@ -299,7 +299,7 @@ extern "C" int bot_store_items(const char* g, const char* c, uint32_t npcGuid, B
 extern "C" int bot_player_corpse(const char* g, const char* c, BotCorpse* o) {
     int found = 0;
     const int ok = withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
-        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
         if (!room) return 1;
         for (uint32_t i = 0; i < room->nRoomListCount && room->ppRoomList && !found; i++) {
             D2RoomStrc* r = room->ppRoomList[i];
@@ -319,12 +319,12 @@ extern "C" int bot_player_corpse(const char* g, const char* c, BotCorpse* o) {
     return ok ? found : -1;
 }
 
-// ---- mercenary reads. Pet list of the player (PlayerPets.h SERVER_GetUnitPetByTypeId, pet type 7 = hireable, dead
+// ---- mercenary reads. Pet list of the player (PlayerPets.h GetUnitPetByTypeId, pet type 7 = hireable, dead
 // ones included) and the hire roster of the NPC (D2GameNpcStrc::pHirelingSlots, filled when the NPC is first talked to).
 extern "C" int bot_merc(const char* g, const char* c, BotMerc* o) {
     return withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
         memset(o, 0, sizeof *o);
-        D2UnitStrc* m = D2Game::PLAYER::PlayerPets::SERVER_GetUnitPetByTypeId(pGame, p, PETTYPE_hireable, 1);
+        D2UnitStrc* m = D2Game::PLAYER::PlayerPets::GetUnitPetByTypeId(pGame, p, PETTYPE_hireable, 1);
         if (!m) return 1;
         o->has = 1;
         o->id = m->nUnitGUID; o->classId = m->nClassId; o->level = stat(m, 12);
@@ -346,14 +346,14 @@ extern "C" int bot_merc(const char* g, const char* c, BotMerc* o) {
 extern "C" int bot_merc_items(const char* g, const char* c, BotItem* out, int cap) {
     int n = 0;
     const int ok = withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
-        D2UnitStrc* m = D2Game::PLAYER::PlayerPets::SERVER_GetUnitPetByTypeId(pGame, p, PETTYPE_hireable, 1);
+        D2UnitStrc* m = D2Game::PLAYER::PlayerPets::GetUnitPetByTypeId(pGame, p, PETTYPE_hireable, 1);
         if (!m || !m->pInventory) return 1;
-        for (D2UnitStrc* it = D2Common::INVENTORY::Inventory::INVENTORY_GetFirstItem(m->pInventory); it && n < cap; it = D2Common::INVENTORY::Inventory::INVENTORY_GetNextItem(it)) {
+        for (D2UnitStrc* it = D2Common::INVENTORY::Inventory::GetFirstItem(m->pInventory); it && n < cap; it = D2Common::INVENTORY::Inventory::GetNextItem(it)) {
             if (it->eAnimMode.eItemMode != 1) continue;   // worn only
             BotItem& b = out[n++];
             memset(&b, 0, sizeof b);
             b.id = it->nUnitGUID;
-            const uint32_t code = D2Common::ITEMS::Items::ITEM_GetItemsTxt_szCode(it);
+            const uint32_t code = D2Common::ITEMS::Items::GetItemsTxtCode(it);
             memcpy(b.code, &code, 4);
             for (int i = 3; i >= 0 && b.code[i] == ' '; i--) b.code[i] = 0;
             classify(b.code, &b.kind, &b.tier);
@@ -404,7 +404,7 @@ const std::vector<int>& runewordTypes() {
     static std::vector<int> v;
     if (!v.empty()) return v;
     for (int i = 0; i < 512; i++) {
-        const D2RunesTxt* r = D2Common::DATATBLS::ItemTbls::ITEMTBLS_GetRunewordTxtRecord(i);
+        const D2RunesTxt* r = D2Common::DATATBLS::ItemTbls::GetRunewordTxtRecord(i);
         if (!r) break;
         const short t[9] = {r->itype1, r->itype2, r->itype3, r->itype4, r->itype5, r->itype6, r->etype1, r->etype2, r->etype3};
         for (short x : t) {
@@ -432,27 +432,27 @@ extern "C" int bot_item_extras(const char* g, const char* c, BotItemExtra* out, 
             b.page = d->ePage;
             b.quality = I::GetItemQuality(it);
             b.ilvl = d->nItemLevel;
-            b.sockets = I::ITEM_GetSocketsCount(it);
+            b.sockets = I::GetSocketsCount(it);
             b.identified = (d->dwItemFlags & 0x10) != 0;
             b.ethereal = (d->dwItemFlags & 0x400000) != 0;
             b.runeword = (d->dwItemFlags & 0x4000000) != 0;
             b.rwIndex = -1;
-            b.typeId = (int)I::TXT_Items_GetType((uint32_t)it->nClassId);
+            b.typeId = (int)I::GetType((uint32_t)it->nClassId);
             for (int t : runewordTypes())
-                if (b.ntypes < 24 && D2Common::DATATBLS::ItemTbls::ITEMTBLS_CheckItemTypeRecursive(b.typeId, t)) b.types[b.ntypes++] = (uint16_t)t;
+                if (b.ntypes < 24 && D2Common::DATATBLS::ItemTbls::CheckItemTypeRecursive(b.typeId, t)) b.types[b.ntypes++] = (uint16_t)t;
             if (it->pInventory) {
-                for (D2UnitStrc* s = Inv::INVENTORY_GetFirstItem(it->pInventory); s && b.filled < 6; s = Inv::INVENTORY_GetNextItem(s)) {
-                    codeToStr((int)I::ITEM_GetItemsTxt_szCode(s), b.gems[b.filled]);
+                for (D2UnitStrc* s = Inv::GetFirstItem(it->pInventory); s && b.filled < 6; s = Inv::GetNextItem(s)) {
+                    codeToStr((int)I::GetItemsTxtCode(s), b.gems[b.filled]);
                     b.filled++;
                 }
             }
             if (b.sockets > 0 && b.filled == b.sockets) {
-                const D2RunesTxt* r = (const D2RunesTxt*)I::CalculateRunewordByItem(it);
-                const D2RunesTxt* r0 = D2Common::DATATBLS::ItemTbls::ITEMTBLS_GetRunewordTxtRecord(0);
+                const D2RunesTxt* r = (const D2RunesTxt*)I::CalcRunewordByItem(it);
+                const D2RunesTxt* r0 = D2Common::DATATBLS::ItemTbls::GetRunewordTxtRecord(0);
                 if (r && r0 && r >= r0) b.rwIndex = (int)(r - r0);
             }
         };
-        for (D2UnitStrc* it = p->pInventory ? Inv::INVENTORY_GetFirstItem(p->pInventory) : nullptr; it && n < cap; it = Inv::INVENTORY_GetNextItem(it)) fill(it);
+        for (D2UnitStrc* it = p->pInventory ? Inv::GetFirstItem(p->pInventory) : nullptr; it && n < cap; it = Inv::GetNextItem(it)) fill(it);
         D2UnitStrc* cur = p->pInventory ? p->pInventory->pCursorItem : nullptr;
         if (cur && n < cap) { bool seen = false; for (int i = 0; i < n; i++) seen |= out[i].id == cur->nUnitGUID; if (!seen) fill(cur); }
         return 1;
@@ -463,7 +463,7 @@ extern "C" int bot_item_extras(const char* g, const char* c, BotItemExtra* out, 
 extern "C" int bot_runeword_defs(BotRuneword* out, int cap) {
     int n = 0;
     for (int i = 0; i < 512 && n < cap; i++) {
-        const D2RunesTxt* r = D2Common::DATATBLS::ItemTbls::ITEMTBLS_GetRunewordTxtRecord(i);
+        const D2RunesTxt* r = D2Common::DATATBLS::ItemTbls::GetRunewordTxtRecord(i);
         if (!r) break;
         BotRuneword& b = out[n++];
         memset(&b, 0, sizeof b);
@@ -473,7 +473,7 @@ extern "C" int bot_runeword_defs(BotRuneword* out, int cap) {
         const int runes[6] = {r->rune1, r->rune2, r->rune3, r->rune4, r->rune5, r->rune6};
         for (int k = 0; k < 6; k++) {
             if (runes[k] <= 0) break;
-            const D2ItemsTxt* t = D2Common::DATATBLS::ItemTbls::TXT_Items_GetLine((uint32_t)runes[k]);
+            const D2ItemsTxt* t = D2Common::DATATBLS::ItemTbls::ItemsGetLine((uint32_t)runes[k]);
             if (!t) break;
             codeToStr(t->dwCode, b.runes[b.nrunes++]);
         }
@@ -487,22 +487,22 @@ extern "C" int bot_runeword_defs(BotRuneword* out, int cap) {
 
 extern "C" int bot_cube_recipes(BotCubeRecipe* out, int cap) {
     int n = 0;
-    const int count = D2Common::Txt::Cube::CUBE_GetRecipeCount();
+    const int count = D2Common::Txt::Cube::GetRecipeCount();
     for (int i = 0; i < count && n < cap; i++) {
-        const D2CubeMainTxt* r = D2Common::Txt::Cube::CUBE_GetRecipeByIndex(i);
+        const D2CubeMainTxt* r = D2Common::Txt::Cube::GetRecipeByIndex(i);
         if (!r || !r->nEnabled || r->nOp != 0 || r->nNumInputs < 1 || r->nNumInputs > 3 || r->nClass != 0xFF) continue;
         BotCubeRecipe b;
         memset(&b, 0, sizeof b);
         bool good = true;
         for (int k = 0; k < r->nNumInputs && good; k++) {
             const D2CubeInputStrc& in = r->pInputItem[k];
-            const D2ItemsTxt* t = (in.wFlagsAndUpgrade & 0xFFFF) == 1 ? D2Common::DATATBLS::ItemTbls::TXT_Items_GetLine(in.nItemClassId) : nullptr;  // useitem and nothing else (no quality, type or socket conditions)
+            const D2ItemsTxt* t = (in.wFlagsAndUpgrade & 0xFFFF) == 1 ? D2Common::DATATBLS::ItemTbls::ItemsGetLine(in.nItemClassId) : nullptr;  // useitem and nothing else (no quality, type or socket conditions)
             if (!t || in.nQuality) { good = false; break; }
             codeToStr(t->dwCode, b.in[b.nin]);
             b.inQty[b.nin++] = in.nQuantity ? in.nQuantity : 1;
         }
         const D2CubeOutputStrc& o = r->pOutputItem[0];
-        const D2ItemsTxt* ot = (o.wFlagsAndUpgrade & 0xFFFF) == 0 ? D2Common::DATATBLS::ItemTbls::TXT_Items_GetLine(o.nItemClassId) : nullptr;  // plain output: no mods, quality or upgrade tier
+        const D2ItemsTxt* ot = (o.wFlagsAndUpgrade & 0xFFFF) == 0 ? D2Common::DATATBLS::ItemTbls::ItemsGetLine(o.nItemClassId) : nullptr;  // plain output: no mods, quality or upgrade tier
         if (!good || !ot || o.nQuality || r->pOutputItem[1].nItemClassId || r->pOutputItem[2].nItemClassId) continue;
         codeToStr(ot->dwCode, b.out);
         b.outQty = o.nQuantity ? o.nQuantity : 1;
@@ -511,7 +511,7 @@ extern "C" int bot_cube_recipes(BotCubeRecipe* out, int cap) {
     return n;
 }
 
-// the gamble offers. The engine keeps them in a per-player inventory of the NPC (SUNITPROXY_GetPlayerProxyInventory, the same chain the
+// the gamble offers. The engine keeps them in a per-player inventory of the NPC (GetPlayerProxyInventory, the same chain the
 // buy handler checks for tab 2), built when the gamble menu (0x38 action 2) is selected. price = gamble price (transaction type 2).
 extern "C" int bot_gamble_items(const char* g, const char* c, uint32_t npcGuid, BotStoreItem* out, int cap) {
     int n = -1;
@@ -520,18 +520,18 @@ extern "C" int bot_gamble_items(const char* g, const char* c, uint32_t npcGuid, 
         D2UnitStrc* npc = D2Game::UNIT::SUnit::FindUnitFromTable(pGame, UNIT_MONSTER, npcGuid);
         if (!npc || !pd || pGame->nDifficulty > 2) return 0;
         n = 0;
-        D2InventoryStrc* inv = D2Game::UNIT::sunitproxy::SUNITPROXY_GetPlayerProxyInventory(pGame, p, npc);
-        for (D2UnitStrc* it = inv ? D2Common::INVENTORY::Inventory::INVENTORY_GetFirstItem(inv) : nullptr; it && n < cap; it = D2Common::INVENTORY::Inventory::INVENTORY_GetNextItem(it)) {
+        D2InventoryStrc* inv = D2Game::UNIT::sunitproxy::GetPlayerProxyInventory(pGame, p, npc);
+        for (D2UnitStrc* it = inv ? D2Common::INVENTORY::Inventory::GetFirstItem(inv) : nullptr; it && n < cap; it = D2Common::INVENTORY::Inventory::GetNextItem(it)) {
             if (it->eUnitType != 4) continue;
             BotStoreItem& o = out[n++];
             memset(&o, 0, sizeof o);
             o.id = it->nUnitGUID;
-            const uint32_t code = D2Common::ITEMS::Items::ITEM_GetItemsTxt_szCode(it);
+            const uint32_t code = D2Common::ITEMS::Items::GetItemsTxtCode(it);
             memcpy(o.code, &code, 4);
             for (int k = 3; k >= 0 && o.code[k] == ' '; k--) o.code[k] = 0;
             classify(o.code, &o.kind, &o.tier);
             o.qty = 1;
-            o.price = D2Common::ITEMS::Items::CalculateTransactionCost_Thunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], (int)npc->nClassId, 2);
+            o.price = D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], (int)npc->nClassId, 2);
         }
         return 1;
     });
@@ -544,10 +544,10 @@ void bot_ext_stats(::SGAMEDATA* pGame, D2UnitStrc* p, BotStats* o) {
     o->repairCost = 0;
     D2UnitDataPlayerStrc* pd = D2Common::Units::GetPlayerData(p);
     if (!pd || pGame->nDifficulty > 2) return;
-    for (D2UnitStrc* it = p->pInventory ? D2Common::INVENTORY::Inventory::INVENTORY_GetFirstItem(p->pInventory) : nullptr; it; it = D2Common::INVENTORY::Inventory::INVENTORY_GetNextItem(it)) {
+    for (D2UnitStrc* it = p->pInventory ? D2Common::INVENTORY::Inventory::GetFirstItem(p->pInventory) : nullptr; it; it = D2Common::INVENTORY::Inventory::GetNextItem(it)) {
         if (it->eAnimMode.eItemMode != 1) continue;  // equipped
         const int d = durPct(it);
-        if (d >= 0 && d < 100) o->repairCost += D2Common::ITEMS::Items::CalculateTransactionCost_Thunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 154, 3);   // type 3 = repair (Charsi)
+        if (d >= 0 && d < 100) o->repairCost += D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 154, 3);   // type 3 = repair (Charsi)
     }
 }
 
@@ -567,7 +567,7 @@ void bot_ext_monster_info(D2UnitStrc* u, BotMonsterInfo* o) {
 }
 
 void bot_ext_item(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* it, BotItem* b) {
-    D2UnitStrc* merc = D2Game::PLAYER::PlayerPets::SERVER_GetUnitPetByTypeId(pGame, p, PETTYPE_hireable, 1);
+    D2UnitStrc* merc = D2Game::PLAYER::PlayerPets::GetUnitPetByTypeId(pGame, p, PETTYPE_hireable, 1);
     if (merc && (merc->eUnitFlags & UNITFLAG_ISDEAD)) merc = nullptr;   // a dead mercenary wears nothing new
     const uint32_t m = it->eAnimMode.eItemMode;
     if (m == 4) b->loc = BIL_CURSOR;
@@ -584,7 +584,7 @@ void bot_ext_item(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* it, BotItem* b)
     else itemSize(it, &b->w, &b->h);
     D2UnitDataPlayerStrc* pd = D2Common::Units::GetPlayerData(p);
     if ((b->loc == BIL_INVENTORY || b->loc == BIL_STASH) && pd && pGame->nDifficulty <= 2 && b->kind == BIK_OTHER)
-        b->sellValue = D2Common::ITEMS::Items::CalculateTransactionCost_Thunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 148, 1);   // type 1 = sell
+        b->sellValue = D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 148, 1);   // type 1 = sell
 }
 
 void bot_ext_ground(D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o) {

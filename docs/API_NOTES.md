@@ -1,6 +1,6 @@
 # API notes: engine sources and packet layouts
 
-Where each read and action of [`src/bot_api.h`](../src/bot_api.h) comes from. Engine paths are relative to the `Source` folder of Redivivus at the pinned commit `950fbe79b8ee`. Struct offsets in the engine headers are those of the original 32-bit build; this build uses 8-byte pointers, so the API reads fields by name, never by raw offset.
+Where each read and action of [`src/bot_api.h`](../src/bot_api.h) comes from. Engine paths are relative to the `Source` folder of Redivivus at the pinned commit `d645118fd1ad`. Struct offsets in the engine headers are those of the original 32-bit build; this build uses 8-byte pointers, so the API reads fields by name, never by raw offset.
 
 Status legend:
 

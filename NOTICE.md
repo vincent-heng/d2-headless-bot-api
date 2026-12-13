@@ -4,7 +4,7 @@ The code in this repository is MIT licensed (see `LICENSE`). It builds against, 
 
 | Component | License | How it is used |
 | :-- | :-- | :-- |
-| [Redivivus](https://github.com/jaenster/redivivus), pinned commit `950fbe79b8ee` (git submodule, not copied) | MIT, "Copyright (c) 2026 the Redivivus contributors" | Headless Diablo II 1.14d server library. The bot API reads its engine structs and the example bot hosts its server. |
+| [Redivivus](https://github.com/jaenster/redivivus), pinned commit `d645118fd1ad` (git submodule, not copied) | MIT, "Copyright (c) 2026 the Redivivus contributors" | Headless Diablo II 1.14d server library. The bot API reads its engine structs and the example bot hosts its server. |
 | [@dschu012/d2s](https://github.com/dschu012/d2s) 2.0.36 | ISC | Used once by the maintainer to generate the level 1 characters in `saves/`; not part of the build and not shipped. |
 
 ## Redivivus and Blizzard's code

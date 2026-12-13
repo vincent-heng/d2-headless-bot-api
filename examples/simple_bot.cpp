@@ -41,7 +41,7 @@
 
 // Packet size table of the engine's client-side stream parser (D2Net), used to split the server's stream.
 namespace D2Net::Game::Server {
-size_t NET_D2GS_CLIENT_GetIncomingPacketSizeFromTableAndVariableSize(char* pBytes, size_t nSize, int* pExpected);
+size_t GetIncomingPacketSizeFromTableAndVariableSize(char* pBytes, size_t nSize, int* pExpected);
 }
 
 namespace {
@@ -150,7 +150,7 @@ void pump() {
     }
     while (!H.in.empty()) {
         int sz = 0;
-        if (!D2Net::Game::Server::NET_D2GS_CLIENT_GetIncomingPacketSizeFromTableAndVariableSize((char*)H.in.data(), H.in.size(), &sz) || sz <= 0) break;
+        if (!D2Net::Game::Server::GetIncomingPacketSizeFromTableAndVariableSize((char*)H.in.data(), H.in.size(), &sz) || sz <= 0) break;
         if ((size_t)sz > H.in.size()) break;
         H.in.erase(H.in.begin(), H.in.begin() + sz);
     }

@@ -108,7 +108,6 @@ int bot_monster_hp_range(int classId, int* low, int* high);
  * Return 1 and a NUL-terminated name (truncated to cap - 1 bytes), 0 for an unknown id. */
 int bot_monster_name(int classId, char* out, int cap);
 int bot_level_name(int levelId, char* out, int cap);
-
 /* ---- Items and skills ---------------------------------------------------------------------- */
 
 typedef enum BotItemKind {

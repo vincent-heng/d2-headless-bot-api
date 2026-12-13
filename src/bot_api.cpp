@@ -42,32 +42,32 @@ void bot_ext_ground(D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o);
 // headers named next to each one.
 namespace D2Common::Units {
 void __stdcall GetCoords(struct D2UnitStrc* pUnit, POINT* pPoint);         // Units/Units.h:63
-struct D2RoomStrc* __stdcall UNITS_GetRoom(struct D2UnitStrc* pUnit);      // Units/Units.h:69
+struct D2RoomStrc* __stdcall UnitGetRoom(struct D2UnitStrc* pUnit);      // Units/Units.h:69
 }
 namespace D2Common::Collision {
-eCollisionFlags __stdcall CheckCollision_BlockPlayerMissile(struct D2RoomStrc* pRoom, int32_t nX, int32_t nY,
+eCollisionFlags __stdcall CheckCollisionBlockPlayerMissile(struct D2RoomStrc* pRoom, int32_t nX, int32_t nY,
                                                             eCollisionFlags eCollisionFlag);  // Collision.h:58
 }
 namespace D2Common::INVENTORY::Inventory {
-struct D2UnitStrc* __stdcall INVENTORY_GetFirstItem(struct D2InventoryStrc* pInventory);  // Inventory/Inventory.h:210
-struct D2UnitStrc* __stdcall INVENTORY_GetNextItem(struct D2UnitStrc* pUnit);            // Inventory/Inventory.h:295
+struct D2UnitStrc* __stdcall GetFirstItem(struct D2InventoryStrc* pInventory);  // Inventory/Inventory.h:210
+struct D2UnitStrc* __stdcall GetNextItem(struct D2UnitStrc* pUnit);            // Inventory/Inventory.h:295
 }
 namespace D2Common::ITEMS::Items {
-uint32_t __stdcall ITEM_GetItemsTxt_szCode(struct D2UnitStrc* pUnit);  // Items/Items.h:455
+uint32_t __stdcall GetItemsTxtCode(struct D2UnitStrc* pUnit);  // Items/Items.h:455
 }
 namespace D2Common::Stats::StatsEx {
-int __stdcall STATLIST_GetBaseStatValue(struct D2StatListExStrc* pStatList, eD2UnitStat eUnitStat, uint32_t nLayer);  // Stats/StatsEx.h:91
+int __stdcall GetBaseStatValue(struct D2StatListExStrc* pStatList, eD2UnitStat eUnitStat, uint32_t nLayer);  // Stats/StatsEx.h:91
 }
 
 // Declarations copied from headers whose module gates keep them out of this translation unit, as above.
 namespace D2Game::UNIT::SUnit {
-BOOL __fastcall SUNIT_RelocateUnit(::SGAMEDATA* pGame, struct D2UnitStrc* pUnit, struct D2RoomStrc* pRoom, uint32_t nX, uint32_t nY,
+BOOL __fastcall RelocateUnit(::SGAMEDATA* pGame, struct D2UnitStrc* pUnit, struct D2RoomStrc* pRoom, uint32_t nX, uint32_t nY,
                                    int32_t bFindFreeSpace, int32_t nRelocMode);  // Unit/SUnit.h:156
 struct D2UnitStrc* __fastcall SpawnUnitByType(::SGAMEDATA* pGame, struct D2RoomStrc* pRoom, eD2UnitType eUnitType, int nClassId, int32_t nX,
                                               int32_t nY, int32_t bInitItem, uint32_t dwParam8);  // Unit/SUnit.h:166
 }
 namespace D2Game::ITEMS::Items::Drop {
-struct D2UnitStrc* __fastcall ITEM_RewardItemToDrop(::SGAMEDATA* pGame, struct D2UnitStrc* pUnit, eD2ItemQuality eQuality, int32_t* pnItemLevel,
+struct D2UnitStrc* __fastcall RewardItemToDrop(::SGAMEDATA* pGame, struct D2UnitStrc* pUnit, eD2ItemQuality eQuality, int32_t* pnItemLevel,
                                                     struct D2ItemGenContextStrc* pItemGenContextOut, int32_t nItemTypeFilter,
                                                     int32_t bSkipRarityRoll);  // Items/Items/Drop.h:149
 }
@@ -89,7 +89,7 @@ enum {
 // Item animation modes (D2Headers/d2_enums.h:3100-3108).
 enum { kItemInContainer = 0, kItemEquipped = 1, kItemInBelt = 2, kItemOnGround = 3 };
 
-int stat(D2UnitStrc* u, uint32_t s) { return D2Common::Stats::StatsEx::SERVER_GetUnitStat(u, s, 0); }
+int stat(D2UnitStrc* u, uint32_t s) { return D2Common::Stats::StatsEx::GetUnitStat(u, s, 0); }
 // Life and mana stats are fixed point with 8 fractional bits.
 int wholePoints(int raw) { return raw >> 8; }
 auto tables() -> decltype(D2Common::ITEMS::Items::sgptDataTable) { return D2Common::ITEMS::Items::sgptDataTable; }
@@ -104,9 +104,9 @@ template <class F> int withGame(const char* gameName, int missing, F fn) {
     char name[32];
     strncpy(name, gameName, sizeof name - 1);
     name[sizeof name - 1] = 0;
-    const uint32_t token = GS::QSERVER_FindGameTokenByName(name);
+    const uint32_t token = GS::QServerFindGameTokenByName(name);
     if (!token) { g_status = BOT_NO_GAME; return missing; }
-    ::SGAMEDATA* pGame = GS::QSERVER_FindAndLockGame(token);
+    ::SGAMEDATA* pGame = GS::QServerFindAndLockGame(token);
     if (!pGame) { g_status = BOT_GAME_BUSY; return missing; }
     g_status = BOT_OK;
     const int r = fn(pGame);
@@ -132,7 +132,7 @@ template <class F> int withPlayer(const char* gameName, const char* charName, in
 // Calls fn(unit) for each unit of the given type in the rooms loaded around the player (the
 // player's room and its neighbours, D2RoomStrc::ppRoomList). Stops early when fn returns false.
 template <class F> void forEachUnitNear(D2UnitStrc* player, int unitType, F fn) {
-    D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(player);
+    D2RoomStrc* room = D2Common::Units::UnitGetRoom(player);
     if (!room || !room->ppRoomList) return;
     for (uint32_t i = 0; i < room->nRoomListCount; i++) {
         D2RoomStrc* r = room->ppRoomList[i];
@@ -154,7 +154,7 @@ bool within(const tagPOINT& a, const tagPOINT& b, int maxDist) {
 
 // The level record of levelId among the levels loaded next to the player's level, or nullptr.
 D2DrlgLevelStrc* findLevel(D2UnitStrc* player, int levelId) {
-    D2RoomStrc* r = D2Common::Units::UNITS_GetRoom(player);
+    D2RoomStrc* r = D2Common::Units::UnitGetRoom(player);
     if (!r || !r->pRoomEx) return nullptr;
     for (D2DrlgLevelStrc* l = r->pRoomEx->pLevel; l; l = l->pLevelNext)
         if ((int)l->eD2LevelId == levelId) return l;
@@ -196,7 +196,7 @@ bool isSupportCaster(int id) {
 
 // Item code (4 characters, space padded, then trimmed) and quality of an item unit.
 void itemCodeAndQuality(D2UnitStrc* it, char code[5], int* quality) {
-    const uint32_t c = D2Common::ITEMS::Items::ITEM_GetItemsTxt_szCode(it);
+    const uint32_t c = D2Common::ITEMS::Items::GetItemsTxtCode(it);
     memcpy(code, &c, 4);
     code[4] = 0;
     for (int i = 3; i >= 0 && code[i] == ' '; i--) code[i] = 0;
@@ -241,7 +241,7 @@ void itemName(D2UnitStrc* it, char out[64]) {
     auto* t = tables();
     D2UnitDataItemStrc* d = it->pUnitData.pUnitDataItem;
     if (!t || !d) return;
-    const D2ItemsTxt* base = D2Common::DATATBLS::ItemTbls::TXT_Items_GetLine(it->nClassId);
+    const D2ItemsTxt* base = D2Common::DATATBLS::ItemTbls::ItemsGetLine(it->nClassId);
     std::string name = base ? localeText(base->wNameStr) : "";
     if (d->eQuality == 7 && t->pTxtUniqueItems && d->nFileIndex >= 0 && d->nFileIndex < t->nTxtUniqueItemsSize) {
         const std::string u = localeText(t->pTxtUniqueItems[d->nFileIndex].wNameStr);
@@ -250,13 +250,13 @@ void itemName(D2UnitStrc* it, char out[64]) {
         const std::string s = localeText(t->pTxtSetItems[d->nFileIndex].stringId);
         if (!s.empty()) name = s;
     } else if (d->eQuality == 6 || d->eQuality == 8) {
-        auto* pre = d->wRarePrefix ? D2Common::DATATBLS::ItemTbls::TXT_RareAffixes_GetLine(d->wRarePrefix) : nullptr;
-        auto* suf = d->wRareSuffix ? D2Common::DATATBLS::ItemTbls::TXT_RareAffixes_GetLine(d->wRareSuffix) : nullptr;
+        auto* pre = d->wRarePrefix ? D2Common::DATATBLS::ItemTbls::RareAffixesGetLine(d->wRarePrefix) : nullptr;
+        auto* suf = d->wRareSuffix ? D2Common::DATATBLS::ItemTbls::RareAffixesGetLine(d->wRareSuffix) : nullptr;
         const std::string r = (pre ? localeText(pre->wNameStrId) : "") + (pre && suf ? " " : "") + (suf ? localeText(suf->wNameStrId) : "");
         if (!r.empty()) name = r;
     } else if (d->eQuality == 4) {
-        auto* pre = d->wMagicPrefix[0] ? D2Common::DATATBLS::ItemTbls::TXT_magicaffixes_GetLine(d->wMagicPrefix[0]) : nullptr;
-        auto* suf = d->wMagicSuffix[0] ? D2Common::DATATBLS::ItemTbls::TXT_magicaffixes_GetLine(d->wMagicSuffix[0]) : nullptr;
+        auto* pre = d->wMagicPrefix[0] ? D2Common::DATATBLS::ItemTbls::MagicaffixesGetLine(d->wMagicPrefix[0]) : nullptr;
+        auto* suf = d->wMagicSuffix[0] ? D2Common::DATATBLS::ItemTbls::MagicaffixesGetLine(d->wMagicSuffix[0]) : nullptr;
         if (pre) name = localeText(pre->wNameStr) + " " + name;
         if (suf) name += " " + localeText(suf->wNameStr);
     } else if (d->eQuality == 3) {
@@ -296,14 +296,14 @@ extern "C" int bot_stats(const char* g, const char* c, BotStats* out) {
         out->goldBank = stat(p, kStatGoldBank);
         out->statPoints = stat(p, kStatStatPts);
         out->skillPoints = stat(p, kStatSkillPts);
-        auto base = [&](int s) { return D2Common::Stats::StatsEx::STATLIST_GetBaseStatValue(p->pStatsEx, (eD2UnitStat)s, 0); };
+        auto base = [&](int s) { return D2Common::Stats::StatsEx::GetBaseStatValue(p->pStatsEx, (eD2UnitStat)s, 0); };
         out->str = base(kStatStr);
         out->ene = base(kStatEne);
         out->dex = base(kStatDex);
         out->vit = base(kStatVit);
         out->minDurPct = 100;
         namespace Inv = D2Common::INVENTORY::Inventory;
-        for (D2UnitStrc* it = p->pInventory ? Inv::INVENTORY_GetFirstItem(p->pInventory) : nullptr; it; it = Inv::INVENTORY_GetNextItem(it)) {
+        for (D2UnitStrc* it = p->pInventory ? Inv::GetFirstItem(p->pInventory) : nullptr; it; it = Inv::GetNextItem(it)) {
             if (it->eAnimMode.eItemMode != kItemEquipped) continue;
             const int d = durPct(it);
             if (d >= 0 && d < out->minDurPct) out->minDurPct = d;
@@ -425,7 +425,7 @@ extern "C" int bot_items(const char* g, const char* c, BotItem* out, int cap) {
             b.durPct = durPct(it);
             bot_ext_item(pGame, p, it, &b);
         };
-        for (D2UnitStrc* it = p->pInventory ? Inv::INVENTORY_GetFirstItem(p->pInventory) : nullptr; it && n < cap; it = Inv::INVENTORY_GetNextItem(it)) fill(it);
+        for (D2UnitStrc* it = p->pInventory ? Inv::GetFirstItem(p->pInventory) : nullptr; it && n < cap; it = Inv::GetNextItem(it)) fill(it);
         // The item held on the cursor may not be in the inventory list: add it when missing.
         D2UnitStrc* cur = p->pInventory ? p->pInventory->pCursorItem : nullptr;
         if (cur && n < cap) {
@@ -483,11 +483,11 @@ extern "C" int bot_skill_town(int skill) {
 
 // ---- Level and map ---------------------------------------------------------------------------
 
-// Level id of the player's room: DRLGROOM_GetLevelIdFromRoom (D2Common/Dungeon/Dungeon.h:101).
+// Level id of the player's room: DrlgRoomGetLevelIdFromRoom (D2Common/Dungeon/Dungeon.h:101).
 extern "C" int bot_level_id(const char* g, const char* c) {
     return withPlayer(g, c, -1, [&](::SGAMEDATA*, D2UnitStrc* p) {
-        D2RoomStrc* r = D2Common::Units::UNITS_GetRoom(p);
-        return r ? (int)D2Common::DUNGEON::Dungeon::DRLGROOM_GetLevelIdFromRoom(r) : -1;
+        D2RoomStrc* r = D2Common::Units::UnitGetRoom(p);
+        return r ? (int)D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(r) : -1;
     });
 }
 
@@ -532,11 +532,11 @@ extern "C" int bot_level_warps(const char* g, const char* c, int levelId, int* x
 }
 
 // Room bounds: D2RoomStrc::sCoords (D2Common/D2RoomStrc.h:59, D2DrlgRoomCoordsStrc.h:20-24). Per cell:
-// CheckCollision_BlockPlayerMissile with COLLIDE_BLOCK_PLAYER | COLLIDE_WALL (D2Common/Collision.h:58).
+// CheckCollisionBlockPlayerMissile with COLLIDE_BLOCK_PLAYER | COLLIDE_WALL (D2Common/Collision.h:58).
 extern "C" int bot_collision(const char* g, const char* c, int x0, int y0, int w, int h, uint8_t* out) {
     if (!out || w <= 0 || h <= 0) return 0;
     return withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {
-        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
         if (!room) return 0;
         memset(out, 0, (size_t)w * (size_t)h);
         for (uint32_t i = 0; i < room->nRoomListCount && room->ppRoomList; i++) {
@@ -545,7 +545,7 @@ extern "C" int bot_collision(const char* g, const char* c, int x0, int y0, int w
             const int rx = r->sCoords.dwXStart, ry = r->sCoords.dwYStart, rw = r->sCoords.dwXSize, rh = r->sCoords.dwYSize;
             for (int y = (ry > y0 ? ry : y0); y < ry + rh && y < y0 + h; y++)
                 for (int x = (rx > x0 ? rx : x0); x < rx + rw && x < x0 + w; x++) {
-                    const eCollisionFlags f = D2Common::Collision::CheckCollision_BlockPlayerMissile(r, x, y, COLLIDE_BLOCK_PLAYER | COLLIDE_WALL);
+                    const eCollisionFlags f = D2Common::Collision::CheckCollisionBlockPlayerMissile(r, x, y, COLLIDE_BLOCK_PLAYER | COLLIDE_WALL);
                     out[(size_t)(y - y0) * w + (x - x0)] = f ? 1 : 2;
                 }
         }
@@ -572,8 +572,8 @@ extern "C" int bot_objects(const char* g, const char* c, int maxDist, BotObject*
 
 // ---- Map seed --------------------------------------------------------------------------------
 
-// GAME_SetForcedGameSeed (D2Game/Game/Server.cpp:434); seed of a running game: SGAMEDATA::pInitSeed.
-extern "C" void bot_set_seed(uint32_t seed) { GS::GAME_SetForcedGameSeed(seed); }
+// SetForcedGameSeed (D2Game/Game/Server.cpp:434); seed of a running game: SGAMEDATA::pInitSeed.
+extern "C" void bot_set_seed(uint32_t seed) { GS::SetForcedGameSeed(seed); }
 
 extern "C" int bot_game_seed(const char* g, uint32_t* low, uint32_t* high) {
     if (!low || !high) return 0;
@@ -586,16 +586,16 @@ extern "C" int bot_game_seed(const char* g, uint32_t* low, uint32_t* high) {
 
 // ---- Faster than real time (docs/SPEED.md) ---------------------------------------------------
 
-extern "C" void bot_set_frame_rate(int fps) { GS::GAME_SetFrameRate(fps); }
+extern "C" void bot_set_frame_rate(int fps) { GS::SetFrameRate(fps); }
 
 extern "C" int bot_game_frame(const char* g) {
     return withGame(g, -1, [&](::SGAMEDATA* pGame) { return (int)pGame->dwGameFrame; });
 }
 
 extern "C" void bot_pump_pass(void) {
-    GS::NET_D2GS_SERVER_HandleAnyIncomingPacket();
+    GS::HandleAnyIncomingPacket();
     GS::SrvProcessAllGames(0);
-    GS::QSERVER_DispatchAndCleanup(nullptr, 0);
+    GS::QServerDispatchAndCleanup(nullptr, 0);
 }
 
 // ---- Debug and test helpers ------------------------------------------------------------------
@@ -606,7 +606,7 @@ extern "C" uint32_t bot_spawn_monster(const char* g, const char* c, int classId,
     uint32_t guid = 0;
     withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
         const tagPOINT pt = coords(p);
-        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
         if (!room) return 0;
         D2UnitStrc* m = D2Game::Monster::Create::SpawnMonsterAtRoomPos(pGame, room, pt.x + dx, pt.y + dy, (uint32_t)classId, 1, 8, 0);
         if (m) guid = m->nUnitGUID;
@@ -617,7 +617,7 @@ extern "C" uint32_t bot_spawn_monster(const char* g, const char* c, int classId,
 
 extern "C" void bot_dump_levels(const char* g, const char* c) {
     withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {
-        D2RoomStrc* r = D2Common::Units::UNITS_GetRoom(p);
+        D2RoomStrc* r = D2Common::Units::UnitGetRoom(p);
         if (!r || !r->pRoomEx) return 0;
         for (D2DrlgLevelStrc* l = r->pRoomEx->pLevel; l; l = l->pLevelNext) {
             const auto& rc = l->sCoordinatesAndSize;
@@ -658,12 +658,12 @@ extern "C" void bot_dump_state(const char* g, const char* c) {
 
 // ---- World changes ---------------------------------------------------------------------------
 
-// The Teleport skill's own call: SUNIT_RelocateUnit with no room (it looks the room up from the
+// The Teleport skill's own call: RelocateUnit with no room (it looks the room up from the
 // coordinates) and no free-space search (D2Game/Skills/SkillSor.cpp:944).
 extern "C" int bot_teleport(const char* g, const char* c, int x, int y) {
     if (x < 0 || y < 0) return 0;
     return withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
-        return D2Game::UNIT::SUnit::SUNIT_RelocateUnit(pGame, p, nullptr, (uint32_t)x, (uint32_t)y, 0, 0) ? 1 : 0;
+        return D2Game::UNIT::SUnit::RelocateUnit(pGame, p, nullptr, (uint32_t)x, (uint32_t)y, 0, 0) ? 1 : 0;
     });
 }
 
@@ -675,11 +675,11 @@ extern "C" int bot_warp_to_level(const char* g, const char* c, int levelId) {
     const int act = bot_level_act(levelId);
     if (act < 0) return 0;
     return withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
-        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
-        if (!room || bot_level_act((int)D2Common::DUNGEON::Dungeon::DRLGROOM_GetLevelIdFromRoom(room)) != act) return 0;
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
+        if (!room || bot_level_act((int)D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(room)) != act) return 0;
         D2Game::GAME::Level::InitLevel(pGame, p, (eD2LevelId)levelId, bot_level_is_town(levelId) ? 0xd : 0);
-        room = D2Common::Units::UNITS_GetRoom(p);
-        return room && (int)D2Common::DUNGEON::Dungeon::DRLGROOM_GetLevelIdFromRoom(room) == levelId ? 1 : 0;
+        room = D2Common::Units::UnitGetRoom(p);
+        return room && (int)D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(room) == levelId ? 1 : 0;
     });
 }
 
@@ -691,7 +691,7 @@ extern "C" uint32_t bot_spawn_object(const char* g, const char* c, int classId, 
     uint32_t guid = 0;
     withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
         const tagPOINT pt = coords(p);
-        D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(p);
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
         if (!room || pt.x + dx < 0 || pt.y + dy < 0) return 0;
         D2UnitStrc* o = D2Game::UNIT::SUnit::SpawnUnitByType(pGame, room, UNIT_OBJECT, classId, pt.x + dx, pt.y + dy, 0, 0);
         if (o) guid = o->nUnitGUID;
@@ -713,7 +713,7 @@ int removeUnit(const char* g, const char* c, int unitType, uint32_t guid) {
             return false;
         });
         if (!found) return 0;
-        if (D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(found)) D2Common::DUNGEON::Dungeon::AllocDrlgDelete(room, (eD2UnitType)unitType, (int32_t)guid);
+        if (D2RoomStrc* room = D2Common::Units::UnitGetRoom(found)) D2Common::DUNGEON::Dungeon::AllocDrlgDelete(room, (eD2UnitType)unitType, (int32_t)guid);
         GS::RemoveObjects(found, pGame);
         return 1;
     });
@@ -730,17 +730,17 @@ extern "C" int bot_set_vitals(const char* g, const char* c, int life, int mana) 
     return withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {
         if (life >= 0) {
             const int maxLife = wholePoints(stat(p, kStatMaxLife));
-            D2Common::Stats::StatsEx::STATLIST_SetUnitStat(p, (eD2UnitStat)kStatLife, (life < 1 ? 1 : life > maxLife ? maxLife : life) << 8, 0);
+            D2Common::Stats::StatsEx::SetUnitStat(p, (eD2UnitStat)kStatLife, (life < 1 ? 1 : life > maxLife ? maxLife : life) << 8, 0);
         }
         if (mana >= 0) {
             const int maxMana = wholePoints(stat(p, kStatMaxMana));
-            D2Common::Stats::StatsEx::STATLIST_SetUnitStat(p, (eD2UnitStat)kStatMana, (mana > maxMana ? maxMana : mana) << 8, 0);
+            D2Common::Stats::StatsEx::SetUnitStat(p, (eD2UnitStat)kStatMana, (mana > maxMana ? maxMana : mana) << 8, 0);
         }
         return 1;
     });
 }
 
-// ITEM_RewardItemToDrop, as OBJOP_SpawnRewardItem calls it (D2Game/Objects/ObjectsMode.cpp:2258): picks a
+// RewardItemToDrop, as OBJOP_SpawnRewardItem calls it (D2Game/Objects/ObjectsMode.cpp:2258): picks a
 // spot next to the unit, rolls the base item by the unit's level and creates it on the ground (mode 3).
 extern "C" uint32_t bot_drop_item(const char* g, const char* c, int quality) {
     if (quality < 1 || quality > 8) return 0;
@@ -749,7 +749,7 @@ extern "C" uint32_t bot_drop_item(const char* g, const char* c, int quality) {
         // The roll often gives a gold pile, which is not an item for the bags: remove it and roll again.
         for (int attempt = 0; attempt < 30 && !guid; attempt++) {
             int32_t level = 0;
-            D2UnitStrc* it = D2Game::ITEMS::Items::Drop::ITEM_RewardItemToDrop(pGame, p, (eD2ItemQuality)quality, &level, nullptr, -1, 0);
+            D2UnitStrc* it = D2Game::ITEMS::Items::Drop::RewardItemToDrop(pGame, p, (eD2ItemQuality)quality, &level, nullptr, -1, 0);
             if (!it) break;
             char code[5];
             int q = 0;
@@ -758,7 +758,7 @@ extern "C" uint32_t bot_drop_item(const char* g, const char* c, int quality) {
                 guid = it->nUnitGUID;
                 break;
             }
-            if (D2RoomStrc* room = D2Common::Units::UNITS_GetRoom(it))
+            if (D2RoomStrc* room = D2Common::Units::UnitGetRoom(it))
                 D2Common::DUNGEON::Dungeon::AllocDrlgDelete(room, (eD2UnitType)kUnitItem, (int32_t)it->nUnitGUID);
             GS::RemoveObjects(it, pGame);
         }
@@ -770,7 +770,7 @@ extern "C" uint32_t bot_drop_item(const char* g, const char* c, int quality) {
 extern "C" int bot_set_gold(const char* g, const char* c, int gold) {
     if (gold < 0 || gold > 990000) return 0;
     return withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {
-        D2Common::Stats::StatsEx::STATLIST_SetUnitStat(p, (eD2UnitStat)kStatGold, gold, 0);
+        D2Common::Stats::StatsEx::SetUnitStat(p, (eD2UnitStat)kStatGold, gold, 0);
         return 1;
     });
 }
