@@ -138,6 +138,13 @@ void affixInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b) {
     a.mf = stat(it, 80); a.gf = stat(it, 79);
     a.str = stat(it, 0); a.ene = stat(it, 1); a.dex = stat(it, 2); a.vit = stat(it, 3);
     a.lifeLeech = stat(it, 60); a.manaLeech = stat(it, 62); a.crushing = stat(it, 136); a.deadly = stat(it, 141); a.block = stat(it, 20);
+    // Class skill ids (Skills.txt): Amazon 6..35, Sorceress 36..65, Necromancer 66..95, Paladin 96..125, Barbarian 126..155,
+    // Druid 221..250, Assassin 251..280.
+    static const uint32_t kFirst[7] = {6, 36, 66, 96, 126, 221, 251};
+    a.nSkills = 0;
+    if (cls < 7)
+        for (uint32_t s = kFirst[cls]; s < kFirst[cls] + 30 && a.nSkills < BOT_AFFIX_SKILLS; s++)
+            if (const int v = statL(it, 107, s)) { a.skillId[a.nSkills] = (int)s; a.skillLvl[a.nSkills] = v; a.nSkills++; }
 }
 // The item-type rule of PlrMsg.cpp Rcv0x61 (what a hired mercenary may wear) plus the requirement check against the mercenary.
 // Item type rows (ItemTypes.txt, D2C_ItemTypes order): 2 shield, 3 armour, 27 bow, 28 axe, 30 sword, 33 spear, 34 polearm, 37 helm, 71 primal helm;

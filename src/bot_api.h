@@ -119,11 +119,14 @@ typedef enum BotItemLoc { BIL_INVENTORY = 0, BIL_EQUIPPED = 1, BIL_BELT = 2, BIL
 
 /* Magic properties of an item, whole engine values. Stat ids: 127 all skills, 83 class skills, 188 skill tab, 105 fcr, 93 ias,
  * 96 frw, 99 fhr, 102 fbr, 7 life, 9 mana, 39 fire, 43 cold, 41 lightning, 45 poison resist, 80 mf, 79 gold find, 0..3 str ene dex vit,
- * 60 life leech, 62 mana leech, 136 crushing blow, 141 deadly strike, 20 to block. */
+ * 60 life leech, 62 mana leech, 136 crushing blow, 141 deadly strike, 20 to block, 107 single skill (layer = skill id). */
+#define BOT_AFFIX_SKILLS 6
 typedef struct BotAffix {
     int allSkills, classSkills, tabSkills, fcr, ias, frw, fhr, fbr, life, mana;
     int resFire, resCold, resLight, resPois, mf, gf, str, dex, vit, ene;
     int lifeLeech, manaLeech, crushing, deadly, block;
+    int nSkills;                         /* +N to one skill of the player's class (stat 107), at most BOT_AFFIX_SKILLS */
+    int skillId[BOT_AFFIX_SKILLS], skillLvl[BOT_AFFIX_SKILLS];
 } BotAffix;
 
 typedef struct BotItem {
