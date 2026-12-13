@@ -391,6 +391,14 @@ extern "C" int bot_monster_name(int classId, char* out, int cap) {
     return 1;
 }
 
+extern "C" int bot_string(int stringId, char* out, int cap) {
+    if (!out || cap <= 0 || stringId < 0 || stringId > 0xFFFF || !tables()) return 0;
+    const uint16_t* s = D2Lang::StrTable::strtable::GetLocaleString((uint16_t)stringId);
+    if (!s || !*s) return 0;
+    utf16ToUtf8(s, out, cap);
+    return 1;
+}
+
 // Name: D2LevelsTxt::LevelName (D2Common/Skills/Skills.h:251-289), records sgptDataTable->pTxtLevels,
 // count nTxtLevelsSize (D2Common/D2Common.h:723-724). Levels.txt rows are indexed by level id.
 extern "C" int bot_level_name(int levelId, char* out, int cap) {
