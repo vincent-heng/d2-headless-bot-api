@@ -245,6 +245,14 @@ extern "C" int bot_self_resists(const char* g, const char* c, int out[4]) {
     });
 }
 
+extern "C" int bot_self_stats(const char* g, const char* c, const int* ids, int n, int* out) {
+    if (!ids || !out || n <= 0) return 0;
+    return withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        for (int i = 0; i < n; i++) out[i] = ids[i] >= 0 && ids[i] < 512 ? stat(p, (uint32_t)ids[i]) : 0;
+        return 1;
+    }) ? n : 0;
+}
+
 // Warp units (unit type 5: tiles and stairs, the targets of packet 0x13 with unit type 5) in the active rooms around the player.
 extern "C" int bot_warp_units(const char* g, const char* c, int maxDist, BotObject* out, int cap) {
     int n = 0;

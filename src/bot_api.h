@@ -242,6 +242,9 @@ int bot_difficulty(const char* gameName, const char* charName);
 /* Raw resistances of the player (ItemStatCost rows 39 fire, 43 cold, 41 lightning, 45 poison), items included, without the
  * difficulty penalty (the game applies it in the damage formula). out[4] = {fire, cold, lightning, poison}. 1, 0 on error. */
 int bot_self_resists(const char* gameName, const char* charName, int out[4]);
+/* Player stat totals (GetUnitStat layer 0, the value the character screen reads, items included) for each eD2UnitStat id in
+ * ids[0..n): out[i] gets the value of ids[i]. Returns n, 0 on error. */
+int bot_self_stats(const char* gameName, const char* charName, const int* ids, int n, int* out);
 /* Warp units (unit type 5: tiles and stairs, the targets of packet 0x13) in the rooms around the player. */
 int bot_warp_units(const char* gameName, const char* charName, int maxDist, BotObject* out, int cap);
 
