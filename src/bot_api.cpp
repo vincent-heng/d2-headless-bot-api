@@ -399,6 +399,19 @@ extern "C" int bot_string(int stringId, char* out, int cap) {
     return 1;
 }
 
+// D2SkillsTxt::skilldesc indexes pTxtSkillDesc (D2Common/Skills/Skills.inline.h GetSkillDescription); D2SkillDescTxt
+// skillpage, skillrow, skillcolumn and strName (D2Common/Skills/Skills.h:663-671).
+extern "C" int bot_skill_desc(int skillId, BotSkillDesc* out) {
+    auto* t = tables();
+    if (!out || !t || !t->pTxtSkills || !t->pTxtSkillDesc || skillId < 0 || skillId >= t->nTxtSkillsCount) return 0;
+    const int d = (int)t->pTxtSkills[skillId].skilldesc;
+    if (d < 0 || d >= t->nTxtSkillDescSize) return 0;
+    const D2SkillDescTxt& s = t->pTxtSkillDesc[d];
+    out->page = s.skillpage; out->row = s.skillrow; out->col = s.skillcolumn; out->name[0] = 0;
+    if (const uint16_t* w = D2Lang::StrTable::strtable::GetLocaleString(s.strName)) utf16ToUtf8(w, out->name, (int)sizeof out->name);
+    return 1;
+}
+
 // Name: D2LevelsTxt::LevelName (D2Common/Skills/Skills.h:251-289), records sgptDataTable->pTxtLevels,
 // count nTxtLevelsSize (D2Common/D2Common.h:723-724). Levels.txt rows are indexed by level id.
 extern "C" int bot_level_name(int levelId, char* out, int cap) {

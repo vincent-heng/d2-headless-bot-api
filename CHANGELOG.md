@@ -6,6 +6,7 @@ First public version.
 
 - `bot_string`: any locale string by id, for the mercenary's name (MonStats names every hireling "an evil force").
 - Redivivus pin moved to `d645118fd1ad` (100% byte match); engine calls use the new unprefixed names.
+- `bot_skill_desc`: skill tree tab, row, column and name of a skill (SkillDesc.txt).
 - `bot_self_stats`: player stat totals (GetUnitStat layer 0, items included) for a list of stat ids.
 - `bot_self_resists`: raw fire, cold, lightning and poison resists of the player (stats 39, 43, 41, 45).
 - `Replay::resetTimeline` and `Replay::clear`, for recorders that write a replay as a stream of self-contained segments.

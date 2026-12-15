@@ -168,6 +168,13 @@ typedef struct BotSkill {
 
 int bot_items(const char* gameName, const char* charName, BotItem* out, int cap);
 int bot_skills(const char* gameName, const char* charName, BotSkill* out, int cap);
+/* SkillDesc.txt layout of a skill (the in-game skill tree): tab 1..3 (0 = not on a tree), row 1..6, column 1..3, and the name
+ * from the string table (strName). Static data, no game needed. 1, 0 for an id without a SkillDesc line. */
+typedef struct BotSkillDesc {
+    int page, row, col;
+    char name[48];
+} BotSkillDesc;
+int bot_skill_desc(int skillId, BotSkillDesc* out);
 /* Skills.txt "town" column of a skill: 1 if it can be used in town, 0 if not. */
 int bot_skill_town(int skillId);
 /* Kind and tier of an item code (pure function, no engine access). Returns the BotItemKind and
