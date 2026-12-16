@@ -155,8 +155,12 @@ bool within(const tagPOINT& a, const tagPOINT& b, int maxDist) {
 // The level record of levelId among the levels loaded next to the player's level, or nullptr.
 D2DrlgLevelStrc* findLevel(D2UnitStrc* player, int levelId) {
     D2RoomStrc* r = D2Common::Units::UnitGetRoom(player);
-    if (!r || !r->pRoomEx) return nullptr;
-    for (D2DrlgLevelStrc* l = r->pRoomEx->pLevel; l; l = l->pLevelNext)
+    if (!r || !r->pRoomEx || !r->pRoomEx->pLevel) return nullptr;
+    // From the head of the act's level list (D2DrlgStrc::pLevel, the latest level built), not from the player's level: the list
+    // runs from newer to older levels, so a level built after the player's one was never found (the Tamoe Highland seen from the
+    // Monastery Gate, live: no rectangle, and the brain walked back into the level it had just left).
+    D2DrlgStrc* d = r->pRoomEx->pLevel->pDrlg;
+    for (D2DrlgLevelStrc* l = d && d->pLevel ? d->pLevel : r->pRoomEx->pLevel; l; l = l->pLevelNext)
         if ((int)l->eD2LevelId == levelId) return l;
     return nullptr;
 }
