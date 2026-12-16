@@ -606,5 +606,11 @@ void bot_ext_ground(D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o) {
     classify(o->code, &o->kind, &o->tier);
     o->amount = !strcmp(o->code, "gld") ? stat(u, 14) : 0;   // STAT_GOLD
     itemSize(u, &o->w, &o->h);
-    if (o->kind == BIK_OTHER && strcmp(o->code, "gld")) equipInfo(p, u, &o->gear);
+    if (o->kind == BIK_OTHER && strcmp(o->code, "gld")) {
+        equipInfo(p, u, &o->gear);
+        // equipInfo leaves the fields bot_items fills itself; a zero durability read as "broken" and no equipment was ever picked up.
+        memcpy(o->gear.code, o->code, sizeof o->gear.code);
+        o->gear.durPct = durPct(u);
+        o->gear.qty = 1;
+    }
 }
