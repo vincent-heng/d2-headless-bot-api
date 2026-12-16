@@ -164,6 +164,8 @@ typedef struct BotSkill {
     int id;     /* Skills.txt row */
     int level;  /* hard points */
     int bonus;  /* effective bonus computed by the engine (items, shrines, +all skills) */
+    int weaponBlocked; /* 1 if the equipped weapons do not allow it now (engine CanUseSkill code 2: a bow skill with a javelin,
+                          no quantity left), else 0 */
 } BotSkill;
 
 int bot_items(const char* gameName, const char* charName, BotItem* out, int cap);
@@ -177,6 +179,10 @@ typedef struct BotSkillDesc {
 int bot_skill_desc(int skillId, BotSkillDesc* out);
 /* Skills.txt "town" column of a skill: 1 if it can be used in town, 0 if not. */
 int bot_skill_town(int skillId);
+/* 1 if the skill would pass the engine's weapon type test (Skills.txt itypea/b, etypea/b, both hands) with this item in the
+ * weapon hand and the left-hand item kept; 0 if not, -1 if the item or skill is unknown. The item may be anywhere the player
+ * holds it. Ammunition is not checked. */
+int bot_item_skill_fit(const char* gameName, const char* charName, uint32_t itemId, int skillId);
 /* Kind and tier of an item code (pure function, no engine access). Returns the BotItemKind and
  * writes the tier to *tier when tier is not NULL. */
 int bot_item_kind(const char* code, int* tier);

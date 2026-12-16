@@ -51,9 +51,11 @@ eCollisionFlags __stdcall CheckCollisionBlockPlayerMissile(struct D2RoomStrc* pR
 namespace D2Common::INVENTORY::Inventory {
 struct D2UnitStrc* __stdcall GetFirstItem(struct D2InventoryStrc* pInventory);  // Inventory/Inventory.h:210
 struct D2UnitStrc* __stdcall GetNextItem(struct D2UnitStrc* pUnit);            // Inventory/Inventory.h:295
+struct D2UnitStrc* __stdcall GetItemByGridOffset(struct D2InventoryStrc* pInventory, int32_t nGridOffset);  // Inventory/Inventory.h:229
 }
 namespace D2Common::ITEMS::Items {
 uint32_t __stdcall GetItemsTxtCode(struct D2UnitStrc* pUnit);  // Items/Items.h:455
+uint32_t __stdcall ITEMSIsA(struct D2UnitStrc* pUnit, eD2ItemTypes eItemType);  // Items/Items.h:490
 }
 namespace D2Common::Stats::StatsEx {
 int __stdcall GetBaseStatValue(struct D2StatListExStrc* pStatList, eD2UnitStat eUnitStat, uint32_t nLayer);  // Stats/StatsEx.h:91
@@ -487,15 +489,60 @@ extern "C" int bot_ground_items(const char* g, const char* c, int maxDist, BotGr
 }
 
 // Skill list: pSkillsList->pFirstSkill, D2SkillStrc::pNext/pRecord/nLevel (D2Common/D2SkillStrc.h:23-40).
-// The bonus is the engine's own total (D2Common::Skills::GetSkillBonus), not the raw nLevelBonus field.
+// The bonus is the engine's own total (D2Common::Skills::GetSkillBonus), not the raw nLevelBonus field. weaponBlocked is the
+// engine's own weapon test: D2Common::Skills::CanUseSkill returns 2 when the item types (itypea/etypea) or quantity do not fit.
 extern "C" int bot_skills(const char* g, const char* c, BotSkill* out, int cap) {
     if (!arrayArgsOk(out, cap)) return -1;
     return withPlayer(g, c, -1, [&](::SGAMEDATA*, D2UnitStrc* p) {
         int n = 0;
         for (D2SkillStrc* s = p->pSkillsList ? p->pSkillsList->pFirstSkill : nullptr; s && n < cap; s = s->pNext)
             if (s->pRecord)
-                out[n++] = BotSkill{s->pRecord->skill, (int)s->nLevel, D2Common::Skills::GetSkillBonus(p, (eD2Skills)s->pRecord->skill)};
+                out[n++] = BotSkill{s->pRecord->skill, (int)s->nLevel, D2Common::Skills::GetSkillBonus(p, (eD2Skills)s->pRecord->skill),
+                                    D2Common::Skills::CanUseSkill(p, s) == 2 ? 1 : 0};
         return n;
+    });
+}
+
+// D2Common Skills.cpp sCheckItemTypeRequirement without its ammunition and broken-item branches: may `it` go in a hand with
+// `other` in the other hand? Hand 0 checks etypea1/2 and itypea1..3, hand 1 etypeb1/2 and itypeb1..3 (D2SkillsTxt +0x18..+0x2A).
+// ITEMSIsA is the engine's type test, equivalences included (a javelin is a spear).
+static bool skillHandFits(const D2SkillsTxt& k, D2UnitStrc* it, D2UnitStrc* other, int hand) {
+    using D2Common::ITEMS::Items::ITEMSIsA;
+    const short inc[3] = {hand ? k.itypeb1 : k.itypea1, hand ? k.itypeb2 : k.itypea2, hand ? k.itypeb3 : k.itypea3};
+    const short exc[2] = {hand ? k.etypeb1 : k.etypea1, hand ? k.etypeb2 : k.etypea2};
+    constexpr int kWeapon = 45, kMelee = 46, kHandToHand = 67;   // ITEMTYPE_Weapon, ITEMTYPE_MeleeWeapon, ITEMTYPE_HandtoHand
+    if (!it) {
+        if (exc[0] <= 0 && inc[0] <= 0) return true;
+        // The engine reads itypea1 and itypeb1 here whatever the hand.
+        const bool bare = (k.itypea1 == kWeapon || k.itypea1 == kMelee || k.itypea1 == kHandToHand) && k.itypeb1 <= 0;
+        return bare && !(other && ITEMSIsA(other, (eD2ItemTypes)kWeapon));
+    }
+    for (short e : exc) { if (e <= 0) break; if (ITEMSIsA(it, (eD2ItemTypes)e)) return false; }
+    for (int i = 0; i < 3; i++) {
+        if (inc[i] <= 0) return i == 0;
+        if (ITEMSIsA(it, (eD2ItemTypes)inc[i])) return true;
+    }
+    return false;
+}
+
+// Would the skill pass the engine's weapon type test (sCheckWeaponRequirements: both ways round) with this item in the weapon
+// hand and the current left-hand item kept? The item may be anywhere the player holds it.
+extern "C" int bot_item_skill_fit(const char* g, const char* c, uint32_t itemId, int skill) {
+    auto* t = tables();
+    if (!t || !t->pTxtSkills || skill < 0 || skill >= t->nTxtSkillsCount) return -1;
+    const D2SkillsTxt& k = t->pTxtSkills[skill];
+    return withPlayer(g, c, -1, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        namespace Inv = D2Common::INVENTORY::Inventory;
+        D2UnitStrc* cand = nullptr;
+        for (D2UnitStrc* it = p->pInventory ? Inv::GetFirstItem(p->pInventory) : nullptr; it; it = Inv::GetNextItem(it))
+            if (it->nUnitGUID == itemId) cand = it;
+        if (!cand) return -1;
+        if (k.etypea1 <= 0 && k.itypea1 <= 0) return 1;
+        D2UnitStrc* left = p->pInventory ? Inv::GetItemByGridOffset(p->pInventory, 5) : nullptr;
+        if (left == cand) left = nullptr;
+        const bool ok = (skillHandFits(k, cand, left, 0) && skillHandFits(k, left, cand, 1)) ||
+                        (skillHandFits(k, cand, left, 1) && skillHandFits(k, left, cand, 0));
+        return ok ? 1 : 0;
     });
 }
 

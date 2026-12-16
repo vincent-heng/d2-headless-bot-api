@@ -4,6 +4,8 @@
 
 First public version.
 
+- `bot_item_skill_fit`: whether a held item, put in the weapon hand, passes the engine's Skills.txt item type test for a skill.
+- `BotSkill.weaponBlocked`: 1 when the equipped weapons do not allow the skill now (engine `CanUseSkill` code 2).
 - `bot_string`: any locale string by id, for the mercenary's name (MonStats names every hireling "an evil force").
 - Redivivus pin moved to `d645118fd1ad` (100% byte match); engine calls use the new unprefixed names.
 - `bot_skill_desc`: skill tree tab, row, column and name of a skill (SkillDesc.txt).
