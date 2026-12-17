@@ -555,6 +555,11 @@ int bot_remove_monster(const char* gameName, const char* charName, uint32_t guid
  * failure. The engine may roll another quality when none exists for the item (a unique or set item needs
  * a base that has one): read BotGroundItem.quality to know what was made. */
 uint32_t bot_drop_item(const char* gameName, const char* charName, int quality);
+/* Drops one item of the given code (Weapons.txt, Armor.txt or Misc.txt, for example "box" the Horadric Cube, "tbk" a
+ * tome of town portal, "gcv" a chipped amethyst) and quality (1..8, as bot_drop_item) at the player's feet, as the
+ * engine does for an item a skill creates, and returns its GUID, 0 for an unknown code or no room on the ground. */
+uint32_t bot_drop_item_code(const char* gameName, const char* charName, const char* code, int quality);
+
 /* Sets the player's life and mana in whole points: life is clamped to 1..maxlife and mana to 0..maxmana;
  * pass -1 to leave one of them as it is. */
 int bot_set_vitals(const char* gameName, const char* charName, int life, int mana);

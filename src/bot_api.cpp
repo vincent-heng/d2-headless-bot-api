@@ -73,6 +73,10 @@ struct D2UnitStrc* __fastcall RewardItemToDrop(::SGAMEDATA* pGame, struct D2Unit
                                                     struct D2ItemGenContextStrc* pItemGenContextOut, int32_t nItemTypeFilter,
                                                     int32_t bSkipRarityRoll);  // Items/Items/Drop.h:149
 }
+namespace D2Game::SKILLS::SkillsServer {
+struct D2UnitStrc* __fastcall DropItemByCode(::SGAMEDATA* pGame, struct D2UnitStrc* pUnit, uint32_t szItemCode,
+                                             eD2ItemQuality eQuality);  // Skills/SkillsServer.h:217
+}
 namespace D2Game::GAME::Level {
 void __fastcall InitLevel(::SGAMEDATA* pGame, struct D2UnitStrc* pUnit, eD2LevelId eLevel, int32_t nMasks);  // Game/Level.h:41
 }
@@ -837,6 +841,24 @@ extern "C" uint32_t bot_drop_item(const char* g, const char* c, int quality) {
                 D2Common::DUNGEON::Dungeon::AllocDrlgDelete(room, (eD2UnitType)kUnitItem, (int32_t)it->nUnitGUID);
             GS::RemoveObjects(it, pGame);
         }
+        return 1;
+    });
+    return guid;
+}
+
+// The engine's item-by-code drop (D2Game/Skills/SkillsServer.cpp DropItemByCode, used by Find Potion): the code
+// becomes a class id (ItemsConvertItemCodeToItemClassId, -1 for an unknown code), the item is created at the
+// nearest free floor cell next to the player, at the player's level.
+extern "C" uint32_t bot_drop_item_code(const char* g, const char* c, const char* code, int quality) {
+    const size_t len = code ? strlen(code) : 0;
+    if (len < 1 || len > 4 || quality < 1 || quality > 8) return 0;
+    char tag[4] = {' ', ' ', ' ', ' '};
+    memcpy(tag, code, len);
+    uint32_t packed = 0;
+    memcpy(&packed, tag, 4);
+    uint32_t guid = 0;
+    withPlayer(g, c, 0, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        if (D2UnitStrc* it = D2Game::SKILLS::SkillsServer::DropItemByCode(pGame, p, packed, (eD2ItemQuality)quality)) guid = it->nUnitGUID;
         return 1;
     });
     return guid;
