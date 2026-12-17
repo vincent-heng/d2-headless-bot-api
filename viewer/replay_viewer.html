@@ -3,542 +3,107 @@
 <head>
 <meta charset="utf-8">
 <title>Replay viewer</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#191614">
 <!--
-  Replay viewer for d2-headless-bot-api. Open this file in a browser (it works offline), then load a
-  replay JSON written by the recorder, or play the built-in synthetic demo.
-  The format (v2, and v1 with a single "map") is specified in docs/REPLAY_FORMAT.md.
+  Replay viewer for d2-headless-bot-api: a parchment map in the style of a Diablo II automap, a journal and a player bar.
+  Open this file in a browser (it works offline: no network, no build step), then open a replay JSON written by the
+  recorder, pick one from the bank, or play the built-in demo. The format (v2, and v1 with a single "map") is specified in
+  docs/REPLAY_FORMAT.md. A page that serves it can pass ?src=<same-origin URL>[&live=1][&at=<episode>][&token=...]
+  (see "Loading a replay from a server" in the same document).
 -->
-<style>
-:root {
-  --bg: #f3efe6; --bg2: #e6dfcd; --panel: #ebe5d6; --ink: #2a251c; --dim: #6f664f; --wall: #7a6b45;
-  --gold: #8a6612; --hp: #b3382c; --mp: #2f58b0; --player: #1f5fd6; --monster: #b3382c; --line: #cfc6ae;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0c0b09; --bg2: #1a1610; --panel: #14120e; --ink: #e4dcc6; --dim: #8f866e; --wall: #9a8d6a;
-    --gold: #d2ab4e; --hp: #c9473a; --mp: #4a78d6; --player: #5a9bff; --monster: #d6543f; --line: #2b261c;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0c0b09; --bg2: #1a1610; --panel: #14120e; --ink: #e4dcc6; --dim: #8f866e; --wall: #9a8d6a;
-  --gold: #d2ab4e; --hp: #c9473a; --mp: #4a78d6; --player: #5a9bff; --monster: #d6543f; --line: #2b261c;
-}
-:root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
-html { scroll-padding-top: env(safe-area-inset-top, 0px); height: 100%; }
-*, *::before, *::after { box-sizing: inherit; }
-body {
-  margin: 0; height: 100%; display: grid; grid-template-rows: auto 1fr auto;
-  background: var(--bg); color: var(--ink); font: 15px/1.4 "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-}
-header, footer {
-  display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--panel);
-  border-color: var(--line); border-style: solid; border-width: 0 0 1px;
-}
-footer { border-width: 1px 0 0; }
-h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-button, select, .btn { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--dim); padding: 4px 12px; cursor: pointer; }
-button:hover, .btn:hover { border-color: var(--gold); color: var(--gold); }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-main { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
-#stage { position: relative; min-height: 0; background: radial-gradient(ellipse at 50% 45%, var(--bg2), var(--bg) 75%); }
-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#hud { position: absolute; left: 12px; top: 12px; width: 210px; font-size: 13px; pointer-events: none; }
-#area-name { color: var(--gold); font-size: 16px; }
-.bar { position: relative; height: 16px; margin: 5px 0; background: var(--line); }
-.bar i { display: block; height: 100%; background: var(--hp); }
-.bar.mana i { background: var(--mp); }
-.bar b { position: absolute; inset: 0; text-align: center; font: 600 12px/16px inherit; color: #fff; text-shadow: 0 1px 2px #000; }
-#message { position: absolute; left: 12px; right: 12px; bottom: 12px; color: var(--hp); }
-#log { margin: 0; padding: 6px 0; list-style: none; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); font-size: 13px; }
-#log li { display: grid; grid-template-columns: 44px 1fr; padding: 3px 12px; color: var(--dim); cursor: pointer; }
-#log li[hidden] { display: none; }
-#log li.past { color: var(--ink); }
-#log li.current { background: var(--line); }
-#log time { color: var(--gold); font-variant-numeric: tabular-nums; }
-#timeline { flex: 1; min-width: 60px; accent-color: var(--gold); }
-#clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 720px) {
-  main { grid-template-columns: 1fr; grid-template-rows: 58% 42%; }
-  #log { border-left: 0; border-top: 1px solid var(--line); }
-  header .btn, header button { padding: 4px 8px; }
-}
-</style>
+<link rel="stylesheet" href="replay_viewer.css">
 </head>
-<body>
-<header>
+<body class="viewer">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1" /><rect x="5" y="3" width="5" height="18" rx="1" /></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+<symbol id="i-locate-fixed" viewBox="0 0 24 24"><line x1="2" x2="5" y1="12" y2="12" /><line x1="19" x2="22" y1="12" y2="12" /><line x1="12" x2="12" y1="2" y2="5" /><line x1="12" x2="12" y1="19" y2="22" /><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="3" /></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /><path d="M15 5.764v15" /><path d="M9 3.236v15" /></symbol>
+<symbol id="i-radio" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" /><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" /><circle cx="12" cy="12" r="2" /><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" /><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" /></symbol>
+<symbol id="i-skull" viewBox="0 0 24 24"><path d="m12.5 17-.5-1-.5 1z" /><path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z" /><circle cx="15" cy="12" r="1" /><circle cx="9" cy="12" r="1" /></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" /></symbol>
+<symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></symbol>
+<symbol id="i-log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol>
+<symbol id="i-door-open" viewBox="0 0 24 24"><path d="M11 20H2" /><path d="M11 4.562v16.157a1 1 0 0 0 1.242.97L19 20V5.562a2 2 0 0 0-1.515-1.94l-4-1A2 2 0 0 0 11 4.561z" /><path d="M11 4H8a2 2 0 0 0-2 2v14" /><path d="M14 12h.01" /><path d="M22 20h-3" /></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol>
+<symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /></symbol>
+<symbol id="i-coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6" /><path d="M18.09 10.37A6 6 0 1 1 10.34 18" /><path d="M7 6h1v4" /><path d="m16.71 13.88.7.71-2.82 2.82" /></symbol>
+<symbol id="i-gem" viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 13L2 9Z" /><path d="M11 3 8 9l4 13 4-13-3-6" /><path d="M2 9h20" /></symbol>
+</svg>
+<header class="vbar">
   <h1 id="title">Replay</h1>
-  <label class="btn"><input type="checkbox" id="trail" checked> Trail</label>
-  <label class="btn">Load replay<input type="file" id="file" accept=".json,application/json" hidden></label>
-  <select id="bank" aria-label="Replay bank">
-    <option value="">Bank…</option>
-    <option value="Barbarian">Barbarian</option>
-    <option value="Necromancer">Necromancer</option>
-    <option value="Sorceress">Sorceress</option>
-    <option value="LootDemo">Loot demo (item filter)</option>
-    <option value="RunsDemo">Runs demo (two games)</option>
-    <option value="LootRun">Loot run (monster drops)</option>
-  </select>
-  <select id="loot" aria-label="Items picked up">
-    <option value="all">Items: all</option>
-    <option value="important">Items: set, rare, unique</option>
-    <option value="none">Items: none</option>
-  </select>
-  <button id="demo">Demo</button>
+  <span id="chaptername" class="tag" hidden></span>
+  <span class="grow"></span>
+  <label class="check" title="Show the path the character just walked"><input type="checkbox" id="trail" checked> Trail</label>
+  <label class="check" title="Show monster names"><input type="checkbox" id="names" checked> Names</label>
+  <label class="vfilter"><span class="visually-hidden">Journal</span>
+    <select id="filter">
+      <option value="key">Key moments</option>
+      <option value="kill">Kills</option>
+      <option value="loot">Items and gold</option>
+      <option value="all">Everything</option>
+    </select>
+  </label>
+  <label class="vfilter"><span class="visually-hidden">Replay bank</span>
+    <select id="bank">
+      <option value="">Bank…</option>
+      <option value="Barbarian">Barbarian</option>
+      <option value="Necromancer">Necromancer</option>
+      <option value="Sorceress">Sorceress</option>
+      <option value="LootDemo">Loot demo (item filter)</option>
+      <option value="RunsDemo">Runs demo (two games)</option>
+      <option value="LootRun">Loot run (monster drops)</option>
+    </select>
+  </label>
+  <label class="btn secondary small">Open file<input type="file" id="file" accept=".json,application/json" hidden></label>
+  <button class="secondary small" id="demo">Demo</button>
 </header>
-<main>
-  <div id="stage">
-    <canvas id="canvas"></canvas>
-    <div id="hud">
-      <div id="area-name"></div>
-      <div id="char-level"></div>
-      <div class="bar"><i id="life-bar"></i><b id="life-text"></b></div>
-      <div class="bar mana"><i id="mana-bar"></i><b id="mana-text"></b></div>
-      <div id="counters"></div>
+<div class="vmain">
+  <section class="stage" id="stage" aria-label="Map">
+    <canvas id="map"></canvas>
+    <div class="hud" id="hud">
+      <div class="hud-place" id="place"></div>
+      <div class="hud-sub" id="charline"></div>
+      <div class="meter"><span>Life</span><span class="val" id="lifetext"></span><div class="bar"><i id="lifebar"></i></div></div>
+      <div class="meter"><span>Mana</span><span class="val" id="manatext"></span><div class="bar"><i id="manabar"></i></div></div>
+      <div class="hud-sub" id="counters"></div>
     </div>
-    <div id="message" role="alert"></div>
+    <div class="mapctl" role="group" aria-label="Map controls">
+      <button class="secondary small iconbtn" id="zoomin" aria-label="Zoom in" title="Zoom in (+)"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button class="secondary small iconbtn" id="zoomout" aria-label="Zoom out" title="Zoom out (-)"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <button class="secondary small iconbtn" id="recenter" aria-label="Follow the character" title="Follow the character (0)" hidden><svg class="icon" aria-hidden="true"><use href="#i-locate-fixed"/></svg></button>
+      <button class="secondary small iconbtn" id="legendbtn" aria-label="Legend" aria-pressed="false" title="Legend (L)"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg></button>
+    </div>
+    <div class="vmsg" id="message" role="status"></div>
+  </section>
+  <aside class="journal" aria-label="Journal">
+    <h2>Journal <span class="faint small num" id="logcount"></span></h2>
+    <ol id="log" class="feed"></ol>
+  </aside>
+</div>
+<footer class="vplayer">
+  <div class="vrow">
+    <button class="secondary iconbtn" id="play" aria-label="Play" title="Play / pause (Space)"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+    <button class="secondary iconbtn" id="restart" aria-label="Back to the start" title="Back to the start"><svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"/></svg></button>
+    <div class="seg small" id="speed" role="group" aria-label="Speed">
+      <button data-speed="1">1×</button><button data-speed="5">5×</button><button data-speed="20">20×</button><button data-speed="100">100×</button>
+    </div>
+    <span class="clock num" id="clock">0:00</span>
+    <div class="track">
+      <input type="range" id="timeline" min="0" max="1000" value="0" aria-label="Timeline">
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <span class="clock num faint" id="total">0:00</span>
+    <button class="secondary small" id="golive" hidden><svg class="icon" aria-hidden="true"><use href="#i-radio"/></svg><span>Live</span></button>
   </div>
-  <ol id="log" aria-label="Events"></ol>
-</main>
-<footer>
-  <button id="play">Play</button>
-  <button id="restart">Restart</button>
-  <select id="speed" aria-label="Speed"><option>1</option><option selected>5</option><option>20</option><option>100</option></select>
-  <input type="range" id="timeline" min="0" max="1000" value="0" aria-label="Timeline">
-  <span id="clock"></span>
 </footer>
-<script>
-"use strict";
-
-const $ = (id) => document.getElementById(id);
-const canvas = $("canvas");
-const ctx = canvas.getContext("2d");
-const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const formatTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const percent = (value, max) => (max > 0 ? Math.max(0, Math.min(100, (100 * value) / max)) : 0);
-
-// Playback state.
-let replay = null;     // the loaded replay
-let frames = [];       // replay.frames, sorted by t
-let events = [];       // replay.events, sorted by t
-let areas = [];        // replay.areas (v2) or [replay.map] (v1), with derived fields
-let logItems = [];     // one <li> per event
-let time = 0;          // current game time in seconds
-let duration = 1;
-let playing = false;
-let eventIndex = -2;   // last event at or before `time`; -2 forces a refresh
-let zoom = 9;          // pixels per cell
-let lastTimestamp = 0;
-
-// Item quality ("q" of a loot event, the ItemQuality of the engine). Set, rare, unique and crafted items are
-// the "important" ones of the item filter; an event without a quality counts as not important.
-const QUALITY_NAMES = { 1: "low quality", 2: "", 3: "superior", 4: "magic", 5: "set", 6: "rare", 7: "unique", 8: "crafted" };
-const lootShown = (e) => {
-  if (e.k !== "loot") return true;
-  const mode = $("loot").value;
-  return mode === "all" || (mode === "important" && e.q >= 5 && e.q <= 8);
-};
-
-// Text of an event in the log. "potion", "chicken" and "loot" are optional kinds (the demo writes
-// "potion"; the recorder of this repository does not write them).
-function eventText(e) {
-  switch (e.k) {
-    case "kill": return `Killed ${e.type} (+${e.xp} xp)`;
-    case "level": return `Reached level ${e.lvl}`;
-    case "area": return `Entered ${e.name}`;
-    case "leave": return `Left ${e.name}`;
-    case "exit": return e.name || "Left the game";
-    case "join": return e.name || "Joined a game";
-    case "done": return e.name || "Run ended";
-    case "potion": return `Drank ${e.kind === "mp" ? "mana" : "health"} potion`;
-    case "chicken": return "Left the game at low life";
-    case "gold": return `Picked up ${e.amount} gold`;
-    case "loot": return e.item === "Item" ? `Picked up ${QUALITY_NAMES[e.q] ? QUALITY_NAMES[e.q] + " " : ""}item` : `Picked up ${e.item}${e.q >= 4 && QUALITY_NAMES[e.q] ? " (" + QUALITY_NAMES[e.q] + ")" : ""}`;
-    default: return e.k;
-  }
-}
-
-// ---- Synthetic demo: proves the viewer, not the game ---------------------------------------------
-
-function seededRandom(seed) {  // mulberry32
-  return () => {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function demoReplay() {
-  const random = seededRandom(12345);
-  const W = 96, H = 56;
-  const grid = [...Array(H)].map(() => Array(W).fill(1));
-  const rooms = [[6, 6, 14, 10], [34, 8, 16, 12], [64, 6, 18, 14], [62, 34, 20, 14], [30, 34, 16, 12], [6, 36, 14, 12]];
-  const carve = (x, y, w, h) => {
-    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (grid[j] && grid[j][i] !== undefined) grid[j][i] = 0;
-  };
-  const centre = (r) => [Math.floor(r[0] + r[2] / 2), Math.floor(r[1] + r[3] / 2)];
-  rooms.forEach((r) => carve(...r));
-  for (let i = 1; i < rooms.length; i++) {  // L-shaped corridors between consecutive rooms
-    const a = centre(rooms[i - 1]), b = centre(rooms[i]);
-    for (let x = Math.min(a[0], b[0]); x <= Math.max(a[0], b[0]); x++) carve(x, a[1] - 1, 1, 3);
-    for (let y = Math.min(a[1], b[1]); y <= Math.max(a[1], b[1]); y++) carve(b[0] - 1, y, 3, 1);
-  }
-  const monsters = [];
-  let id = 0;
-  rooms.slice(1).forEach((r) => {
-    for (let k = 0; k < 4; k++) {
-      const hp = 20 + Math.floor(random() * 30);
-      monsters.push({
-        id: ++id, type: ["Fallen", "Zombie", "Rogue"][Math.floor(random() * 3)],
-        x: r[0] + 2 + random() * (r[2] - 4), y: r[1] + 2 + random() * (r[3] - 4),
-        hp, mhp: hp, xp: 12 + Math.floor(random() * 8), alive: true,
-      });
-    }
-  });
-  const p = { x: centre(rooms[0])[0], y: centre(rooms[0])[1], hp: 55, mhp: 55, mp: 20, mmp: 20, xp: 0, lvl: 1 };
-  const path = rooms.map(centre), out = [], outFrames = [], levelXp = [0, 40, 100, 190, 300, 450];
-  let waypoint = 1, t = 0, cooldown = 0;
-  const say = (k, o) => out.push({ t: +t.toFixed(1), k, ...o });
-  say("area", { name: "Demo area" });
-  for (let n = 0; n < 4000 && waypoint < path.length; n++, t += 0.1) {
-    const alive = monsters.filter((m) => m.alive);
-    alive.forEach((m) => {  // monsters close in and hit
-      const d = Math.hypot(m.x - p.x, m.y - p.y);
-      if (d < 9 && d > 1.5) { m.x += ((p.x - m.x) / d) * 0.3; m.y += ((p.y - m.y) / d) * 0.3; }
-      else if (d <= 1.5 && random() < 0.05) p.hp -= 3 + Math.floor(random() * 4);
-    });
-    let target = null, targetDist = 8;
-    alive.forEach((m) => { const d = Math.hypot(m.x - p.x, m.y - p.y); if (d < targetDist) { targetDist = d; target = m; } });
-    if (target) {
-      if (targetDist > 1.6) { p.x += ((target.x - p.x) / targetDist) * 0.6; p.y += ((target.y - p.y) / targetDist) * 0.6; }
-      else if (--cooldown <= 0) {
-        cooldown = 6;
-        target.hp -= 14;
-        if (target.hp <= 0) {
-          target.alive = false;
-          p.xp += target.xp;
-          say("kill", { type: target.type, xp: target.xp, x: +target.x.toFixed(1), y: +target.y.toFixed(1) });
-          while (p.lvl < levelXp.length && p.xp >= levelXp[p.lvl]) { p.lvl++; p.mhp += 14; p.hp = p.mhp; say("level", { lvl: p.lvl }); }
-        }
-      }
-    } else {
-      const w = path[waypoint], d = Math.hypot(w[0] - p.x, w[1] - p.y);
-      if (d < 1.2) waypoint++;
-      else { p.x += ((w[0] - p.x) / d) * 0.6; p.y += ((w[1] - p.y) / d) * 0.6; }
-    }
-    if (p.hp < p.mhp * 0.4) { p.hp = Math.min(p.mhp, p.hp + 30); say("potion", { kind: "hp" }); }
-    if (n % 5 === 0) {
-      outFrames.push({
-        t: +t.toFixed(1), x: +p.x.toFixed(2), y: +p.y.toFixed(2), hp: Math.floor(p.hp), mhp: p.mhp, mp: p.mp, mmp: p.mmp, xp: p.xp, lvl: p.lvl,
-        mon: alive.filter((m) => Math.hypot(m.x - p.x, m.y - p.y) < 18).map((m) => [m.id, m.type, +m.x.toFixed(1), +m.y.toFixed(1), m.hp, m.mhp]),
-      });
-    }
-  }
-  say("done", { name: "Demo run complete" });
-  const first = centre(rooms[0]), last = centre(rooms[rooms.length - 1]);
-  return {
-    v: 1, meta: { title: "Synthetic demo run" },
-    map: {
-      area: "Demo area", w: W, h: H, rows: grid.map((r) => r.join("")),
-      marks: [{ x: first[0], y: first[1], k: "exit", label: "Start" }, { x: last[0], y: last[1], k: "exit", label: "Next area" }],
-    },
-    frames: outFrames, events: out,
-  };
-}
-
-// ---- Loading -------------------------------------------------------------------------------------
-
-function isReplay(o) {
-  if (!o || (o.v !== 1 && o.v !== 2)) return false;
-  const hasAreas = o.v === 2 ? Array.isArray(o.areas) && o.areas.length > 0 : !!o.map;
-  return hasAreas && Array.isArray(o.frames) && o.frames.length > 0 && Array.isArray(o.events);
-}
-
-// Wall segments of an area (edges between walkable and blocked cells). Each segment stores the time at
-// which the player first came within 14 cells of it, so walls appear as they are discovered.
-function prepareArea(area, areaIndex) {
-  const walkable = (x, y) => x >= 0 && y >= 0 && x < area.w && y < area.h && area.rows[y][x] === "0";
-  const segments = [];
-  for (let y = 0; y < area.h; y++) {
-    for (let x = 0; x < area.w; x++) {
-      if (!walkable(x, y)) continue;
-      if (!walkable(x + 1, y)) segments.push([x + 1, y, x + 1, y + 1, Infinity]);
-      if (!walkable(x - 1, y)) segments.push([x, y, x, y + 1, Infinity]);
-      if (!walkable(x, y + 1)) segments.push([x, y + 1, x + 1, y + 1, Infinity]);
-      if (!walkable(x, y - 1)) segments.push([x, y, x + 1, y, Infinity]);
-    }
-  }
-  area.segments = segments;
-  area.ox = area.origin ? area.origin[0] : 0;
-  area.oy = area.origin ? area.origin[1] : 0;
-  area.frameIndexes = [];
-  frames.forEach((f, i) => { if ((f.a || 0) === areaIndex) area.frameIndexes.push(i); });
-  const own = area.frameIndexes.map((i) => frames[i]);
-  for (const s of segments) {
-    for (const f of own) {
-      if (Math.abs(f.x - s[0]) < 14 && Math.abs(f.y - s[1]) < 14) { s[4] = f.t; break; }
-    }
-  }
-}
-
-function load(o) {
-  if (!isReplay(o)) throw new Error("not a replay");
-  replay = o;
-  frames = o.frames;
-  events = o.events;
-  time = 0;
-  eventIndex = -2;
-  duration = frames[frames.length - 1].t || 1;
-  areas = o.v === 2 ? o.areas : [o.map];
-  areas.forEach(prepareArea);
-  $("title").textContent = (o.meta && o.meta.title) || "Replay";
-  $("message").textContent = "";
-  const log = $("log");
-  log.textContent = "";
-  logItems = events.map((e) => {
-    const li = document.createElement("li"), when = document.createElement("time");
-    when.textContent = formatTime(e.t);
-    li.append(when, eventText(e));  // text nodes only: names from a replay are never parsed as HTML
-    li.hidden = !lootShown(e);
-    li.onclick = () => { time = e.t; setPlaying(false); };
-    log.append(li);
-    return li;
-  });
-  setPlaying(false);
-}
-
-// The two frames around time t and the interpolation factor between them.
-function framesAt(t) {
-  let lo = 0, hi = frames.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (frames[mid].t <= t) lo = mid; else hi = mid - 1;
-  }
-  const a = frames[lo], b = frames[Math.min(lo + 1, frames.length - 1)];
-  return { a, b, index: lo, k: b.t > a.t ? Math.min(1, (t - a.t) / (b.t - a.t)) : 0 };
-}
-
-// ---- Drawing -------------------------------------------------------------------------------------
-
-function draw() {
-  const W = canvas.clientWidth, H = canvas.clientHeight, dpr = devicePixelRatio || 1;
-  if (canvas.width !== W * dpr || canvas.height !== H * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-
-  const at = framesAt(time);
-  const { a, b, index } = at;
-  const areaA = areas[a.a || 0], areaB = areas[b.a || 0];
-  // A recording of several games (area "g"): only the current game's map, trail and marks are drawn, so a new
-  // game starts with a fresh map; the character does not glide from one game to the next.
-  const game = areaA.g || 0, inGame = (area) => (area.g || 0) === game;
-  const k = inGame(areaB) ? at.k : 0;
-  // All areas share the engine coordinate system: origin = engine position of cell (0, 0).
-  const worldX = (f, area) => f.x + area.ox, worldY = (f, area) => f.y + area.oy;
-  const px = worldX(a, areaA) + (worldX(b, areaB) - worldX(a, areaA)) * k;
-  const py = worldY(a, areaA) + (worldY(b, areaB) - worldY(a, areaA)) * k;
-  // Isometric projection centred on the player.
-  const project = (x, y) => [W / 2 + (x - y - (px - py)) * zoom, H / 2 + ((x + y - (px + py)) * zoom) / 2];
-  const visited = (area) => area.frameIndexes.length > 0 && frames[area.frameIndexes[0]].t <= time;
-
-  // Walls discovered so far.
-  ctx.lineCap = "round";
-  ctx.strokeStyle = cssVar("--wall");
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  for (const area of areas) {
-    if (!inGame(area)) continue;
-    for (const s of area.segments) {
-      if (s[4] > time) continue;
-      const p = project(s[0] + area.ox, s[1] + area.oy), q = project(s[2] + area.ox, s[3] + area.oy);
-      if (Math.max(p[0], q[0]) < -20 || Math.min(p[0], q[0]) > W + 20 || Math.max(p[1], q[1]) < -20 || Math.min(p[1], q[1]) > H + 20) continue;
-      ctx.moveTo(p[0], p[1]);
-      ctx.lineTo(q[0], q[1]);
-    }
-  }
-  ctx.stroke();
-
-  // Trail of the player, fading with age.
-  ctx.strokeStyle = cssVar("--player");
-  ctx.lineWidth = 2;
-  if ($("trail").checked) {
-    const n = index + 1;
-    for (let u = 1; u < n; u++) {
-      ctx.globalAlpha = Math.max(0.25, 1 - (n - u) / 60);
-      const fa = areas[frames[u - 1].a || 0], fb = areas[frames[u].a || 0];
-      if (!inGame(fa) || !inGame(fb)) continue;
-      const p = project(worldX(frames[u - 1], fa), worldY(frames[u - 1], fa)), q = project(worldX(frames[u], fb), worldY(frames[u], fb));
-      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    const p = project(worldX(a, areaA), worldY(a, areaA)), q = project(px, py);
-    ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();  // from the last frame to the player
-  }
-
-  // Marks (spawn, exits) of the areas visited so far.
-  ctx.globalAlpha = 1;
-  ctx.font = "12px Georgia, serif";
-  ctx.textAlign = "center";
-  for (const area of areas) {
-    if (!visited(area) || !inGame(area)) continue;
-    for (const m of area.marks || []) {
-      const p = project(m.x + area.ox, m.y + area.oy);
-      ctx.strokeStyle = ctx.fillStyle = cssVar("--gold");
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.ellipse(p[0], p[1], 9, 5, 0, 0, 2 * Math.PI); ctx.stroke();
-      if (m.label) ctx.fillText(m.label, p[0], p[1] - 12);
-    }
-  }
-
-  // Monsters, interpolated when the next frame is in the same area, with a life bar and a label.
-  ctx.font = "11px Georgia, serif";
-  const usedLabels = [];
-  const nextById = new Map((areaA === areaB ? b.mon : []).map((m) => [m[0], m]));
-  for (const m of a.mon) {
-    const n = nextById.get(m[0]) || m;
-    const p = project(m[2] + areaA.ox + (n[2] - m[2]) * k, m[3] + areaA.oy + (n[3] - m[3]) * k);
-    ctx.fillStyle = cssVar("--monster");
-    ctx.beginPath(); ctx.arc(p[0], p[1], 3.5, 0, 2 * Math.PI); ctx.fill();
-    ctx.fillRect(p[0] - 7, p[1] - 9, (14 * percent(n[4], n[5])) / 100, 2);
-    if (n[4] > 0 && Math.hypot(p[0] - W / 2, p[1] - H / 2) < Math.min(W, H) * 0.6) {
-      let labelY = p[1] - 13;
-      const width = ctx.measureText(m[1]).width;
-      while (usedLabels.some((u) => Math.abs(u[0] - p[0]) < (u[2] + width) / 2 + 3 && Math.abs(u[1] - labelY) < 11)) labelY -= 11;
-      usedLabels.push([p[0], labelY, width]);
-      ctx.fillStyle = cssVar("--ink");
-      ctx.globalAlpha = 0.85;
-      ctx.fillText(m[1], p[0], labelY);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  // Kill crosses, fading over 3 seconds.
-  ctx.strokeStyle = cssVar("--monster");
-  ctx.lineWidth = 2;
-  for (const e of events) {
-    if (e.t > time) break;
-    const age = time - e.t;
-    if (e.k !== "kill" || e.x == null || age >= 3) continue;
-    const area = areas[e.a || 0];
-    if (!inGame(area)) continue;
-    const p = project(e.x + area.ox, e.y + area.oy);
-    ctx.globalAlpha = 1 - age / 3;
-    ctx.beginPath();
-    ctx.moveTo(p[0] - 4, p[1] - 4); ctx.lineTo(p[0] + 4, p[1] + 4);
-    ctx.moveTo(p[0] + 4, p[1] - 4); ctx.lineTo(p[0] - 4, p[1] + 4);
-    ctx.stroke();
-  }
-
-  // The player, always at the centre.
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = cssVar("--player");
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - 8, H / 2); ctx.lineTo(W / 2 + 8, H / 2);
-  ctx.moveTo(W / 2, H / 2 - 5); ctx.lineTo(W / 2, H / 2 + 5);
-  ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(W / 2, H / 2, 12, 6.5, 0, 0, 2 * Math.PI); ctx.stroke();
-
-  $("life-bar").style.width = `${percent(a.hp, a.mhp)}%`;
-  $("life-text").textContent = `Life ${a.hp} / ${a.mhp}`;
-  $("mana-bar").style.width = `${percent(a.mp, a.mmp)}%`;
-  $("mana-text").textContent = `Mana ${a.mp} / ${a.mmp}`;
-  $("area-name").textContent = (k > 0.5 ? areaB : areaA).area || "";
-  $("char-level").textContent = `Level ${a.lvl}, ${a.xp} xp`;
-}
-
-// Highlights the events up to the current time and updates the counters.
-function syncLog() {
-  let n = eventIndex < -1 ? -1 : eventIndex;
-  while (n + 1 < events.length && events[n + 1].t <= time) n++;
-  while (n >= 0 && events[n].t > time) n--;
-  if (n === eventIndex) return;
-  eventIndex = n;
-  let kills = 0, potions = 0, loot = 0, gold = 0;
-  logItems.forEach((li, j) => {
-    li.classList.toggle("past", j <= n);
-    li.classList.toggle("current", j === n);
-    if (j <= n && events[j].k === "kill") kills++;
-    if (j <= n && events[j].k === "potion") potions++;
-    if (j <= n && events[j].k === "loot" && lootShown(events[j])) loot++;
-    if (j <= n && events[j].k === "gold") gold += events[j].amount;
-  });
-  if (n >= 0 && !logItems[n].hidden) logItems[n].scrollIntoView({ block: "nearest" });
-  $("counters").textContent = `${kills} kills, ${potions} potions, ${loot} items${gold ? ", " + gold + " gold" : ""}`;
-}
-
-function setPlaying(value) {
-  playing = value;
-  $("play").textContent = value ? "Pause" : "Play";
-}
-
-function tick(timestamp) {
-  const dt = Math.min(0.1, (timestamp - lastTimestamp) / 1000);
-  lastTimestamp = timestamp;
-  if (replay) {
-    if (playing) {
-      time = Math.min(duration, time + dt * Number($("speed").value));
-      if (time >= duration) setPlaying(false);
-    }
-    draw();
-    syncLog();
-    $("timeline").value = (time / duration) * 1000;
-    $("clock").textContent = `${formatTime(time)} / ${formatTime(duration)}`;
-  }
-  requestAnimationFrame(tick);
-}
-
-// ---- Controls ------------------------------------------------------------------------------------
-
-$("play").onclick = () => { if (time >= duration) time = 0; setPlaying(!playing); };
-$("timeline").oninput = (e) => { time = (e.target.value / 1000) * duration; };
-$("loot").onchange = () => {  // show or hide the item pickups in the log and the counter
-  logItems.forEach((li, j) => { li.hidden = !lootShown(events[j]); });
-  eventIndex = -2;
-};
-$("restart").onclick = () => { time = 0; setPlaying(true); };  // back to the start, and play
-$("demo").onclick = () => load(demoReplay());
-// Replay bank: replays/<Class>.json, next to the viewer's folder. It needs the repository served over
-// HTTP, because browsers block fetch() on file:// pages; "Load replay" always works.
-$("bank").onchange = (e) => {
-  const name = e.target.value;
-  if (!name) return;
-  fetch(`../replays/${name}.json`)
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((o) => { load(o); setPlaying(true); })
-    .catch(() => {
-      $("message").textContent = `Couldn’t fetch replays/${name}.json. Serve the repository over HTTP (python3 -m http.server, then open /viewer/replay_viewer.html), or use Load replay.`;
-    });
-};
-$("file").onchange = (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      load(JSON.parse(reader.result));
-    } catch (err) {
-      $("message").textContent = "Couldn’t read this file. Expected a replay JSON (v 2 with areas, or v 1 with map) with frames and events; see docs/REPLAY_FORMAT.md.";
-    }
-  };
-  reader.readAsText(file);
-};
-canvas.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  zoom = Math.max(3, Math.min(28, zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
-}, { passive: false });
-addEventListener("keydown", (e) => {
-  if (!replay || e.target.tagName === "SELECT") return;
-  if (e.code === "Space") { e.preventDefault(); $("play").click(); }
-  if (e.code === "KeyR") $("restart").click();
-  if (e.code === "ArrowRight") time = Math.min(duration, time + 5);
-  if (e.code === "ArrowLeft") time = Math.max(0, time - 5);
-});
-
-load(demoReplay());
-requestAnimationFrame(tick);
-</script>
+<script src="replay_core.js"></script>
+<script src="replay_demo.js"></script>
+<script src="replay_viewer.js"></script>
 </body>
 </html>
