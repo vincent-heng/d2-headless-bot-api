@@ -84,33 +84,10 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 
 ## Actions (client packets)
 
-Layouts from `D2Game/Player/PlayerMsg.h` and `PlayerMsg.cpp`. Multi-byte fields are little endian.
+Every client packet has its row in [`PACKETS.md`](PACKETS.md): the wrapper, the layout read in `D2Game/Player/PlayerMsg.cpp`, the handler, what was verified in a run, and the example bots that send it. Two facts from the runs that are not about one packet:
 
-| Function | Packet | Status |
-| :-- | :-- | :-- |
-| `bot_move_to` | `03 x:u16 y:u16` (run to location) | Verified |
-| `bot_attack_unit` | `06 unitType:u32 (1 = monster) guid:u32` (left skill on entity, `PlayerMsg.cpp:200-228`) | Verified: kills |
-| Leave and join a game | Host side, not part of the bot API: `0x69` (leave game) from the client, then `rd_game_close` and a new `rd_game_create`; the engine calls `save_character` on leave (`rd_character_save`, the whole `.d2s`) and `load_character` on the next join (`server.h`) | Verified by `BOT_STAGE=R`: experience 264 after game 1 is the experience at the start of game 2, the level-up of game 2 is saved, and the fresh game starts in town with new monsters |
-| `bot_pickup_item` | `16 unitType:u32 = 4 (item) guid:u32 param:u32 = 0`, 13 bytes (`D2GSPacketClt0x16_PickUpItem`, `PlayerMsg.h:226`, handler `SCMD_0x16_InteractWithEntityEx`, `PlayerMsg.cpp:2596`) | Verified by `BOT_STAGE=L`: 8 of 8 dropped items walked to and picked up into the bags, with the same GUID and quality as on the ground; and by `BOT_STAGE=K`: items and gold piles dropped by killed monsters (gold: unit class `gld`, the gold stat rises by the pile) |
-| `bot_use_potion` | `26 itemGuid:u32 arg:i32 = 0 unused:u32 = 0`, 13 bytes (`D2GSPacketClt0x26_UseItemAtPlayerCoords`, `PlayerMsg.h:355`) | Verified for a belt potion by `BOT_STAGE=P`: the potion leaves the inventory. Not tested for an inventory potion |
-
-Packet `0x20` (`20 itemGuid:u32 x:i32 y:i32`, `PlayerMsg.h:955`) is the one for scrolls, tomes and quest items. It checks that x, y are near the player: with zero coordinates it does nothing, so it cannot drink a belt potion.
-
-### Packets not wrapped by the API
-
-A host can send these itself through its sender.
-
-| Packet | Layout | Status |
-| :-- | :-- | :-- |
-| Select left skill | `3C skill:u32 (id \| 0x80000000) owner:u32 (0xFFFFFFFF)` (`PlayerMsg.cpp:3671-3693`) | Seen for Attack (skill 0) |
-| Spend a skill point | `3B skill:u16` (`PlayerMsg.cpp:3622`) | Layout read |
-| Spend stat points | `3A stat:u8 extra:u8` (low byte stat, high byte count - 1; stats 0 str, 1 ene, 2 dex, 3 vit) (`PlayerMsg.cpp:3597-3610`) | Layout read |
-| Use a scroll or tome | `20 itemGuid:u32 x:i32 y:i32` with the player's coordinates | Seen: a town portal opens |
-| Interact (portal, NPC) | `13 unitType:u32 (2 object, 1 monster) guid:u32` (`PlayerMsg.cpp:2578`) | Seen for a town portal, both ways |
-| Cancel an NPC dialog | `30 unitType:u32 guid:u32` (`PlayerMsg.cpp:3437`) | Layout read |
-| Refresh own state | `4B unitType:u32 (0 = player) guid:u32` (`PlayerMsg.cpp:4078-4103`) | Seen |
-| Quit the game | `69` | Verified |
-| Game logon, enter game | `68` (hash, game id, class, version `0x0e`, name at offset `0x15`), then `6B` | Verified (see `examples/simple_bot.cpp`) |
+- Leaving and joining: `bot_leave_game` (`0x69`), then `rd_game_close` and a new `rd_game_create`; the engine calls `save_character` on leave (`rd_character_save`, the whole `.d2s`) and `load_character` on the next join (`server.h`). Verified by `BOT_STAGE=R`: experience 264 after game 1 is the experience at the start of game 2, the level-up of game 2 is saved, and the fresh game starts in town with new monsters.
+- Item pickup (`0x16`) was verified by `BOT_STAGE=L` (8 of 8 dropped items picked up with the same GUID and quality) and `BOT_STAGE=K` (items and gold piles from killed monsters).
 
 ## World changes (not client packets)
 
@@ -125,8 +102,9 @@ These functions call the engine on the server thread, with the game locked, like
 | `bot_remove_object`, `bot_remove_monster` | `Dungeon::AllocDrlgDelete` (room bookkeeping for clients that arrive later), then `Server::RemoveObjects` (`D2Game/Game/Server.cpp:1678`): tells the connected clients and calls `FreeServerUnit`, the pattern of the portal removal (`ObjectsMode.cpp:2790-2794`) | Verified: the chest and a spawned monster leave the reads, and a second call returns 0. Packets seen by a client are not checked. GUIDs are numbered per unit type, so an object and a monster can share one |
 | `bot_set_vitals` | `STATLIST_SetUnitStat` on `UNITSTAT_life` and `UNITSTAT_mana`, fixed point with 8 fractional bits, as the shrine refill (`ObjectsMode.cpp:2974-2978`) | Verified: life 1 and mana 0 read back, then a request above the maximum is clamped to `maxlife` and `maxmana` |
 | `bot_drop_item` | `Drop::ITEM_RewardItemToDrop` (`D2Game/Items/Items/Drop.h:149`), as the quest chest reward calls it (`ObjectsMode.cpp:2258`); a gold pile is removed and rolled again | Verified by `BOT_STAGE=L`: 8 requests gave 8 items next to the character, qualities 2, 3, 4, 6 and 8 among them. The requested quality is not always the one made (level 1: no set or unique) |
+| `bot_drop_item_code` | `D2Game/Skills/SkillsServer.h:217` `DropItemByCode(game, unit, code, quality)`, the drop of the Find Potion skill (`Skills/SkillBar.cpp:217`): the code becomes a class id (`ItemsConvertItemCodeToItemClassId`, -1 for an unknown code) and the item is created on the nearest free cell at the player's level | Verified by the example bots in `examples/scenarios/`: every code they use (`hax`, `cap`, `skp`, `sst`, `key`, `hp1`, `mp1`, `tbk`, `tsc`, `isc`, `box`, `gcv`, `bks`) drops an item they then pick up |
 | `bot_set_gold` | `STATLIST_SetUnitStat` on `UNITSTAT_gold` | Verified: `bot_stats` reads 1234 back. The engine's gold limit (level times 10000) is not enforced, only 0 to 990000 |
 
 ## Not covered
 
-Flying and burrowed monster states, elemental immunities, vendors and repair, item pickup, opening chests, potion effect state, and line-of-sight blocking for ranged attacks are not read by the API.
+Flying and burrowed monster states, potion effect state, hover text, hotkeys, the selected skills and line-of-sight blocking for ranged attacks are not read by the API.
