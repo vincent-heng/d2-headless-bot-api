@@ -39,6 +39,164 @@ static void testActions() {
     CHECK(bot_pickup_item(1) == 0);
 }
 
+// Size of each client packet in the network layer's framing table (D2Net/Src/Server.cpp, client to server,
+// pinned engine); 0 = variable (0x14, 0x15) or never sent. A wrapper that sends another size would break the stream.
+static const int kFrameSize[0x71] = {
+    0, 5, 9, 5, 9, 5, 9, 9, 5, 9, 9, 1, 5, 9, 9, 5,            // 0x00
+    9, 9, 1, 9, 0, 0, 13, 5, 17, 5, 9, 9, 3, 9, 9, 17,        // 0x10
+    13, 9, 5, 9, 5, 9, 13, 9, 9, 9, 9, 0, 0, 1, 3, 9,         // 0x20
+    9, 9, 17, 17, 5, 17, 9, 5, 13, 5, 3, 3, 9, 5, 5, 3,       // 0x30
+    1, 1, 1, 1, 17, 9, 13, 13, 1, 9, 0, 9, 5, 3, 0, 7,        // 0x40
+    9, 9, 5, 1, 1, 0, 0, 0, 3, 17, 0, 0, 0, 7, 6, 5,          // 0x50
+    1, 3, 5, 5, 0, 0, 0, 46, 37, 1, 1, 1, 0, 13, 1, 0,        // 0x60
+    1};
+
+// Sends with the capture sender and compares the bytes, then checks the size against the framing table.
+static bool sent(int ret, std::vector<uint8_t> want) {
+    if (ret != 1 || g_sent != want) return false;
+    const int op = want[0];
+    return op <= 0x70 && (kFrameSize[op] == 0 || kFrameSize[op] == (int)want.size());
+}
+static std::vector<uint8_t> unitBytes(uint8_t op, uint8_t type) { return {op, type, 0, 0, 0, 0x44, 0x33, 0x22, 0x11}; }
+static std::vector<uint8_t> xyBytes(uint8_t op) { return {op, 0x34, 0x12, 0x78, 0x56}; }
+
+// Every wrapper: exact bytes (layouts in docs/API_NOTES.md, verified against PlayerMsg.cpp) and its range checks.
+static void testAllPackets() {
+    bot_set_sender(capture);
+    const uint32_t G = 0x11223344;
+    // Joining and leaving.
+    CHECK(bot_game_logon(0xA1B2C3D4, 0x0102, 4, "Bot") == 1);
+    {
+        std::vector<uint8_t> w(37, 0);
+        w[0] = 0x68; w[1] = 0xD4; w[2] = 0xC3; w[3] = 0xB2; w[4] = 0xA1; w[5] = 0x02; w[6] = 0x01; w[7] = 4; w[8] = 0x0e;
+        w[0x15] = 'B'; w[0x16] = 'o'; w[0x17] = 't';
+        CHECK(sent(1, w));
+    }
+    CHECK(bot_game_logon(1, 1, 0, "A") == 0 && bot_game_logon(1, 1, 0, "SixteenCharsName") == 0 && bot_game_logon(1, 1, 0, nullptr) == 0);
+    CHECK(sent(bot_enter_game(), {0x6B}));
+    CHECK(sent(bot_leave_game(), {0x69}));
+    // Movement.
+    CHECK(sent(bot_walk_to(0x1234, 0x5678), xyBytes(0x01)));
+    CHECK(sent(bot_walk_to_unit(BOT_UNIT_MONSTER, G), unitBytes(0x02, 1)));
+    CHECK(sent(bot_move_to(0x1234, 0x5678), xyBytes(0x03)));
+    CHECK(sent(bot_run_to_unit(BOT_UNIT_OBJECT, G), unitBytes(0x04, 2)));
+    CHECK(bot_run_to_unit(6, G) == 0 && bot_run_to_unit(-1, G) == 0);
+    CHECK(sent(bot_start_running(), {0x53}));
+    CHECK(sent(bot_stop_running(), {0x54}));
+    CHECK(sent(bot_sync_position(0x1234, 0x5678), xyBytes(0x5F)));
+    CHECK(sent(bot_keepalive(), {0x0B}));
+    // Skills.
+    CHECK(sent(bot_select_skill(0x24, 1, BOT_SKILL_OWNER_SELF), {0x3C, 0x24, 0, 0, 0x80, 0xFF, 0xFF, 0xFF, 0xFF}));
+    CHECK(sent(bot_select_skill(0x24, 0, G), {0x3C, 0x24, 0, 0, 0, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(bot_select_skill(-1, 0, 0) == 0);
+    CHECK(sent(bot_left_skill_at(0x1234, 0x5678), xyBytes(0x05)));
+    CHECK(sent(bot_left_skill_on_unit(BOT_UNIT_MONSTER, G), unitBytes(0x06, 1)));
+    CHECK(sent(bot_left_skill_on_unit_hold(BOT_UNIT_MONSTER, G), unitBytes(0x07, 1)));
+    CHECK(sent(bot_left_skill_at_repeat(0x1234, 0x5678), xyBytes(0x08)));
+    CHECK(sent(bot_left_skill_on_unit_repeat(BOT_UNIT_MONSTER, G), unitBytes(0x09, 1)));
+    CHECK(sent(bot_left_skill_on_unit_hold_repeat(BOT_UNIT_PLAYER, G), unitBytes(0x0A, 0)));
+    CHECK(sent(bot_right_skill_at(0x1234, 0x5678), xyBytes(0x0C)));
+    CHECK(sent(bot_right_skill_on_unit(BOT_UNIT_MONSTER, G), unitBytes(0x0D, 1)));
+    CHECK(sent(bot_right_skill_on_unit_hold(BOT_UNIT_MONSTER, G), unitBytes(0x0E, 1)));
+    CHECK(sent(bot_right_skill_at_repeat(0x1234, 0x5678), xyBytes(0x0F)));
+    CHECK(sent(bot_right_skill_on_unit_repeat(BOT_UNIT_MONSTER, G), unitBytes(0x10, 1)));
+    CHECK(sent(bot_right_skill_on_unit_hold_repeat(BOT_UNIT_ITEM, G), unitBytes(0x11, 4)));
+    CHECK(sent(bot_stop_channel_skill(), {0x12}));
+    CHECK(sent(bot_skill_point(0x105), {0x3B, 0x05, 0x01}));
+    CHECK(bot_skill_point(-1) == 0 && bot_skill_point(0x10000) == 0);
+    CHECK(sent(bot_stat_points(3, 1), {0x3A, 3, 0}));
+    CHECK(sent(bot_stat_points(0, 100), {0x3A, 0, 99}));
+    CHECK(bot_stat_points(16, 1) == 0 && bot_stat_points(0, 0) == 0 && bot_stat_points(0, 101) == 0);
+    CHECK(sent(bot_set_hotkey(3, 0x24, 1, BOT_SKILL_OWNER_SELF), {0x51, 0x24, 0x80, 3, 0, 0xFF, 0xFF, 0xFF, 0xFF}));
+    CHECK(sent(bot_set_hotkey(15, -1, 0, BOT_SKILL_OWNER_SELF), {0x51, 0xFF, 0x7F, 15, 0, 0xFF, 0xFF, 0xFF, 0xFF}));
+    CHECK(bot_set_hotkey(16, 1, 0, 0) == 0 && bot_set_hotkey(0, 0x7FFF, 0, 0) == 0 && bot_set_hotkey(0, -2, 0, 0) == 0);
+    // Units, objects and NPCs.
+    CHECK(sent(bot_interact(BOT_UNIT_OBJECT, G), unitBytes(0x13, 2)));
+    CHECK(sent(bot_interact(BOT_UNIT_WARP, G), unitBytes(0x13, 5)));
+    CHECK(sent(bot_activate_object(G), {0x3D, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_npc_open(G), unitBytes(0x2F, 1)));
+    CHECK(sent(bot_npc_close(G), unitBytes(0x30, 1)));
+    CHECK(sent(bot_npc_dialog(G, 76), {0x31, 0x44, 0x33, 0x22, 0x11, 76, 0, 0, 0}));
+    CHECK(bot_npc_dialog(G, 0x10000) == 0);
+    CHECK(sent(bot_npc_menu(G, 1, 0), {0x38, 1, 0, 0, 0, 0x44, 0x33, 0x22, 0x11, 0, 0, 0, 0}));
+    CHECK(sent(bot_npc_menu(G, 4, 0x55), {0x38, 4, 0, 0, 0, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0}));
+    CHECK(sent(bot_heard_welcome(0x9A), {0x4D, 0x9A, 0}));
+    CHECK(sent(bot_move_npc(BOT_UNIT_MONSTER, G, 0x1234, 0x5678),
+               {0x59, 1, 0, 0, 0, 0x44, 0x33, 0x22, 0x11, 0x78, 0x56, 0, 0, 0x34, 0x12, 0, 0}));
+    CHECK(sent(bot_request_quest_status(), {0x40}));
+    CHECK(sent(bot_quest_seen(5), {0x58, 5, 0}));
+    CHECK(sent(bot_read_quest_item(G), {0x3E, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_cutscene_done(), {0x48}));
+    CHECK(sent(bot_staff_in_orifice(G, 0x55, 3), {0x44, 0, 0, 0, 0, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0, 3, 0, 0, 0}));
+    CHECK(sent(bot_request_unit_update(BOT_UNIT_PLAYER, G), unitBytes(0x4B, 0)));
+    CHECK(sent(bot_take_waypoint(G, 0x81), {0x49, 0x44, 0x33, 0x22, 0x11, 0x81, 0, 0, 0}));
+    CHECK(bot_take_waypoint(G, -1) == 0);
+    CHECK(sent(bot_respawn(), {0x41}));
+    // Trade, repair, gamble, mercenary.
+    CHECK(sent(bot_buy_item(G, 0x55, 2, 0, 300), {0x32, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0, 2, 0, 0, 0, 0x2C, 1, 0, 0}));
+    CHECK(sent(bot_buy_item(G, 0x55, 0, 1, 0), {0x32, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0}));
+    CHECK(sent(bot_sell_item(G, 0x55, 0), {0x33, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
+    CHECK(sent(bot_identify_all(G), {0x34, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_repair(G, 0, 1), {0x35, 0x44, 0x33, 0x22, 0x11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80}));
+    CHECK(sent(bot_repair(G, 0x55, 0), {0x35, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
+    CHECK(sent(bot_hire_merc(G, 0x1234), {0x36, 0x44, 0x33, 0x22, 0x11, 0x34, 0x12, 0, 0}));
+    CHECK(sent(bot_identify_gamble(G), {0x37, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_revive_merc(G), {0x62, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_merc_item(4), {0x61, 4, 0}));
+    CHECK(sent(bot_merc_interact(G, BOT_UNIT_MONSTER, 0x55), {0x46, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0, 1, 0, 0, 0}));
+    CHECK(sent(bot_merc_move(G, 0x1234, 0x5678), {0x47, 0x44, 0x33, 0x22, 0x11, 0x34, 0x12, 0, 0, 0x78, 0x56, 0, 0}));
+    // Items: cursor, grid, body.
+    CHECK(sent(bot_pickup_item_to_cursor(G), {0x16, 4, 0, 0, 0, 0x44, 0x33, 0x22, 0x11, 1, 0, 0, 0}));
+    CHECK(sent(bot_drop_cursor_item(G), {0x17, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_item_to_grid(G, 3, 2, 4), {0x18, 0x44, 0x33, 0x22, 0x11, 3, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0}));
+    CHECK(bot_item_to_grid(G, 0, 0, -1) == 0);
+    CHECK(sent(bot_item_to_cursor(G), {0x19, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_equip(G, 4), {0x1A, 0x44, 0x33, 0x22, 0x11, 4, 0, 0, 0}));
+    CHECK(bot_equip(G, 0) == 0 && bot_equip(G, 13) == 0);
+    CHECK(sent(bot_equip_remove_opposite(G, 5), {0x1B, 0x44, 0x33, 0x22, 0x11, 5, 0, 0, 0}));
+    CHECK(sent(bot_unequip(10), {0x1C, 10, 0}));
+    CHECK(bot_unequip(0) == 0);
+    CHECK(sent(bot_swap_equipped(G, 3), {0x1D, 0x44, 0x33, 0x22, 0x11, 3, 0, 0, 0}));
+    CHECK(sent(bot_double_swap_equipped(G, 4), {0x1E, 0x44, 0x33, 0x22, 0x11, 4, 0, 0, 0}));
+    CHECK(sent(bot_swap_cursor_grid(G, 0x55, 1, 2), {0x1F, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0}));
+    CHECK(sent(bot_weapon_swap(), {0x60}));
+    CHECK(sent(bot_drop_gold(G, 0x10203), {0x50, 0x44, 0x33, 0x22, 0x11, 3, 2, 1, 0}));
+    CHECK(bot_drop_gold(G, 0) == 0);
+    // Items: use, belt, stacks, sockets, cube.
+    CHECK(sent(bot_use_potion(G), {0x26, 0x44, 0x33, 0x22, 0x11, 0, 0, 0, 0, 0, 0, 0, 0}));
+    CHECK(sent(bot_use_potion_on_merc(G), {0x26, 0x44, 0x33, 0x22, 0x11, 1, 0, 0, 0, 0, 0, 0, 0}));
+    CHECK(sent(bot_use_item_at(G, 0x1234, 0x5678), {0x20, 0x44, 0x33, 0x22, 0x11, 0x34, 0x12, 0, 0, 0x78, 0x56, 0, 0}));
+    CHECK(sent(bot_use_item_on_item(G, 0x55), {0x27, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0}));
+    CHECK(sent(bot_stack_items(G, 0x55), {0x21, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0}));
+    CHECK(sent(bot_item_to_belt(G, 15), {0x23, 0x44, 0x33, 0x22, 0x11, 15, 0, 0, 0}));
+    CHECK(bot_item_to_belt(G, 16) == 0);
+    CHECK(sent(bot_belt_to_cursor(G), {0x24, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_swap_belt_item(G, 0x55), {0x25, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0}));
+    CHECK(sent(bot_item_to_belt_auto(G), {0x63, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_scroll_to_book(G, 0x55), {0x29, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0}));
+    CHECK(sent(bot_socket_item(G, 0x55), {0x28, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0}));
+    CHECK(sent(bot_item_to_cube(G, 0x55), {0x2A, 0x44, 0x33, 0x22, 0x11, 0x55, 0, 0, 0}));
+    CHECK(sent(bot_click_button(BOT_BUTTON_CUBE_TRANSMUTE, 0), {0x4F, 24, 0, 0, 0, 0, 0}));
+    CHECK(sent(bot_click_button(BOT_BUTTON_STASH_DEPOSIT, 0x12345), {0x4F, 20, 0, 0x01, 0, 0x45, 0x23}));
+    CHECK(sent(bot_transmogrify_item(0xFFFFFFFF), {0x4C, 0xFF, 0xFF, 0xFF, 0xFF}));
+    // Chat and party.
+    CHECK(sent(bot_chat("hi", nullptr), {0x15, 1, 0, 'h', 'i', 0, 0, 0}));
+    CHECK(sent(bot_chat("hi", "Bob"), {0x15, 1, 0, 'h', 'i', 0, 'B', 'o', 'b', 0, 0}));
+    CHECK(bot_chat("", nullptr) == 0 && bot_chat(nullptr, nullptr) == 0 && bot_chat("x", "SixteenCharsName") == 0);
+    CHECK(bot_chat(std::string(256, 'a').c_str(), nullptr) == 0);
+    CHECK(bot_chat(std::string(255, 'a').c_str(), "FifteenCharName") == 1 && g_sent.size() == 3 + 256 + 16 + 1);
+    CHECK(sent(bot_overhead_message("go"), {0x14, 0, 0, 'g', 'o', 0, 0, 0}));
+    CHECK(sent(bot_emote(0x19), {0x3F, 0x19, 0}));
+    CHECK(bot_emote(0x18) == 0 && bot_emote(0x21) == 0);
+    CHECK(sent(bot_party_toggle(3, 1, G), {0x5D, 3, 1, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(sent(bot_party_action(6, G), {0x5E, 6, 0x44, 0x33, 0x22, 0x11}));
+    CHECK(bot_party_action(10, G) == 0);
+    // Without a sender nothing is sent and every wrapper returns 0.
+    bot_set_sender(nullptr);
+    g_sent.clear();
+    CHECK(bot_chat("hi", nullptr) == 0 && bot_enter_game() == 0 && bot_npc_menu(G, 1, 0) == 0 && g_sent.empty());
+}
+
 static void testLevels() {
     // Level ids of the acts: 1..39 (town: Rogue Encampment), 40..74 (Lut Gholein), 75..102 (Kurast Docks),
     // 103..108 (Pandemonium Fortress), 109..136 (Harrogath).
@@ -225,6 +383,7 @@ static void testReplay(const char* outPath) {
 
 int main(int argc, char** argv) {
     testActions();
+    testAllPackets();
     testStatusNames();
     testItemKinds();
     testLevels();

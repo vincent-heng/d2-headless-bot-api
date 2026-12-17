@@ -18,7 +18,7 @@
 // BOT_SEEDS (stage R and K: one map seed per game, comma separated; default BOT_SEED + 1000 per game after the first),
 // BOT_PORT (default 4123), BOT_FPS and BOT_PUMP_MS (faster than real time, docs/SPEED.md),
 // BOT_MAP=1 (print the collision map around the spawn), BOT_DUMP_STATE=1 (print every read once).
-// The bot reads its state in-process (bot_api.h) and acts only through client packets.
+// The bot reads its state in-process (bot_api.h) and acts only through client packets, all sent by bot API calls.
 #include "simple_bot.h"
 
 #include <redivivus/server.h>
@@ -174,8 +174,7 @@ void RD_CALL onEnter(void*, const rd_player_info*) { H.entered = true; }
 void RD_CALL onLeave(void*, const rd_player_info*) { H.left = true; }
 
 void leaveGame() {
-    const uint8_t quit = 0x69;
-    sendBytes(&quit, 1);
+    bot_leave_game();
     next(S_LEAVE);
 }
 
@@ -540,21 +539,13 @@ int32_t botStep() {
     }
     case S_LOGON:  // 0x68 game logon: hash, game id, class, version 0x0e, character name at 0x15
         if (H.stepTicks == 5) {
-            uint8_t a[37] = {0x68};
-            memcpy(a + 1, &kJoinHash, 4);
-            a[5] = (uint8_t)H.game;
-            a[6] = (uint8_t)(H.game >> 8);
-            a[7] = H.charClass;
-            a[8] = 0x0e;
-            memcpy(a + 0x15, H.charName, strlen(H.charName));
-            sendBytes(a, sizeof a);
+            if (!bot_game_logon(kJoinHash, (uint16_t)H.game, H.charClass, H.charName)) return fail("character name not accepted by bot_game_logon");
             next(S_WAIT_LOAD);
         }
         break;
     case S_WAIT_LOAD:  // 0x6b enter game, once the character was delivered
         if (H.stepTicks == kTicksPerSecond) {
-            const uint8_t enter = 0x6b;
-            sendBytes(&enter, 1);
+            bot_enter_game();
             next(S_SETTLE);
         }
         break;
