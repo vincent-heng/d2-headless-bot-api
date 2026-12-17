@@ -38,27 +38,31 @@
       this.speed = opts.speed || 1;
       this.live = !!opts.live;
       this.loaded = false;
+      this.following = false;     // live page that tracks the newest data (until the user seeks away)
     }
     // First data. A live page opens at the edge, a recorded one at the start (or at `at`).
     start(duration, at) {
       this.duration = Math.max(1, duration);
       this.time = at != null ? Math.min(at, this.duration) : (this.live ? this.duration : 0);
       this.loaded = true;
+      this.following = this.live && at == null;
     }
     // Fresh data of the same replay. The position is kept, clamped to the new length. `moved` is the new position of the
     // place under the playhead when the timeline itself shifted (the window of games slid: see anchorTime), else null.
     update(duration, moved) {
-      const following = this.live && moved == null && this.atEdge();   // judged now, when the data lands, not when it was asked for
       this.duration = Math.max(1, duration);
       this.time = Math.min(Math.max(0, moved != null ? moved : this.time), this.duration);
-      if (following) this.time = this.duration;                         // a live page at the edge stays at the edge
     }
+    // Plays `dt` seconds of wall time. A following live page runs faster than the selected speed when it is behind the
+    // data (new data comes in chunks of several seconds): it closes the gap in about 3 s, without ever jumping.
     advance(dt) {
       if (!this.playing) return;
-      this.time = Math.min(this.duration, this.time + dt * this.speed);
+      const rate = this.following ? Math.max(this.speed, (this.duration - this.time) / 3) : this.speed;
+      this.time = Math.min(this.duration, this.time + dt * rate);
       if (this.time >= this.duration && !this.live) this.playing = false;
     }
-    seek(t) { this.time = Math.min(this.duration, Math.max(0, t)); }
+    seek(t) { this.time = Math.min(this.duration, Math.max(0, t)); this.following = false; }
+    goLive() { this.time = Math.min(this.time, this.duration); this.following = this.live; this.playing = true; }
     atEdge() { return this.time >= this.duration - TAIL; }
   }
 

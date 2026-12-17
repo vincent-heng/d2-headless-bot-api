@@ -90,7 +90,7 @@
       if (at && chapters.length) { const c = chapters.find((m) => String(m.episode) === at); if (c) start = c.t; }
       play.start(duration, start);
       play.playing = true;
-      if (live && start == null) play.seek(duration);
+      if (live && start == null) { play.time = duration; play.following = true; }
     } else {
       play.update(duration, RC.anchorTime(anchor, chapters));   // never rewinds: the playhead stays where the player is NOW
     }
@@ -401,7 +401,7 @@
     const c = RC.chapterAt(chapters, play.time), chip = $("chaptername");
     const label = c ? c.title + (c.state ? ", " + c.state : "") : "";
     if (setTextChip(label)) { chip.hidden = !label; }
-    if (live) { const edge = play.atEdge(), g = $("golive"); g.hidden = false; g.classList.toggle("on", edge); g.lastElementChild.textContent = edge ? "Live" : "Go live"; }
+    if (live) { const edge = play.following, g = $("golive"); g.hidden = false; g.classList.toggle("on", edge); g.lastElementChild.textContent = edge ? "Live" : "Go live"; }
     document.querySelectorAll("#speed button").forEach((x) => x.classList.toggle("on", Number(x.dataset.speed) === play.speed));
     $("recenter").hidden = !(pan.x || pan.y);
   }
@@ -467,14 +467,14 @@
   // ---- controls --------------------------------------------------------------------------------------
   function setZoom(v) { zoom = Math.max(4, Math.min(28, v)); localStorage.setItem("d2v_zoom", String(zoom)); }
   function setLegend(v) { legendOn = v; localStorage.setItem("d2v_legend", v ? "1" : "0"); $("legendbtn").setAttribute("aria-pressed", String(v)); }
-  function togglePlay() { if (!play.playing && play.time >= play.duration - 0.05 && !live) play.seek(0); play.playing = !play.playing; }
+  function togglePlay() { if (!play.playing && play.time >= play.duration - 0.05 && !live) play.seek(0); play.playing = !play.playing; if (play.playing && live && play.atEdge()) play.following = true; }
   $("play").onclick = togglePlay;
   $("restart").onclick = () => { play.seek(0); play.playing = true; };
   $("zoomin").onclick = () => setZoom(zoom * 1.2);
   $("zoomout").onclick = () => setZoom(zoom / 1.2);
   $("recenter").onclick = () => { pan.x = pan.y = 0; };
   $("legendbtn").onclick = () => setLegend(!legendOn);
-  $("golive").onclick = () => { play.seek(play.duration); play.playing = true; };
+  $("golive").onclick = () => play.goLive();
   $("filter").onchange = (e) => { filter = e.target.value; logFor = null; buildLog(); };
   $("speed").onclick = (e) => { const s = Number(e.target.dataset && e.target.dataset.speed); if (s) { play.speed = s; localStorage.setItem("d2v_speed", String(s)); } };
   const tl = $("timeline");
