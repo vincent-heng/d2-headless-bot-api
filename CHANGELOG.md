@@ -4,6 +4,13 @@
 
 First public version.
 
+- Actions: one wrapper for every client packet the 1.14d engine handles, 87 functions for 84 packets (joining and leaving, movement, every skill packet, stat and skill points, hotkeys, NPC dialogue and quests, trade, repair, gambling, mercenary, cursor, bags, equipment, belt, cube, stash, waypoints, respawn, chat, party). Each returns 0 when an argument cannot be encoded. `docs/PACKETS.md` gives the layout, the engine handler, what was verified in a run, and the nine handlers left without a wrapper with the reason.
+- `bot_drop_item_code`: drop an item of a given code and quality at the player's feet (engine `DropItemByCode`), for tests and scenarios.
+- Ten example bots in `examples/scenarios/` on a small harness (`examples/scenario.h`), one per theme, that together send every wrapped packet and check its effect; `scripts/run_scenario.sh` runs one, `tests/scenarios.sh` runs them all and checks that every wrapped packet was sent. `first_bot` is the bot of the new tutorial `docs/FIRST_BOT.md`.
+- Unit tests of the bytes of every wrapper, and `tests/packet_coverage.py` (with its test), which fails when a wrapped packet has no example bot or the docs table is out of date.
+- The example bot joins and leaves with `bot_game_logon`, `bot_enter_game` and `bot_leave_game` instead of raw packets.
+- README: list of actions by theme, the example bots, troubleshooting.
+- Fixed: `scripts/build.sh` did not compile `src/bot_ext.cpp`, so the examples failed to link.
 - `bot_item_skill_fit`: whether a held item, put in the weapon hand, passes the engine's Skills.txt item type test for a skill.
 - `BotSkill.weaponBlocked`: 1 when the equipped weapons do not allow the skill now (engine `CanUseSkill` code 2).
 - `bot_string`: any locale string by id, for the mercenary's name (MonStats names every hireling "an evil force").
