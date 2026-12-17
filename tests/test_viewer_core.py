@@ -30,8 +30,9 @@ const out = {};
   const p = new RC.Playback({ live: true, speed: 1 });
   p.start(100); p.playing = true;
   p.advance(0.5); p.update(110); p.advance(0.5);
-  const q = new RC.Playback({ live: true, speed: 1 }); q.start(100); q.seek(60); q.playing = true; q.update(110);
-  out.edge = { time: p.time, edge: p.atEdge(), playing: p.playing, behind: q.time };
+  for (let i = 0; i < 20; i++) p.advance(0.25);       // 5 s later it has caught up with the 10 s of new data, never jumping
+  const q = new RC.Playback({ live: true, speed: 1 }); q.start(100); q.seek(60); q.playing = true; q.update(110); q.advance(1);
+  out.edge = { time: p.time, following: p.following, playing: p.playing, behind: q.time };
 }
 // 3. A shorter replay clamps instead of overflowing; a recorded replay stops at its end, a live one keeps going.
 {
@@ -93,9 +94,9 @@ class ViewerCoreTests(unittest.TestCase):
 
     def test_live_edge_follows_new_data_and_a_viewer_behind_stays_behind(self):
         e = self.out["edge"]      # at the edge when 10 s of new data lands: follow it (a live page used to stay behind the data)
-        self.assertTrue(e["playing"] and e["edge"])
-        self.assertAlmostEqual(e["time"], 110, places=6)
-        self.assertEqual(e["behind"], 60)       # someone who scrubbed back is not dragged to the end
+        self.assertTrue(e["playing"] and e["following"])
+        self.assertTrue(108.5 < e["time"] <= 110)      # caught up (the gap shrinks by a third every second), no jump
+        self.assertEqual(e["behind"], 61)       # someone who scrubbed back is not dragged to the end
 
     def test_end_of_replay(self):
         e = self.out["end"]
