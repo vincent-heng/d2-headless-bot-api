@@ -414,12 +414,20 @@ void codeToStr(int dw, char out[5]) {
     out[4] = 0;
     for (int i = 3; i >= 0 && out[i] == ' '; i--) out[i] = 0;
 }
+// Runes.txt row i, or null past the end. GetRunewordTxtRecord halts the process for index 0 and past the end (ItemTbls.cpp:
+// nRunewordId > 0 && < nSize): a Paladin with runes and socketed gear crashed the server at every town visit. The table is read
+// directly instead.
+const D2RunesTxt* runeRow(int i) {
+    const D2RunesTxtTableStrc* tbl = D2Common::DATATBLS::ItemTbls::GetRuneTableSize();
+    if (!tbl || !tbl->pTable || i < 0 || i >= tbl->nSize) return nullptr;
+    return tbl->pTable + i;
+}
 // Rune rows list at most 6 item types and 3 excluded types. These are the types a base can be tested against.
 const std::vector<int>& runewordTypes() {
     static std::vector<int> v;
     if (!v.empty()) return v;
     for (int i = 0; i < 512; i++) {
-        const D2RunesTxt* r = D2Common::DATATBLS::ItemTbls::GetRunewordTxtRecord(i);
+        const D2RunesTxt* r = runeRow(i);
         if (!r) break;
         const short t[9] = {r->itype1, r->itype2, r->itype3, r->itype4, r->itype5, r->itype6, r->etype1, r->etype2, r->etype3};
         for (short x : t) {
@@ -463,7 +471,7 @@ extern "C" int bot_item_extras(const char* g, const char* c, BotItemExtra* out, 
             }
             if (b.sockets > 0 && b.filled == b.sockets) {
                 const D2RunesTxt* r = (const D2RunesTxt*)I::CalcRunewordByItem(it);
-                const D2RunesTxt* r0 = D2Common::DATATBLS::ItemTbls::GetRunewordTxtRecord(0);
+                const D2RunesTxt* r0 = runeRow(0);
                 if (r && r0 && r >= r0) b.rwIndex = (int)(r - r0);
             }
         };
@@ -478,7 +486,7 @@ extern "C" int bot_item_extras(const char* g, const char* c, BotItemExtra* out, 
 extern "C" int bot_runeword_defs(BotRuneword* out, int cap) {
     int n = 0;
     for (int i = 0; i < 512 && n < cap; i++) {
-        const D2RunesTxt* r = D2Common::DATATBLS::ItemTbls::GetRunewordTxtRecord(i);
+        const D2RunesTxt* r = runeRow(i);
         if (!r) break;
         BotRuneword& b = out[n++];
         memset(&b, 0, sizeof b);
