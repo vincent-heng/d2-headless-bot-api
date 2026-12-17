@@ -448,7 +448,10 @@ extern "C" int bot_items(const char* g, const char* c, BotItem* out, int cap) {
             itemCell(it, &b.x, &b.y);
             if (m == kItemEquipped && it->pUnitData.pUnitDataItem) b.bodyLoc = (int)it->pUnitData.pUnitDataItem->eBodyLoc;
             b.qty = stat(it, kStatQuantity);
-            if (b.qty < 1) b.qty = 1;
+            // An empty tome has quantity 0: reporting 1 made bots read empty Town Portal tomes again and again (no portal).
+            const bool tome = b.kind == BIK_TP_TOME || b.kind == BIK_ID_TOME;
+            if (b.qty < 1 && !tome) b.qty = 1;
+            if (b.qty < 0) b.qty = 0;
             b.durPct = durPct(it);
             bot_ext_item(pGame, p, it, &b);
         };

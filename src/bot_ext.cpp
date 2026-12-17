@@ -278,6 +278,16 @@ extern "C" int bot_warp_units(const char* g, const char* c, int maxDist, BotObje
 }
 
 
+extern "C" long long bot_interacted_npc(const char* g, const char* c) {
+    long long r = -1;
+    withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        D2UnitStrc* npc = D2Game::UNIT::SUnit::GetInteractedNpc(pGame, p);
+        r = npc ? (long long)npc->nUnitGUID : 0;
+        return 1;
+    });
+    return r;
+}
+
 // Items on the ground: same room walk as bot_objects, unit type 4 (D2UnitStrc.h), item mode 3 = on the ground (eD2ItemModes).
 extern "C" int bot_store_items(const char* g, const char* c, uint32_t npcGuid, BotStoreItem* out, int cap) {
     int n = -1;
