@@ -11,7 +11,8 @@
  *   - Functions that fill an array return the number of entries written (0..cap) and -1 when the
  *     game or the player is not found, or an argument is invalid. Entries beyond cap are dropped.
  *   - Functions that return one value return it (always >= 0) and -1 when it cannot be read.
- *   - Actions return 1 when the packet was handed to the sender and 0 when no sender is installed.
+ *   - Actions return 1 when the packet was handed to the sender and 0 when no sender is installed or an
+ *     argument cannot be encoded in the packet (nothing is sent then).
  * Out-pointers must not be NULL (a NULL out-pointer is treated as an invalid argument).
  *
  * Units: positions are engine coordinates (D2Common GetCoords, the unit of bot_collision). Life
@@ -347,18 +348,172 @@ int bot_game_seed(const char* gameName, uint32_t* low, uint32_t* high);
 
 /* ---- Actions (client packets) ---------------------------------------------------------------- */
 
+/* Every client packet the engine handles (D2Game/Player/PlayerMsg.cpp) has a wrapper below, except the handlers
+ * that do nothing in 1.14d (0x42, 0x43, 0x45, 0x52) and the dead stubs (0x22, 0x2C, 0x2D, 0x2E, 0x39); the list,
+ * with each layout and what was verified in a run, is in docs/API_NOTES.md, and docs/PACKETS.md names the
+ * example bot that sends each packet. Each wrapper only builds the packet: the server checks it (range, item on
+ * the cursor, gold, ...) and silently ignores one it refuses, so read the state to know what happened.
+ * Return value: 1 when the packet was handed to the sender, 0 when no sender is installed or an argument cannot
+ * be encoded (it is then not sent). */
+
 /* The host installs the function that sends client packets to the server. */
 typedef void (*BotSendFn)(const uint8_t* data, size_t size);
 void bot_set_sender(BotSendFn fn);
 
-int bot_move_to(int x, int y);               /* 0x03: run to a location */
-int bot_attack_unit(uint32_t monsterGuid);   /* 0x06: left skill on a monster */
-/* 0x26: drink a potion. Verified in a run for a belt potion (docs/API_NOTES.md). Scrolls and
- * tomes use packet 0x20, which needs the player's coordinates. */
-int bot_use_potion(uint32_t itemGuid);
+/* Unit types of the packets that target a unit (eD2UnitType). */
+enum { BOT_UNIT_PLAYER = 0, BOT_UNIT_MONSTER = 1, BOT_UNIT_OBJECT = 2, BOT_UNIT_MISSILE = 3, BOT_UNIT_ITEM = 4, BOT_UNIT_WARP = 5 };
+/* Owner of a skill in 0x3C and 0x51: the player's own skill (item skills use the item's GUID). */
+#define BOT_SKILL_OWNER_SELF 0xFFFFFFFFu
+
+/* -- Joining and leaving (handled by the network layer, D2Game/Game/CCmd.cpp, before PlayerMsg) -- */
+/* 0x68: game logon. joinHash is the value the realm's validate_join checks, gameId the id rd_game_create returned,
+ * charClass the class byte of the save (offset 0x28), charName 2..15 characters. Version byte 0x0e. 37 bytes. */
+int bot_game_logon(uint32_t joinHash, uint16_t gameId, uint8_t charClass, const char* charName);
+int bot_enter_game(void);   /* 0x6B: enter the game once the character was delivered */
+int bot_leave_game(void);   /* 0x69: leave the game; the engine saves the character (rd_character_save) */
+
+/* -- Movement -- */
+int bot_walk_to(int x, int y);                              /* 0x01: walk to a location */
+int bot_walk_to_unit(int unitType, uint32_t guid);          /* 0x02: walk to a unit (within 50 cells) */
+int bot_move_to(int x, int y);                              /* 0x03: run to a location */
+int bot_run_to_unit(int unitType, uint32_t guid);           /* 0x04: run to a unit (within 50 cells) */
+int bot_start_running(void);                                /* 0x53: walking character starts running (needs stamina) */
+int bot_stop_running(void);                                 /* 0x54: running character walks */
+/* 0x5F: tell the server where the client thinks the character is. 5 to 14 or 46+ cells away: the character walks
+ * there; 15 to 45 cells and reachable: the server moves it at once (then refuses again for 5 seconds). */
+int bot_sync_position(int x, int y);
+int bot_keepalive(void);                                    /* 0x0B: no-op the client sends to keep the line busy */
+
+/* -- Skills -- */
+/* 0x3C: select the left (left != 0) or right skill. owner = BOT_SKILL_OWNER_SELF, or the GUID of the item that
+ * grants the skill. The skill must be known (hard points or item bonus). */
+int bot_select_skill(int skillId, int left, uint32_t owner);
+int bot_attack_unit(uint32_t monsterGuid);                  /* 0x06 on a monster: kept from the first version */
+int bot_left_skill_at(int x, int y);                        /* 0x05: left skill on a location */
+int bot_left_skill_on_unit(int unitType, uint32_t guid);    /* 0x06: left skill on a unit; walks in range first */
+int bot_left_skill_on_unit_hold(int unitType, uint32_t guid); /* 0x07: the same with shift held: does not move */
+int bot_left_skill_at_repeat(int x, int y);                 /* 0x08: left skill on a location, mouse held */
+int bot_left_skill_on_unit_repeat(int unitType, uint32_t guid);      /* 0x09: 0x06 with the mouse held */
+int bot_left_skill_on_unit_hold_repeat(int unitType, uint32_t guid); /* 0x0A: 0x07 with the mouse held */
+int bot_right_skill_at(int x, int y);                       /* 0x0C: right skill on a location */
+int bot_right_skill_on_unit(int unitType, uint32_t guid);   /* 0x0D: right skill on a unit; walks in range first */
+int bot_right_skill_on_unit_hold(int unitType, uint32_t guid); /* 0x0E: the same with shift held */
+int bot_right_skill_at_repeat(int x, int y);                /* 0x0F: right skill on a location, mouse held */
+int bot_right_skill_on_unit_repeat(int unitType, uint32_t guid);      /* 0x10: 0x0D with the mouse held */
+int bot_right_skill_on_unit_hold_repeat(int unitType, uint32_t guid); /* 0x11: 0x0E with the mouse held */
+int bot_stop_channel_skill(void);                           /* 0x12: stop a channelled skill (clears the Inferno state) */
+int bot_skill_point(int skillId);                           /* 0x3B: spend one skill point */
+/* 0x3A: spend count (1..100) stat points on stat 0 strength, 1 energy, 2 dexterity or 3 vitality. */
+int bot_stat_points(int stat, int count);
+/* 0x51: put a skill on hotkey slot 0..15 (left != 0: left-hand); skillId -1 clears the slot. skillId 0..0x7FFE. */
+int bot_set_hotkey(int hotkey, int skillId, int left, uint32_t owner);
+
+/* -- Units, objects and NPCs -- */
+/* 0x13: interact with a unit: talk to an NPC (1), use an object such as a chest, waypoint, stash or portal (2),
+ * pick up an item (4), take a warp tile or stairs (5). The character walks there first. */
+int bot_interact(int unitType, uint32_t guid);
+int bot_activate_object(uint32_t objectGuid);               /* 0x3D: operate an object within 10 cells (doors) */
+int bot_npc_open(uint32_t npcGuid);                         /* 0x2F: start the NPC's dialogue after 0x13 (within 10 cells) */
+int bot_npc_close(uint32_t npcGuid);                        /* 0x30: end the NPC dialogue (quest callbacks run) */
+int bot_npc_dialog(uint32_t npcGuid, int messageId);        /* 0x31: report the dialogue line the client showed (quest steps) */
+/* 0x38: choose an NPC menu entry: 1 trade, 2 gamble, 3 hire; another value with an item on the cursor reaches the
+ * quest-reward branch (Larzuk's socket, Anya's name), itemGuid that item, else 0. */
+int bot_npc_menu(uint32_t npcGuid, int menu, uint32_t itemGuid);
+int bot_heard_welcome(int npcClassId);                      /* 0x4D: clear the "intro heard" flag of an NPC class */
+/* 0x59: ask an NPC that can be moved (MonStats interact and npc flags) within 50 cells to walk to (x, y). */
+int bot_move_npc(int unitType, uint32_t guid, int x, int y);
+int bot_request_quest_status(void);                         /* 0x40: the server resends the quest log */
+int bot_quest_seen(int questId);                            /* 0x58: mark a quest's completion as seen (grey box) */
+int bot_read_quest_item(uint32_t itemGuid);                 /* 0x3E: read a quest item (scroll, book) within 10 cells */
+int bot_cutscene_done(void);                                /* 0x48: the act cutscene ended */
+/* 0x44: put the staff into the orifice object (Act 2). mode 3 checks that staffGuid is on the cursor, 2 does not. */
+int bot_staff_in_orifice(uint32_t objectGuid, uint32_t staffGuid, int mode);
+int bot_request_unit_update(int unitType, uint32_t guid);   /* 0x4B: the server resends a unit near the player (own player: type 0) */
+/* 0x49: travel through the waypoint object (within 10 cells, 22 for a Sorceress) to an activated level of the
+ * act; levelId 0 closes the menu. */
+int bot_take_waypoint(uint32_t waypointGuid, int levelId);
+int bot_respawn(void);                                      /* 0x41: a dead player respawns in town */
+
+/* -- Trade, repair, gamble, mercenary -- */
+/* 0x32: buy itemGuid from the open store (bot_store_items, after the trade menu) or, with tab 2, gamble it
+ * (bot_gamble_items). multibuy fills the belt with potions. cost is ignored by the server, which prices the item. */
+int bot_buy_item(uint32_t npcGuid, uint32_t itemGuid, int tab, int multibuy, int cost);
+/* 0x33: sell a backpack item to the open store. mode = the item's animation mode, 0 for a stored item. */
+int bot_sell_item(uint32_t npcGuid, uint32_t itemGuid, int mode);
+int bot_identify_all(uint32_t npcGuid);                     /* 0x34: Cain identifies the backpack */
+/* 0x35: repair every item (all != 0) or the one item itemGuid, at a smith (Charsi, Fara, Hratli, Halbu, Larzuk). */
+int bot_repair(uint32_t npcGuid, uint32_t itemGuid, int all);
+int bot_hire_merc(uint32_t npcGuid, int nameId);            /* 0x36: hire the offer with that name id (bot_merc_offers) */
+int bot_identify_gamble(uint32_t itemGuid);                 /* 0x37: identify the item just gambled */
+int bot_revive_merc(uint32_t npcGuid);                      /* 0x62: revive the dead mercenary (expansion) */
+/* 0x61: with an item on the cursor, give it to the mercenary; with an empty cursor, take the mercenary's item at
+ * bodyLoc to the cursor. */
+int bot_merc_item(int bodyLoc);
+/* 0x46: send the mercenary (its GUID, bot_merc) to a unit, for example a monster to attack. */
+int bot_merc_interact(uint32_t mercGuid, int unitType, uint32_t guid);
+int bot_merc_move(uint32_t mercGuid, int x, int y);         /* 0x47: send the mercenary to a location within 50 cells */
+
+/* -- Items: cursor, grid, body -- */
 /* 0x16: pick up a ground item (bot_ground_items) into the inventory. The character walks to the item first,
  * so the item shows up in bot_items a few frames later, when the bags have room. */
 int bot_pickup_item(uint32_t itemGuid);
+int bot_pickup_item_to_cursor(uint32_t itemGuid);           /* 0x16 with param 1: the item lands on the cursor */
+int bot_drop_cursor_item(uint32_t itemGuid);                /* 0x17: drop the cursor item to the ground */
+/* 0x18: put the cursor item into a grid at cell (x, y). page 0 backpack, 3 cube, 4 stash (in town, stash open). */
+int bot_item_to_grid(uint32_t itemGuid, int x, int y, int page);
+int bot_item_to_cursor(uint32_t itemGuid);                  /* 0x19: take a grid item to the cursor (empty cursor) */
+/* Body locations: 1 head, 2 neck, 3 torso, 4 right hand, 5 left hand, 6 right ring, 7 left ring, 8 belt, 9 feet, 10 gloves. */
+int bot_equip(uint32_t itemGuid, int bodyLoc);              /* 0x1A: cursor item to an empty body slot */
+/* 0x1B: cursor item to hand bodyLoc (4 or 5) when the other hand holds an item that must come off with it. */
+int bot_equip_remove_opposite(uint32_t itemGuid, int bodyLoc);
+int bot_unequip(int bodyLoc);                               /* 0x1C: worn item at bodyLoc to the cursor */
+int bot_swap_equipped(uint32_t itemGuid, int bodyLoc);      /* 0x1D: cursor item swapped with the worn item, which lands on the cursor */
+/* 0x1E: cursor item into hand bodyLoc (4 or 5) when both hands are used (a two-handed weapon over two items). */
+int bot_double_swap_equipped(uint32_t itemGuid, int bodyLoc);
+/* 0x1F: cursor item placed at (x, y) of the grid in place of gridItemGuid, which goes to the cursor. */
+int bot_swap_cursor_grid(uint32_t cursorItemGuid, uint32_t gridItemGuid, int x, int y);
+int bot_weapon_swap(void);                                  /* 0x60: switch to the other weapon set (expansion) */
+int bot_drop_gold(uint32_t selfGuid, int amount);           /* 0x50: drop gold from the inventory (selfGuid: bot_self uid) */
+
+/* -- Items: use, belt, stacks, sockets, cube -- */
+/* 0x26: drink a potion. Verified in a run for a belt potion (docs/API_NOTES.md). Scrolls and
+ * tomes use packet 0x20, which needs the player's coordinates. */
+int bot_use_potion(uint32_t itemGuid);
+int bot_use_potion_on_merc(uint32_t itemGuid);              /* 0x26 with arg 1: give the potion to the mercenary */
+/* 0x20: use an item of the inventory at (x, y) within 50 cells of the player: scrolls, tomes, the cube (opens it),
+ * quest items. Pass the player's own position for a town portal or an identify scroll. */
+int bot_use_item_at(uint32_t itemGuid, int x, int y);
+/* 0x27: use usedItemGuid (identify scroll or tome, not on the cursor) on targetItemGuid. The first packet only arms the
+ * scroll, as the client's identify cursor does; send it a second time to read it. */
+int bot_use_item_on_item(uint32_t targetItemGuid, uint32_t usedItemGuid);
+int bot_stack_items(uint32_t itemGuid, uint32_t intoGuid);  /* 0x21: merge two stacks of the same item (keys, arrows) */
+/* 0x23: put the cursor item (a potion or scroll) into belt slot row * 4 + column. */
+int bot_item_to_belt(uint32_t itemGuid, int slot);
+int bot_belt_to_cursor(uint32_t itemGuid);                  /* 0x24: take a belt item to the cursor */
+int bot_swap_belt_item(uint32_t cursorItemGuid, uint32_t beltItemGuid); /* 0x25: cursor item swapped with a belt item */
+int bot_item_to_belt_auto(uint32_t itemGuid);               /* 0x63: move a backpack potion to the first free belt slot */
+int bot_scroll_to_book(uint32_t scrollGuid, uint32_t bookGuid); /* 0x29: put a scroll into its tome */
+int bot_socket_item(uint32_t cursorItemGuid, uint32_t targetGuid); /* 0x28: socket the cursor gem, rune or jewel into an item */
+int bot_item_to_cube(uint32_t itemGuid, uint32_t cubeGuid); /* 0x2A: put the cursor item into the cube (anywhere in it) */
+/* 0x4F: click a button of an open window. param: the gold amount of the stash buttons, else 0. */
+int bot_click_button(int button, int param);
+#define BOT_BUTTON_STASH_CLOSE 18
+#define BOT_BUTTON_STASH_WITHDRAW 19
+#define BOT_BUTTON_STASH_DEPOSIT 20
+#define BOT_BUTTON_CUBE_CLOSE 23
+#define BOT_BUTTON_CUBE_TRANSMUTE 24
+int bot_transmogrify_item(uint32_t itemGuid);               /* 0x4C: the item-transmogrify hook (skill state), 0xFFFFFFFF for none */
+
+/* -- Chat and party -- */
+/* 0x15: say message to every player, or whisper it when target is a character name ("" or NULL: everyone).
+ * message: 1..255 bytes, target: 0..15 bytes; longer ones are refused (0). */
+int bot_chat(const char* message, const char* target);
+int bot_overhead_message(const char* message);              /* 0x14: text over the character's head, 1..255 bytes */
+int bot_emote(int emoteId);                                 /* 0x3F: play an emote sound, 0x19..0x20 */
+/* 0x5D: party screen switch (on = 0 or 1) about another player: action 1 loot corpse, 2 mute, 3 squelch, 4 hostile. */
+int bot_party_toggle(int action, int on, uint32_t playerGuid);
+/* 0x5E: party action about another player: 6 invite, 7 cancel the invitation, 8 accept, 9 leave the party. */
+int bot_party_action(int action, uint32_t playerGuid);
 
 /* ---- World changes (server thread; for mods, scenarios and tests) ---------------------------- */
 
@@ -400,7 +555,6 @@ int bot_remove_monster(const char* gameName, const char* charName, uint32_t guid
  * failure. The engine may roll another quality when none exists for the item (a unique or set item needs
  * a base that has one): read BotGroundItem.quality to know what was made. */
 uint32_t bot_drop_item(const char* gameName, const char* charName, int quality);
-
 /* Sets the player's life and mana in whole points: life is clamped to 1..maxlife and mana to 0..maxmana;
  * pass -1 to leave one of them as it is. */
 int bot_set_vitals(const char* gameName, const char* charName, int life, int mana);
