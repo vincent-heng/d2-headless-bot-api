@@ -137,7 +137,7 @@ typedef struct BotItem {
     int loc;       /* BotItemLoc */
     int x, y;      /* grid cell in the inventory, or in the belt (belt column = x) */
     int bodyLoc;   /* equipped items: body location, else 0 */
-    int qty;       /* quantity stat (scrolls, tomes), 1 when the item has none */
+    int qty;       /* quantity stat (scrolls, tomes; 0 for an empty tome), 1 when the item has none */
     int durPct;    /* 100 * durability / max durability, -1 if the item has no durability */
     int quality;   /* 1 low, 2 normal, 3 superior, 4 magic, 5 set, 6 rare, 7 unique, 8 crafted (ItemQuality), 0 if unknown */
     char name[64]; /* name as the game shows it, UTF-8: base item, with the magic affixes, the rare name, or the unique or
@@ -267,6 +267,9 @@ int bot_warp_units(const char* gameName, const char* charName, int maxDist, BotO
 typedef struct BotStoreItem { uint32_t id; char code[5]; int kind; int tier; int price; int qty; } BotStoreItem;
 /* Items of the NPC whose trade window is open (filled after the trade menu, packet 0x38 action 1). Count, -1 if the NPC is not near. */
 int bot_store_items(const char* gameName, const char* charName, uint32_t npcGuid, BotStoreItem* out, int cap);
+/* GUID of the NPC the player is interacting with (the server's own record, SUnit::GetInteractedNpc), 0 if none, -1 if not in game.
+   Sales and repairs are refused unless it is the vendor named in the packet: the store list alone can be read before that. */
+long long bot_interacted_npc(const char* gameName, const char* charName);
 /* Items the gamble vendor offers this player after the gamble menu was opened. Count, -1 if the NPC is not near. */
 int bot_gamble_items(const char* gameName, const char* charName, uint32_t npcGuid, BotStoreItem* out, int cap);
 
