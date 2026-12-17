@@ -12,7 +12,7 @@ A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 
 - **Reproducible maps**: `bot_set_seed` forces the map seed of the next games.
 - **Faster than real time**: `bot_set_frame_rate` and `bot_pump_pass` run a game several times faster than the game clock ([`docs/SPEED.md`](docs/SPEED.md)).
 - **Example bot** ([`examples/simple_bot.cpp`](examples/simple_bot.cpp)): walks from town to Blood Moor and kills a monster, or drinks a potion, loots, runs several games.
-- **Recorder, viewer and replay bank**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline, with Pause, Restart and a speed control. [`replays/`](replays) holds one ready-made replay per class (Barbarian, Necromancer, Sorceress) and three demos (runs, loot, a loot run). Their area, monster and item names and their maps come from the game, as in an online game guide: see [Replays](#replays-and-game-content).
+- **Recorder, viewer and replay bank**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline: a parchment map in the style of a Diablo II automap, a journal, speed control and seek bar. [`replays/`](replays) holds one ready-made replay per class (Barbarian, Necromancer, Sorceress) and three demos (runs, loot, a loot run). Their area, monster and item names and their maps come from the game, as in an online game guide: see [Replays](#replays-and-game-content).
 - **Level 1 saves** ([`saves/`](saves)): all seven classes (Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid and Assassin).
 
 The header can be used from C, C++ or any language with a C foreign function interface. All documentation is listed in [`docs/README.md`](docs/README.md).
@@ -69,7 +69,7 @@ scripts/record_bank.sh --schematic            # the same, without game names or 
 tests/smoke.sh                                # all of the above as one end-to-end test
 ```
 
-Then open `viewer/replay_viewer.html` in a browser and load `replay.json`. To play the ready-made replays of [`replays/`](replays) with the Bank menu, serve the folder over HTTP first: `python3 -m http.server`, then open `http://localhost:8000/viewer/replay_viewer.html`.
+Then open `viewer/replay_viewer.html` in a browser and open `replay.json` (Open file). To play the ready-made replays of [`replays/`](replays) with the Bank menu, serve the folder over HTTP first: `python3 -m http.server`, then open `http://localhost:8000/viewer/replay_viewer.html`.
 
 While it runs, the example bot's server listens on port 4123 (`BOT_PORT`) **on every network interface** and accepts any client that knows the fixed join hash. Run it on a trusted machine or behind a firewall; see [`SECURITY.md`](SECURITY.md).
 

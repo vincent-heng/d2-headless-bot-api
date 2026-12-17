@@ -32,6 +32,12 @@ One JSON file, written by the recorder ([`recorder/`](../recorder)) and read by 
   - `loot`: `item` (the item's name as the game shows it, read from your game files: `Boots`, `Glimmering Short Staff of Energy`; `Item` in a schematic replay) and `q`, the item quality (1 low, 2 normal, 3 superior, 4 magic, 5 set, 6 rare, 7 unique, 8 crafted; 0 unknown), when a new item shows up in the character's bags (the recorder compares `bot_items` at every scan, every 5 engine frames; the starting kit is ignored). The viewer's **Items** menu shows all of them, only set, rare, unique and crafted ones, or none, in the log and in the counter.
   - The viewer also displays `potion` (`kind`: `hp` or `mp`) and `chicken` events. They are optional; this recorder does not write them.
 
+- `chapters[]` (optional, top level): `{ "t": seconds, "title": "...", "episode": n, "state": "..." }`, a recording of several games on one timeline. The viewer draws them as marks under the seek bar; `title` and `state` are shown to players, so keep them plain words.
+
+## Loading a replay from a server
+
+A host page can serve `viewer/replay_viewer.html` and its four files (`replay_viewer.css`, `replay_core.js`, `replay_demo.js`, `replay_viewer.js`) and open it with `?src=<URL>`; the URL must be on the same origin. Other parameters: `live=1` polls the source every 5 s (10 s when it contains `all=1`) and keeps following the end; a refresh extends the timeline and never moves the playhead, except that a viewer at the live edge follows the new end. `at=<episode>` opens at the chapter of that `episode`. `token=` is appended to the request as a query parameter. A host can add a stylesheet after `replay_viewer.css` to restyle the page (fonts, colours: the CSS variables of `:root`).
+
 ## Time and sampling
 
 - `t` is game seconds since the first frame: engine frames / 25. It does not depend on the speed of the run (`SPEED`, [`SPEED.md`](SPEED.md)).
