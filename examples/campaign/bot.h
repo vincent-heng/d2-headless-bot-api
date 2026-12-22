@@ -122,9 +122,12 @@ class Bot {
     LevelMap& map(int levelId);
     void see();                                       // merges the loaded rooms into the map of the level
     bool follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags);
-    bool stride(Grid& grid, Cell to);                 // one move order
+    void stride(const Grid& grid, const std::vector<Cell>& path);  // one move order along the path
     void unstick(int stuckFrames);
-    bool walkInto(int next);                          // through a border or stairs
+    void walkInto(int next);                          // through a border or stairs
+    void crossBorder(int next);
+    void useStairs(Cell near, int next);
+    bool levelRect(int levelId, int* x, int* y, int* w, int* h);
     void rideWaypoint(int to);
     BotObject reachWaypoint();
     bool hasWaypoint(int levelId);
@@ -159,6 +162,8 @@ class Bot {
     int lastGameFrame_ = -1;
     std::map<int, LevelMap> maps_;                    // of the current game, by level id
     std::set<std::pair<int, int>> closedLinks_;       // borders the current map does not have
+    std::set<std::pair<int, int>> triedWarps_;        // positions of the stairs that led elsewhere (map reads missing)
+    std::set<int> skippedWaypoints_;
     std::set<uint32_t> givenUp_;                      // monsters out of reach, until the next game
     std::map<uint32_t, bool> hostileCache_;
     std::map<int, int> killedClasses_;                // kills of the current game, by monster class
