@@ -229,6 +229,7 @@ private:
     int lastTripAt_ = -100000, supplyCheckAt_ = -1000;
     bool shopped_ = false;  // looked at the goods of the smith in this game
     int setback_ = 0;  // character levels the hunting grounds are taken down by, after deaths
+    std::map<int, int> unhurt_;  // monster classes nothing did any harm to, although they stood next to the character
     bool suppliesLow_ = false;
     int portalReadyAt_ = -1000;
     bool busyInTown_ = false;  // a town trip is running: no second one inside it

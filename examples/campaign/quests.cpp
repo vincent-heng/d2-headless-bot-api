@@ -100,7 +100,14 @@ void Bot::pickUp(const char* itemCode) {
         walkTo({item.x, item.y}, i % 2 ? 2 : 5);
         until([&] { return has(itemCode); }, 3 * kSecond, [&] { bot_pickup_item(item.id); });
     }
-    if (!has(itemCode)) throw Failed{std::string("quest item ") + itemCode + " could not be picked up (backpack full?)"};
+    if (!has(itemCode)) {
+        std::string held;
+        for (const BotItem& i : items())
+            if (i.loc == BIL_INVENTORY && i.page == 0)
+                held += std::string(" ") + i.code + "@" + std::to_string(i.x) + "," + std::to_string(i.y);
+        say("quest", "%s (%dx%d) lies at (%d,%d), I stand at (%d,%d) with%s", itemCode, item.w, item.h, item.x, item.y, me.x, me.y, held.c_str());
+        throw Failed{std::string("quest item ") + itemCode + " could not be picked up (backpack full?)"};
+    }
     say("quest", "got %s", itemCode);
 }
 
@@ -452,6 +459,7 @@ bool Bot::actThree(const std::string& quest) {
         kill(kMephisto);
         needGoal(kQuestMephisto);
         loot(25);
+        travelToAct(4);  // now: his portal is the only way, and he is alive again in the next game
     } else
         return false;
     return true;

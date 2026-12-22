@@ -127,7 +127,7 @@ void Bot::makeRoom(int w, int h) {
         const std::vector<BotItem> held = items();
         if (backpackSpot(held, w, h, nullptr, nullptr)) return;
         const auto spare = [](const BotItem& i) {
-            const bool potion = i.kind == BIK_HEALTH || i.kind == BIK_MANA;
+            const bool potion = i.kind == BIK_HEALTH || i.kind == BIK_MANA || i.kind == BIK_REJUV;
             return i.loc == BIL_INVENTORY && i.page == 0 && (potion || i.kind == BIK_OTHER) && !isQuestItem(i.code);
         };
         const BotItem* least = nullptr;
@@ -420,7 +420,7 @@ void Bot::loot(int radius) {
                 if (x.kind == BIK_HEALTH || x.kind == BIK_MANA)
                     want = count(x.kind) < (x.kind == BIK_MANA ? build_.manaPotions + 2 : 10) && x.tier * 8 >= me.level - 8;
                 else if (x.kind == BIK_REJUV)
-                    want = true;
+                    want = count(BIK_REJUV) < 8;
                 else if (x.kind == BIK_TP_SCROLL)
                     want = count(BIK_TP_SCROLL) + count(BIK_TP_TOME) < kScrolls;
                 else if (x.kind == BIK_ID_SCROLL)

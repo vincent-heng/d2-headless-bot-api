@@ -16,6 +16,8 @@ bool swinging(int mode) { return mode >= 7 && mode <= 18 && mode != 17; }  // pl
 
 // Monsters worth fighting: hostile ones, no town folk, no scenery. The answer never changes for a unit, so it is kept.
 bool Bot::isHostile(const BotMonster& m) {
+    const auto unhurt = unhurt_.find(m.type);
+    if (unhurt != unhurt_.end() && unhurt->second >= 2) return false;
     const auto known = hostileCache_.find(m.id);
     if (known != hostileCache_.end()) return known->second;
     BotMonsterInfo info;
@@ -171,6 +173,8 @@ void Bot::fight(uint32_t id) {
             say("fight", "giving up on monster %u (class %d, life %d, %.0f cells away)", id, target.type, target.life,
                 distance(pos(), {target.x, target.y}));
             givenUp_.insert(id);
+            if (target.life == target.maxlife && distance(pos(), {target.x, target.y}) <= 4 && ++unhurt_[target.type] == 2)
+                say("fight", "class %d cannot be hurt: leaving that kind alone", target.type);
             tick();
             return;
         }
