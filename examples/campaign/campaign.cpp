@@ -188,6 +188,34 @@ void Bot::earnGold() {
     if (stats.gold < wanted) setback_ = std::max(setback_, 4);  // too hard even so: an easier act
 }
 
+// A boss keeps its wounds as long as the game lasts, and the portal next to it stays open: out of scrolls, the bot earns
+// the next ones outside the town gate, on foot, instead of starting over in a new game.
+bool Bot::earnForBoss() {
+    if (++bossBreaks_ > 4) return false;
+    const int wanted = 5000, ground = huntingGround(act(), 1);
+    say("plan", "a wounded boss waits: earning %d gold in level %d", wanted, ground);
+    deadline_ = std::max(deadline_, frame + 60 * 60 * kSecond);
+    for (int trip = 0; trip < 8; trip++) {
+        std::string why;
+        homeBelow_ = 55;
+        try {
+            goTo(ground);
+            clearLevel([&] { return stats.gold >= wanted; });
+        } catch (const Failed& f) { why = f.why; }
+        const bool cleared = why.empty();
+        homeBelow_ = 0, avoidFights_ = true;
+        say("plan", "home with %d gold%s%s", stats.gold, cleared ? "" : ": ", why.c_str());
+        goHome();
+        avoidFights_ = false;
+        const bool rich = stats.gold >= wanted;
+        townChores();
+        const int scrolls = count(BIK_TP_TOME) + count(BIK_TP_SCROLL);
+        if (scrolls >= 8 || ((rich || cleared) && scrolls >= 2)) return true;
+        if (cleared) return false;  // nothing left to earn there
+    }
+    return hasFreePortal();
+}
+
 // Too weak and too poor for this act: the one before gives levels and gold with less danger.
 void Bot::train() {
     const int kSavings = 3000 + reviveDebt(), ground = huntingGround(act(), std::max(1, me.level - setback_));
@@ -226,6 +254,7 @@ void Bot::beginGame() {
     hostileCache_.clear();
     killedClasses_.clear();
     casts_.clear();
+    bossBreaks_ = 0;
     barricadeBlows_.clear();
     buffAt_.clear();
     cursed_.clear();

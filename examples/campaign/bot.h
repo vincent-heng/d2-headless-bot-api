@@ -151,6 +151,8 @@ private:
     void look();  // refreshes the world
     void hunt(int wantedLevel);
     void earnGold();
+    bool earnForBoss();  // gold for more scrolls while a wounded boss waits; false when it did not work out
+    int bossBreaks_ = 0;
     int reviveDebt();  // what a dead mercenary costs to bring back, 0 when alive or never hired
     void train();
 

@@ -601,7 +601,7 @@ void Bot::townTrip(const char* why) {
     const Cell arrival = pos();
     townChores();
     // A death costs gold, going home does not: without a way back out of the next fight this attempt is over.
-    if (!hasFreePortal() && !homeBelow_) throw Failed{kNoPortals};
+    if (!hasFreePortal() && !homeBelow_ && !(fromBoss && earnForBoss())) throw Failed{kNoPortals};
     // Not right back into the pack that just won: it waits at the portal. The waypoint is a walk away from it.
     if (std::string(why) == "in a fight" && inDangerAt(from) && !fromBoss) return goTo(from);
     walkTo(arrival, 12);  // the portal is near there

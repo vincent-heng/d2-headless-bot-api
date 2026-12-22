@@ -499,6 +499,6 @@ void Bot::crossBorder(int next) {
 
 void Bot::goHome() {
     if (inTown()) return;
-    if (openPortalHome()) return;
+    if (!avoidFights_ && openPortalHome()) return;  // next to town and saving: on foot, a new portal would close the one to the boss
     goTo(townOf(act()));
 }
