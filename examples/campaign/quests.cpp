@@ -92,7 +92,8 @@ void Bot::pickUp(const char* itemCode) {
         throw Failed{std::string("quest item ") + itemCode + " did not drop"};
     for (int i = 0; i < 6 && !has(itemCode) && lying(&item); i++) {
         if (hostileWithin(12)) clear(15);
-        walkTo({item.x, item.y}, 5);
+        makeRoom(item.w, item.h);
+        walkTo({item.x, item.y}, i % 2 ? 2 : 5);
         until([&] { return has(itemCode); }, 3 * kSecond, [&] { bot_pickup_item(item.id); });
     }
     if (!has(itemCode)) throw Failed{std::string("quest item ") + itemCode + " could not be picked up (backpack full?)"};
@@ -142,7 +143,7 @@ void Bot::needGoal(int quest) {
 void Bot::transmute(const std::vector<const char*>& in, const char* out) {
     BotItem cube, item;
     if (!has("box", &cube)) throw Failed{"no Horadric Cube"};
-    emptyCursor();
+    makeRoom(2, 4);  // for the result
     bot_use_item_at(cube.id, me.x, me.y);
     wait(10);
     const auto inCube = [&](const char* code) { return has(code, &item) && item.loc != BIL_CURSOR && item.page == 3; };

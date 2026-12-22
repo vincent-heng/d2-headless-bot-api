@@ -115,11 +115,39 @@ bool Bot::putInBackpack(uint32_t id) {
         kSecond);
 }
 
+// Drops the least valuable loot until a w x h item fits.
+void Bot::makeRoom(int w, int h) {
+    emptyCursor();
+    for (int guard = 0; guard < 20; guard++) {
+        const std::vector<BotItem> held = items();
+        if (backpackSpot(held, w, h, nullptr, nullptr)) return;
+        const auto spare = [](const BotItem& i) {
+            const bool potion = i.kind == BIK_HEALTH || i.kind == BIK_MANA;
+            return i.loc == BIL_INVENTORY && i.page == 0 && (potion || i.kind == BIK_OTHER) && !isQuestItem(i.code);
+        };
+        const BotItem* least = nullptr;
+        for (const BotItem& i : held)
+            if (spare(i) && (!least || i.sellValue / std::max(1, i.w * i.h) < least->sellValue / std::max(1, least->w * least->h))) least = &i;
+        if (!least) return;
+        say("gear", "dropping %s to make room", least->name[0] ? least->name : least->code);
+        const uint32_t id = least->id;
+        refusedLoot_.insert(id);
+        moveToCursor(id);
+        bot_drop_cursor_item(id);
+        wait(10);
+    }
+}
+
 // An item left on the cursor blocks portals, trades and attacks.
 void Bot::emptyCursor() {
     for (const BotItem& i : items()) {
         if (i.loc != BIL_CURSOR || putInBackpack(i.id)) continue;
-        if (isQuestItem(i.code)) throw Failed{std::string("no room in the backpack for the quest item ") + i.code};
+        if (isQuestItem(i.code)) {  // down for a moment: room can only be made with an empty hand
+            bot_drop_cursor_item(i.id);
+            wait(10);
+            pickUp(i.code);
+            return;
+        }
         say("gear", "no room for %s: dropped", i.name);
         bot_drop_cursor_item(i.id);
         wait(10);
@@ -366,7 +394,7 @@ void Bot::loot(int radius) {
             bool want = isQuestItem(x.code) || x.amount > 0;
             if (!want && backpackSpot(held, x.w, x.h, nullptr, nullptr)) {
                 if (x.kind == BIK_HEALTH || x.kind == BIK_MANA)
-                    want = count(x.kind) < 12 && x.tier * 8 >= me.level - 8;
+                    want = count(x.kind) < (x.kind == BIK_MANA ? build_.manaPotions + 2 : 10) && x.tier * 8 >= me.level - 8;
                 else if (x.kind == BIK_REJUV)
                     want = true;
                 else if (x.kind == BIK_TP_SCROLL)

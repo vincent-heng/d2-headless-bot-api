@@ -187,6 +187,7 @@ private:
     void wearBestGear();
     void moveToCursor(uint32_t item);
     void emptyCursor();
+    void makeRoom(int w, int h);
     void refillBelt();
     bool hasFreePortal();                                      // a scroll or a tome that is not empty
     int count(int kind);                                       // potions of a BotItemKind, or scroll charges, carried
