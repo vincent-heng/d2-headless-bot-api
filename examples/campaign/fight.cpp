@@ -253,6 +253,13 @@ void Bot::kill(int classId, bool uniqueOnly) {
         if (!uniqueOnly && killedClasses_[classId] > before) break;
         Cell spot;
         if (!inView() && presetSpot(BOT_UNIT_MONSTER, classId, &spot)) walkTo(spot, 10);
+        // One that was seen before has only moved while the bot was in town.
+        for (int i = 0; i < 3 && boss.id && !inView(); i++) {
+            const Cell last{boss.x, boss.y};
+            map(level).seen = SeenMap(map(level).grid);
+            walkTo(last, 10);
+            if (explore(inView)) break;
+        }
         if (!inView() && !explore(inView))
             throw Failed{"monster class " + std::to_string(classId) + " not found in level " + std::to_string(level)};
         if (!boss.id) break;  // killed on the way

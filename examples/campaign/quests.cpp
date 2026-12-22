@@ -78,13 +78,14 @@ void Bot::useObject(int classId, const std::function<bool()>& done, int tries) {
         static const int kDirections[8][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
         for (int k = 0; k < 8; k++) {
             const int* d = kDirections[(i / 3 * 3 + k) % 8];
-            const Cell aside{me.x + d[0] * 12, me.y + d[1] * 12};
-            if (map(level).grid.roomy(aside) && map(level).grid.clearLine(pos(), aside)) {
+            const Cell aside{o.x + d[0] * 9, o.y + d[1] * 9};
+            if (map(level).grid.roomy(aside) && map(level).grid.clearLine(aside, {o.x + d[0] * 4, o.y + d[1] * 4})) {
                 walkTo(aside, 2);
                 break;
             }
         }
-        reachObject(classId, 2);
+        // Right next to it the click often does nothing: from there the server walks the character up itself.
+        if (i % 6 == 5) reachObject(classId, 2);
     }
     throw Failed{"object class " + std::to_string(classId) + " does not react"};
 }
@@ -537,7 +538,8 @@ bool Bot::actFour(const std::string& quest) {
             reachObject(seal);
             clear(20);
             if (known) walkTo(back, 4), restForMana(75), castBuffs(), readyPortal();
-            useObject(seal);
+            useObject(seal, nullptr, 30);
+            deadline_ = std::max(deadline_, frame + 60 * 60 * kSecond);  // nobody leaves with seals open
             if (known) walkTo(back, 4, QUIET);
             say("quest", "seal %d is open", seal);
             // Diablo comes only when the guardians of all the seals are dead: a trip to town in between must not leave one alive.
