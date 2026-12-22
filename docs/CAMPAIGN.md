@@ -2,7 +2,7 @@
 
 Seven bots, one per class, that are written to play the whole of Normal difficulty: from the level 1 save of `saves/` through the five acts to Baal. They are the long example of this repository: read [`FIRST_BOT.md`](FIRST_BOT.md) and `examples/scenarios/` first.
 
-> **Status (2026-12-22): all seven classes went from level 1 to Baal on the same, unchanged code, commit `b353ddb`.** Five did it in one go. The Druid and the Necromancer needed one restart each: the engine crashed in act 5 and the bot went on from its last save. The commits after `b353ddb` change how the bots fight Diablo, and they have not had a full run of seven classes.
+> **Status (2026-12-22): all seven classes went from level 1 to Baal on the same, unchanged code, commit `b353ddb`.** Five did it in one go. The Druid and the Necromancer needed one restart each: the engine crashed in act 5 and the bot went on from its last save. A second series on `42c2d65`, the last commit that changed the bots, took six of the seven classes to Baal without an engine crash.
 
 Series of 2026-12-22, commit `b353ddb`, one run per class from the saves in `saves/`, seven bots side by side with the settings of `SPEED=max`:
 
@@ -18,13 +18,27 @@ Series of 2026-12-22, commit `b353ddb`, one run per class from the saves in `sav
 
 The quest that is missing in four rows is `barbarians`, the rescue of the prisoners in act 5. The game does not need it, and an engine bug makes it fragile (see [Known limits](#known-limits)). One run per class says little about luck: another run of the same class can take twice as long.
 
-A second series started on `42c2d65`. When this was written its Paladin (level 37, 22 of 23 quests, 98 games, 6 deaths, 30 h) and its Amazon (level 38, 23 of 23, 143 games, 7 deaths, 50 h) had finished, and the other five were still playing.
+Second series, same day and settings, commit `42c2d65`:
+
+| Class | Level at the end | Quests done | Games | Deaths | Game time | Engine crashes |
+| :-- | --: | :-- | --: | --: | --: | --: |
+| Paladin | 37 | 22 of 23 | 98 | 6 | 30 h | 0 |
+| Amazon | 38 | 23 of 23 | 143 | 7 | 50 h | 0 |
+| Assassin | 37 | 22 of 23 | 114 | 3 | 63 h | 0 |
+| Sorceress | 39 | 23 of 23 | 165 | 20 | 69 h | 0 |
+| Barbarian | 40 | 23 of 23 | 318 | 15 | 83 h | 0 |
+| Druid | 40 | 23 of 23 | 194 | 6 | 92 h | 0 |
+| Necromancer | 37 | 16 of 23 | 231 | 13 | 124 h | 0 |
+
+The Necromancer was stopped by hand: after 14 failed attempts at Diablo it had not tried him again for 37 hours of game time. Every second failure raises the level the bot asks for by one, and the hunting grounds of act 4 give little experience at that level. One class can differ a lot between two runs: the Barbarian needed 32 hours in the first series and 83 in the second, where the Ancients beat it 13 times. How much of that is luck and how much the code is not known.
+
+The open problems are in the issues of the repository.
 
 ## Known limits
 
-- **Time.** 46 to 71 % of the game time goes into hunting for gold and levels, 13 to 29 % into town. The quests themselves take 5 to 21 %.
-- **Diablo is the wall.** He took the Druid 80 hours and 12 failed attempts, five of them out of time, and the Necromancer 13 failed attempts, eight of them deaths. The Necromancer is also slow at Mephisto (31 hours, 6 deaths).
-- **The Ancients** killed five of the seven classes at least once: leaving the summit starts the fight over, so the bot cannot go to town to heal.
+- **Time.** In the first series 46 to 71 % of the game time went into hunting for gold and levels, 13 to 29 % into town. The quests themselves took 5 to 21 %.
+- **Diablo is the wall.** In the first series he took the Druid 80 hours and 12 failed attempts, and the Necromancer 13 failed attempts, eight of them deaths; in the second the Druid failed 10 times. The Necromancer can also be slow at Mephisto (31 hours and 6 deaths in the first series).
+- **The Ancients** killed five of the seven classes at least once in the first series, and the Barbarian 13 times and the Sorceress 12 times in the second: leaving the summit starts the fight over, so the bot cannot go to town to heal.
 - **The prisoners of act 5.** Each cage has two doors on the same spot. When both fall, the engine counts the prisoners twice: the quest can no longer be finished in that game, and the server can crash ([`API_NOTES.md`](API_NOTES.md#campaign-bots)). The bot breaks one door per cage, but a minion or an area skill can still break the other. The Necromancer leaves this quest out, because its skeletons break both.
 - **After a crash of the engine**, start the same command again: the bot goes on from the save of its last finished game.
 
