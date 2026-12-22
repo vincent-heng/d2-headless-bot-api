@@ -144,6 +144,9 @@ bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::f
     Cell last = pos();
     const int startedIn = level;
     const long long home = frame;
+    Cell stuckAt = pos();
+    int stuckTimes = 0;
+    grid.forgive();
     while (!arrived()) {
         if ((level != startedIn && level != alsoIn) || frame - home > 600 * kSecond) return false;
         if (!inTown()) {
@@ -183,10 +186,21 @@ bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::f
             last = pos(), movedAt = frame;
         else if (still > 20 * kSecond)
             return false;
-        else if (still > kSecond)
+        else if (still > kSecond) {
             unstick(still);
+            // Again and again at the same place: another way round, if there is one.
+            if (distance(pos(), stuckAt) > 12) stuckAt = pos(), stuckTimes = 0, grid.forgive();
+            if (++stuckTimes > 30) break;
+            if (stuckTimes % 4 == 0 && path.size() > 3) {
+                const Cell ahead = path[std::min(path.size() - 1, (size_t)(3 + stuckTimes / 8))];
+                say("walk", "the way from (%d,%d) through (%d,%d) is blocked", me.x, me.y, ahead.x, ahead.y);
+                grid.avoid(ahead);
+                plannedAt = -1000;
+            }
+        }
     }
-    return true;
+    grid.forgive();
+    return arrived();
 }
 
 bool Bot::walkTo(Cell goal, int within, int flags) {

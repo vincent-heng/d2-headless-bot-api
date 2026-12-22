@@ -18,7 +18,11 @@ public:
 
     bool empty() const { return cells_.empty(); }
     bool contains(Cell c) const { return c.x >= x0_ && c.y >= y0_ && c.x < x0_ + w_ && c.y < y0_ + h_; }
-    uint8_t at(Cell c) const { return contains(c) ? cells_[index(c)] : 0; }
+    uint8_t at(Cell c) const { return !contains(c) ? 0 : !avoided_.empty() && avoids(c) ? 1 : cells_[index(c)]; }
+    // Counts the cell and its neighbours as blocked, whatever is merged later, until forgive(): something the map does not
+    // show stands there.
+    void avoid(Cell c) { avoided_.push_back(c); }
+    void forgive() { avoided_.clear(); }
     void set(Cell c, uint8_t v) {
         if (contains(c)) cells_[index(c)] = v;
     }
@@ -44,8 +48,14 @@ public:
 
 private:
     size_t index(Cell c) const { return (size_t)(c.y - y0_) * w_ + (c.x - x0_); }
+    bool avoids(Cell c) const {
+        for (const Cell& a : avoided_)
+            if (c.x >= a.x - 1 && c.x <= a.x + 1 && c.y >= a.y - 1 && c.y <= a.y + 1) return true;
+        return false;
+    }
     int x0_ = 0, y0_ = 0, w_ = 0, h_ = 0;
     std::vector<uint8_t> cells_;
+    std::vector<Cell> avoided_;
 };
 
 // The farthest point of the path, at most `reach` cells away, that a straight run from `from` gets to.

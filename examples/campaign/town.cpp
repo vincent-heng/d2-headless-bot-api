@@ -26,6 +26,11 @@ Vendors vendorsOf(int act) {
         default: return {kMalah, kMalah, kLarzuk, kQualKehk, kCainAct5};
     }
 }
+bool hasLootToSell(const std::vector<BotItem>& held) {
+    return std::any_of(held.begin(), held.end(), [](const BotItem& i) {
+        return i.loc == BIL_INVENTORY && i.page == 0 && i.sellValue > 0 && i.kind == BIK_OTHER && !isQuestItem(i.code);
+    });
+}
 }  // namespace
 
 std::vector<BotItem> Bot::items() {
@@ -462,9 +467,7 @@ void Bot::townChores() {
     chore("gear", [&] { wearBestGear(); });
     if (me.life < me.maxlife) chore("heal", [&] { closeNpc(openNpc(vendorsOf(act()).healer, 0).id); });
     const std::vector<BotItem> held = items();
-    const bool toSell = std::any_of(held.begin(), held.end(), [](const BotItem& i) {
-        return i.loc == BIL_INVENTORY && i.page == 0 && i.sellValue > 0 && i.kind == BIK_OTHER && !isQuestItem(i.code);
-    });
+    const bool toSell = hasLootToSell(held);
     if (toSell || stats.repairCost > 0 || (!shopped_ && stats.gold > 300)) chore("sell and repair", [&] { sellAndRepair(); });
     chore("supplies", [&] { buySupplies(); });
     chore("mercenary", [&] { hireOrReviveMercenary(); });
@@ -482,7 +485,7 @@ bool Bot::needsTown() {
     if (me.life * 100 < me.maxlife * (dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
     if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
     const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold;
-    const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr);
+    const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr) && hasLootToSell(held);
     return suppliesLow_ = ((dry && stats.gold >= 150) || broken || full) && hasFreePortal();
 }
 
