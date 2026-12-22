@@ -193,7 +193,7 @@ void Bot::earnGold() {
 bool Bot::earnForBoss() {
     if (++bossBreaks_ > 4) return false;
     const int wanted = 5000, ground = huntingGround(act(), 1);
-    say("plan", "a wounded boss waits: earning %d gold in level %d", wanted, ground);
+    say("plan", "a wounded boss, open seals or waves wait: earning %d gold in level %d", wanted, ground);
     deadline_ = std::max(deadline_, frame + 60 * 60 * kSecond);
     for (int trip = 0; trip < 8; trip++) {
         std::string why;
