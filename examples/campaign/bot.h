@@ -110,7 +110,6 @@ class Bot {
     void say(const char* topic, const char* format, ...) __attribute__((format(printf, 3, 4)));
 
    private:
-    friend struct Dialogue;
     struct LevelMap { Grid grid; SeenMap seen; std::vector<BotPreset> presets; bool whole = false; };
 
     // campaign.cpp
@@ -160,6 +159,11 @@ class Bot {
     void moveToCursor(uint32_t item);
     void emptyCursor();
     void refillBelt();
+    bool hasFreePortal();                             // a scroll or a tome that is not empty
+    int count(int kind);                              // potions of a BotItemKind, or scroll charges, carried
+    double wornScore(const BotItem& candidate, int* bodyLoc);  // of what the candidate would replace, and where
+    bool putInBackpack(uint32_t item);
+    void drinkQuestPotions();
     void hireOrReviveMercenary();
 
     const ClassBuild& build_;
@@ -183,6 +187,8 @@ class Bot {
     int kills_ = 0, deaths_ = 0, games_ = 0, trips_ = 0, lastLevel_ = 0, pointAskedAt_ = -1000, askedSkill_ = -1, askedTimes_ = 0, askedPoints_ = 0;
     std::vector<int> refusedSkills_;
     std::set<uint32_t> refusedLoot_, refusedGear_;
+    int lastTripAt_ = -100000, supplyCheckAt_ = -1000;
+    bool suppliesLow_ = false;
     bool busyInTown_ = false;                         // a town trip is running: no second one inside it
 };
 

@@ -69,5 +69,7 @@ const Attack* chooseAttack(const std::vector<Attack>& attacks, const AttackSitua
 
 // How good an item is for this build. 0: do not wear.
 double gearScore(const ClassBuild& b, const BotItem& it);
+// Items of the quests: never sold, never worn as gear.
+bool isQuestItem(const std::string& code);
 // True when a w x h item fits into the 10 x 4 backpack; the cell goes to *x, *y when they are not null.
 bool backpackSpot(const std::vector<BotItem>& items, int w, int h, int* x, int* y);

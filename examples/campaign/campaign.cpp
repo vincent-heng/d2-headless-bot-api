@@ -180,7 +180,8 @@ void Bot::beginGame() {
     refusedGear_.clear();
     levelsAt_ = statsAt_ = seenAt_ = healthDrunkAt_ = manaDrunkAt_ = mercDrunkAt_ = frame - 1000;
     leftSkill_ = rightSkill_ = -1;
-    busyInTown_ = false;
+    busyInTown_ = suppliesLow_ = false;
+    lastTripAt_ = frame - 100000;
     deadline_ = frame + kQuestSeconds * kSecond;
     look();
 }

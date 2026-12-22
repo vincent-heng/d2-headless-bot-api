@@ -1,6 +1,7 @@
 #include "build.h"
 
 #include <algorithm>
+#include <set>
 
 int nextStat(const std::vector<StatGoal>& goals, const std::function<int(StatId)>& value) {
     for (const StatGoal& g : goals)
@@ -35,11 +36,20 @@ const Attack* chooseAttack(const std::vector<Attack>& attacks, const AttackSitua
     return nullptr;
 }
 
+bool isQuestItem(const std::string& code) {
+    static const std::set<std::string> quest = {
+        "bks", "bkd", "leg", "hdm",                       // Act 1: Scroll of Inifuss (two states), Wirt's Leg, Horadric Malus
+        "ass", "box", "tr1", "msf", "vip", "hst",          // Act 2: Book of Skill, cube, scroll, Staff of Kings, Viper Amulet, Horadric Staff
+        "j34", "g34", "d33", "g33", "bbb", "xyz",          // Act 3: figurine, golden bird, Gidbinn (two), Lam Esen's Tome, Potion of Life
+        "qey", "qhr", "qbr", "qf1", "qf2",                // Khalim's eye, heart, brain, flail and will
+        "mss", "hfh", "ice", "tr2",                       // Mephisto's soulstone, Hellforge Hammer, Malah's potion and scroll
+    };
+    return quest.count(code) > 0;
+}
+
 double gearScore(const ClassBuild& b, const BotItem& it) {
     if (!it.slot || it.unid || !it.reqOk || (it.durPct == 0)) return 0;
-    // Quest weapons: worn by hand for their quest, never as gear.
-    for (const char* quest : {"msf", "hst", "leg", "hdm", "qf1", "qf2", "hfh", "g33", "vip"})
-        if (std::string(it.code) == quest) return 0;
+    if (isQuestItem(it.code)) return 0;  // the quests put them on by hand
     const BotAffix& a = it.af;
     double s = 1 + 40 * a.allSkills + 30 * a.classSkills + 0.8 * a.life + 0.4 * a.mana + 0.9 * (a.str + a.dex) + 1.2 * a.vit + 0.5 * a.ene +
                0.5 * (a.resFire + a.resCold + a.resLight) + 0.3 * a.resPois + 0.8 * a.frw + 0.5 * a.fhr + 2 * a.lifeLeech + 2 * a.manaLeech +
