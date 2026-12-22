@@ -18,7 +18,7 @@ Series of 2026-12-22, commit `b353ddb`, one run per class from the saves in `sav
 
 The quest that is missing in four rows is `barbarians`, the rescue of the prisoners in act 5. The game does not need it, and an engine bug makes it fragile (see [Known limits](#known-limits)). One run per class says little about luck: another run of the same class can take twice as long.
 
-A second series started on `42c2d65`. When this was written its Paladin had finished (level 37, 22 of 23 quests, 98 games, 6 deaths, 30 h) and the other six were still playing.
+A second series started on `42c2d65`. When this was written its Paladin (level 37, 22 of 23 quests, 98 games, 6 deaths, 30 h) and its Amazon (level 38, 23 of 23, 143 games, 7 deaths, 50 h) had finished, and the other five were still playing.
 
 ## Known limits
 
