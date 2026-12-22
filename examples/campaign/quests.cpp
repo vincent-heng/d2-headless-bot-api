@@ -602,6 +602,8 @@ void Bot::surviveThrone() {
             if (frame - foughtAt > 8 * kSecond)
                 say("quest", "wave %d, class %d first, %.0f cells away", ++waves, hostiles[0].type, distance(pos(), {hostiles[0].x, hostiles[0].y})),
                     walks = 0;
+            // A slow fighter needs many trips to town here: as long as things die, the attempt goes on.
+            if (kills_ != killsBefore && waves < 30) deadline_ = std::max(deadline_, frame + 30 * 60 * kSecond);
             clear(45);
             loot(15);
             foughtAt = frame;
@@ -692,6 +694,7 @@ bool Bot::actFive(const std::string& quest) {
     } else if (quest == "baal") {
         goTo(kThroneOfDestruction);
         surviveThrone();
+        deadline_ = std::max(deadline_, frame + 40 * 60 * kSecond);
         takePortal(kObjWorldstonePortal, kWorldstoneChamber);
         kill(kBaal);
         needGoal(kQuestBaal);

@@ -285,13 +285,23 @@ bool Bot::buyGear(uint32_t smith) {
     return !slots.empty();
 }
 
+int Bot::reviveDebt() {
+    BotMerc merc = {};
+    return bot_merc(game, name, &merc) == 1 && merc.has && !merc.alive ? merc.reviveCost : 0;
+}
+
 void Bot::hireOrReviveMercenary() {
     BotMerc merc = {};
     const bool has = bot_merc(game, name, &merc) == 1 && merc.has;
     if (has && merc.alive) return;
     // Kashya lends rogues after Blood Raven; the other acts, and an expansion character of level 8, just pay.
     if (!has && me.level < 8 && !questState(kQuestBloodRaven, kStateCompleted)) return;
-    if (stats.gold < (has ? merc.reviveCost : 500)) return;
+    const int price = has ? merc.reviveCost : 500;
+    if (stats.gold < price && stats.gold + stats.goldBank >= price + 1000) bankGold(true);
+    if (stats.gold < price) {
+        if (has) say("town", "mercenary: dead, %d gold to revive, %d carried and %d stored", price, stats.gold, stats.goldBank);
+        return;
+    }
     const BotMonster npc = openNpc(vendorsOf(act()).mercenaries, HIRE);
     const int gold = stats.gold;
     if (has)

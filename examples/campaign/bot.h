@@ -151,6 +151,7 @@ private:
     void look();  // refreshes the world
     void hunt(int wantedLevel);
     void earnGold();
+    int reviveDebt();  // what a dead mercenary costs to bring back, 0 when alive or never hired
     void train();
 
     // navigate.cpp
