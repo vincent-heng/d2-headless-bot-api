@@ -16,6 +16,7 @@ const int kTeleportSkill = 54;
 const int kSight = 30;        // what counts as looked at when exploring
 const int kMaxObjects = 256;  // Tristram alone lists more than 48
 const int kFightOnTheWay = 14;
+bool isDoor(int classId) { return classId == kObjHarrogathGate || bot_object_is_door(classId); }
 }  // namespace
 
 bool Bot::levelRect(int levelId, int* x, int* y, int* w, int* h) {
@@ -73,7 +74,7 @@ void Bot::openDoorways(Grid& grid) {
     static BotObject o[kMaxObjects];
     const int n = bot_objects(game, name, 60, o, kMaxObjects);
     for (int i = 0; i < n; i++)
-        if (o[i].mode == 0 && bot_object_is_door(o[i].classId))
+        if (o[i].mode == 0 && isDoor(o[i].classId))
             for (int dy = -2; dy <= 2; dy++)
                 for (int dx = -2; dx <= 2; dx++) grid.set({o[i].x + dx, o[i].y + dy}, 2);
 }
@@ -110,7 +111,7 @@ void Bot::unstick(int stuckFrames) {
     static BotObject o[kMaxObjects];
     const int n = bot_objects(game, name, 8, o, kMaxObjects);
     for (int i = 0; i < n; i++)
-        if (o[i].mode == 0 && bot_object_is_door(o[i].classId)) {
+        if (o[i].mode == 0 && isDoor(o[i].classId)) {
             say("walk", "opening the door at (%d,%d)", o[i].x, o[i].y);
             bot_interact(BOT_UNIT_OBJECT, o[i].id);
             wait(kSecond);

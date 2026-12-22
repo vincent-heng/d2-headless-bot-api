@@ -223,6 +223,7 @@ enum ObjectId {
     kObjInifussTree = 30,
     kObjTownPortal = 59,
     kObjStash = 267,
+    kObjHarrogathGate = 449,  // shut in every new game, and no door for the object table
     kObjPermanentPortal = 60,
     kObjDurielPortal = 100,
     kObjMalus = 108,
