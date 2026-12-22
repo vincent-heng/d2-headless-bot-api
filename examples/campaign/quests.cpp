@@ -114,6 +114,7 @@ void Bot::useItem(const char* itemCode) {
 }
 
 void Bot::talk(int npc, int message) {
+    if (npc != kTyrael) goHome();  // everyone else lives in town; a hunt may have ended far from it
     const BotMonster m = openNpc(npc, 0);
     bot_npc_dialog(m.id, message);
     wait(20);

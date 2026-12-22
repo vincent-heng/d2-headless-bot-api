@@ -211,7 +211,7 @@ private:
     int leftSkill_ = -1, rightSkill_ = -1;
     int healthDrunkAt_ = -1000, manaDrunkAt_ = -1000, mercDrunkAt_ = -1000;
     int kills_ = 0, deaths_ = 0, games_ = 0, trips_ = 0, lastLevel_ = 0, pointAskedAt_ = -1000, askedSkill_ = -1, askedTimes_ = 0,
-        askedPoints_ = 0;
+        askedPoints_ = 0, askedHave_ = 0;
     std::vector<int> refusedSkills_;
     std::set<uint32_t> refusedLoot_, refusedGear_;
     int lastTripAt_ = -100000, supplyCheckAt_ = -1000;

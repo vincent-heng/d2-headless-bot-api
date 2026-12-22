@@ -7,6 +7,7 @@ ClassBuild druidBuild() {
     ClassBuild b;
     b.name = "Druid";
     enum {
+        Raven = 221,
         Firestorm = 225,
         OakSage = 226,
         SpiritWolf = 227,
@@ -17,7 +18,7 @@ ClassBuild druidBuild() {
         Grizzly = 247
     };
     b.stats = {{VIT, 35}, {ENE, 35}, {STR, 30}, {VIT, 65}, {ENE, 55}, {STR, 50}, {VIT, 300}};
-    b.skills = {{Firestorm, 4}, {SpiritWolf, 1}, {OakSage, 1}, {MoltenBoulder, 1}, {Fissure, 8},  {DireWolf, 1},
+    b.skills = {{Firestorm, 4}, {Raven, 1},   {SpiritWolf, 1}, {OakSage, 1}, {MoltenBoulder, 1}, {Fissure, 8},  {DireWolf, 1},
                 {OakSage, 3},   {Volcano, 4},    {Grizzly, 1}, {Fissure, 20},      {Volcano, 20}, {Firestorm, 20}};
     b.attacks = {{Volcano, PHYSICAL | FIRE, 14, 25, true, 1, 5},
                  {Fissure, FIRE, 14, 15, true, 1, 2},

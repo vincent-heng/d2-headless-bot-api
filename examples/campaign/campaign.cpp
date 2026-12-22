@@ -103,7 +103,7 @@ void Bot::drink() {
     const int life = me.maxlife ? 100 * me.life / me.maxlife : 100, mana = stats.maxmana ? 100 * stats.mana / stats.maxmana : 100;
     if (life < 35 && frame - healthDrunkAt_ > kSecond) {
         if (drinkFromBelt(BIK_REJUV, BIK_HEALTH)) healthDrunkAt_ = frame;
-    } else if (life < 60 && frame - healthDrunkAt_ > 5 * kSecond) {
+    } else if (life < 60 && frame - healthDrunkAt_ > 3 * kSecond) {
         if (drinkFromBelt(BIK_HEALTH, BIK_REJUV)) healthDrunkAt_ = frame;
     }
     if (mana < 25 && frame - manaDrunkAt_ > 5 * kSecond && drinkFromBelt(BIK_MANA, BIK_MANA)) manaDrunkAt_ = frame;
@@ -142,9 +142,10 @@ void Bot::spendPoints() {
     };
     const int skill = nextSkill(build_.skills, known, me.level, required, refusedSkills_);
     if (skill < 0) return;
-    const bool sameAsk = skill == askedSkill_ && stats.skillPoints == askedPoints_;
+    const int have = known.count(skill) ? known[skill] : 0;
+    const bool sameAsk = skill == askedSkill_ && stats.skillPoints == askedPoints_ && have == askedHave_;
     askedTimes_ = sameAsk ? askedTimes_ + 1 : 1;
-    askedSkill_ = skill, askedPoints_ = stats.skillPoints;
+    askedSkill_ = skill, askedPoints_ = stats.skillPoints, askedHave_ = have;
     if (askedTimes_ > 3) {
         say("level", "the server refuses a point in skill %d (a prerequisite is missing?)", skill);
         refusedSkills_.push_back(skill);

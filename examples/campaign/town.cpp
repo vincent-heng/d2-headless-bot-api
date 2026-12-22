@@ -410,12 +410,13 @@ void Bot::townChores() {
 }
 
 bool Bot::needsTown() {
-    if (busyInTown_ || inTown() || frame - lastTripAt_ < kTripPause / 4) return false;
-    if (frame - supplyCheckAt_ < kSecond) return suppliesLow_;
+    if (busyInTown_ || inTown() || frame - lastTripAt_ < kTripPause / 12) return false;
+    if (frame - supplyCheckAt_ < kSecond / 3) return suppliesLow_;
     supplyCheckAt_ = frame;
     const std::vector<BotItem> held = items();
     const bool dry = count(BIK_HEALTH) + count(BIK_REJUV) == 0;
-    if (dry && me.life * 5 < me.maxlife * 2 && hasFreePortal()) return suppliesLow_ = true;  // the healer asks for nothing
+    // The healer asks for nothing. With potions left the retreat starts later: they need a moment to work.
+    if (me.life * 100 < me.maxlife * (dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
     if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
     const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold;
     const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr);
