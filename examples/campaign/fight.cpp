@@ -95,6 +95,7 @@ bool Bot::attack(const BotMonster& target) {
     AttackSituation s;
     s.levels = skillLevels();
     s.mana = stats.mana;
+    s.distance = distance(pos(), {target.x, target.y});
     s.res = target.res;
     s.castsWithin = [&](int skill, int seconds) { return castsWithin(skill, seconds); };
     const Attack* a = chooseAttack(build_.attacks, s);

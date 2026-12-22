@@ -25,6 +25,7 @@ struct Attack {
     int burst = 0;       // at most this many casts ...
     int burstSeconds = 0;  // ... in this many seconds (traps, spells with a delay); 0 = no limit
     bool leftHand = false;  // cast with the left button, which leaves the right one to an aura
+    bool nearOnly = false;  // used when the monster is within range already, never walked up for
 };
 
 struct Buff {
@@ -61,6 +62,7 @@ int skillRowLevel(int row);
 struct AttackSituation {
     std::map<int, int> levels;                    // usable skills: points and bonus, weapon allowed
     int mana = 0;
+    double distance = 0;                          // to the target, cells
     const int* res = nullptr;                     // BotMonster.res of the target, 6 values
     std::function<int(int skill, int seconds)> castsWithin;  // casts of the skill in the last seconds
 };

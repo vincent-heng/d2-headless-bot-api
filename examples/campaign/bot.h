@@ -83,12 +83,20 @@ class Bot {
     bool has(const char* itemCode, BotItem* out = nullptr);
     void useItem(const char* itemCode);               // reads a quest book or scroll
     void talk(int npc, int message);                  // tells the server the dialogue line `message` of the NPC was shown
+    // Talks until `done` holds, some times over: NPCs walk away, and a line said too early is ignored by the server.
+    void talk(int npc, int message, const std::function<bool()>& done);
     void transmute(const std::vector<const char*>& in, const char* out);  // Horadric Cube recipe
     void holdWeapon(const char* itemCode);            // a quest weapon into the weapon hand
     bool questState(int quest, int state) { return bot_quest_state(game, name, quest, state) == 1; }
     bool questGoal(int quest);                        // its goal is reached, the reward taken or not
     void travelToAct(int act);
     void runQuest(const Quest& q);
+    // One quest that the plan names, per act; false for a key that is not of that act.
+    bool actOne(const std::string& quest);
+    bool actTwo(const std::string& quest);
+    bool actThree(const std::string& quest);
+    bool actFour(const std::string& quest);
+    bool actFive(const std::string& quest);
 
     // ---- Fighting (fight.cpp) ----
     void clear(int radius);                           // fights until nothing hostile is within the radius
@@ -111,6 +119,15 @@ class Bot {
 
    private:
     struct LevelMap { Grid grid; SeenMap seen; std::vector<BotPreset> presets; bool whole = false; };
+
+    // quests.cpp
+    void lightCairnStones();
+    void openDurielsLair();
+    void forge();
+    void breakPrisons();
+    void surviveThrone();
+    void fetch(int levelId, int objectClass, const char* itemCode);  // a quest item out of a chest or off an altar
+    void needGoal(int quest);                         // waits for the quest record; Failed when it does not change
 
     // campaign.cpp
     enum GameEnd { WON, PROGRESS, FAILED, NO_GAME };
@@ -166,7 +183,7 @@ class Bot {
     void drinkQuestPotions();
     void hireOrReviveMercenary();
 
-    const ClassBuild& build_;
+    const ClassBuild build_;
     int deadline_ = 0;                                // frame at which the current quest attempt gives up
     std::map<std::string, int> failures_;             // attempts that failed, by quest key
     std::string until_;                               // BOT_UNTIL: the quest to stop after
@@ -192,5 +209,5 @@ class Bot {
     bool busyInTown_ = false;                         // a town trip is running: no second one inside it
 };
 
-// Every class bot's main() is this call: reads the environment (see docs/CAMPAIGN.md) and plays.
+// What main.cpp calls: reads the environment (see docs/CAMPAIGN.md) and plays.
 int campaignMain(const ClassBuild& build);

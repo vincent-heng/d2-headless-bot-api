@@ -25,7 +25,7 @@ int nextSkill(const std::vector<SkillGoal>& goals, const std::map<int, int>& kno
 const Attack* chooseAttack(const std::vector<Attack>& attacks, const AttackSituation& s) {
     for (const Attack& a : attacks) {
         const auto k = s.levels.find(a.skill);
-        if (k == s.levels.end() || k->second < 1 || s.mana < a.mana) continue;
+        if (k == s.levels.end() || k->second < 1 || s.mana < a.mana || (a.nearOnly && s.distance > a.range)) continue;
         bool immune = s.res != nullptr;
         for (int i = 0; i < 6 && immune; i++)
             if ((a.damage & (1 << i)) && s.res[i] < 100) immune = false;

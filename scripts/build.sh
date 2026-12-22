@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the bot API, the example bot, the replay recorder and the scenario bots into build/ (Linux or WSL).
+# Builds the bot API, the example bot, the replay recorder, the scenario bots and the campaign bots into build/ (Linux or WSL).
 # Needs the pinned Redivivus library: run scripts/build_redivivus.sh first.
 # Overrides: REDIVIVUS_SRC, REDIVIVUS_BUILD (same meaning as in build_redivivus.sh), CXX (default clang++).
 set -euo pipefail
@@ -46,4 +46,18 @@ for src in "$ROOT"/examples/scenarios/*.cpp; do
   "$CXX" "${FLAGS[@]}" -I"$ROOT/examples/scenarios" -c "$src" -o "scenarios/$name.o"
   "$CXX" "scenarios/$name.o" scenario.o "${API[@]}" "${LINK[@]}" -o "scenarios/$name"
 done
-ls -la simple_bot recorder_bot scenarios/
+
+# Campaign bots (examples/campaign, one program per class, run with scripts/run_campaign.sh): the same runtime with
+# another build.
+mkdir -p campaign
+RUNTIME=()
+for src in host campaign navigate fight town quests grid build plan; do
+  "$CXX" "${FLAGS[@]}" -c "$ROOT/examples/campaign/$src.cpp" -o "campaign/$src.o"
+  RUNTIME+=("campaign/$src.o")
+done
+for class in amazon sorceress necromancer paladin barbarian druid assassin; do
+  "$CXX" "${FLAGS[@]}" -c "$ROOT/examples/campaign/$class.cpp" -o "campaign/build_$class.o"
+  "$CXX" "${FLAGS[@]}" -DCAMPAIGN_BUILD="${class}Build" -c "$ROOT/examples/campaign/main.cpp" -o "campaign/main_$class.o"
+  "$CXX" "campaign/main_$class.o" "campaign/build_$class.o" "${RUNTIME[@]}" "${API[@]}" "${LINK[@]}" -o "campaign/$class"
+done
+ls -la simple_bot recorder_bot scenarios/ campaign/

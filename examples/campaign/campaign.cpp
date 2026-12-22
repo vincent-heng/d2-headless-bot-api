@@ -160,7 +160,10 @@ void Bot::hunt(int wantedLevel) {
 
 // ---- Games ------------------------------------------------------------------------------------------------------------
 
-bool Bot::questDone(const Quest& q) { return q.claim ? questState(q.id, kStateCompleted) : questGoal(q.id); }
+bool Bot::questDone(const Quest& q) {
+    if (q.id == kQuestStaff && has("hst")) return true;  // its record changes only once the staff is in the orifice
+    return q.claim ? questState(q.id, kStateCompleted) : questGoal(q.id);
+}
 
 void Bot::beginGame() {
     game = hostGameName();

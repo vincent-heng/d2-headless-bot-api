@@ -105,7 +105,7 @@ const std::vector<Quest>& questPlan() {
         {"radament", 2, kQuestRadament, 18, false, true},
         {"staff", 2, kQuestStaff, 19, true, false},
         {"summoner", 2, kQuestSummoner, 21, true, false},
-        {"duriel", 2, kQuestDuriel, 24, true, false},
+        {"duriel", 2, kQuestDuriel, 24, true, true},
         {"lamesen", 3, kQuestLamEsen, 24, false, true},
         {"gidbinn", 3, kQuestGidbinn, 24, false, true},
         {"khalim", 3, kQuestKhalim, 25, true, false},
