@@ -214,7 +214,7 @@ void Bot::buySupplies() {
     const std::vector<BotItem> held = items();
     if (std::none_of(held.begin(), held.end(), [](const BotItem& i) { return i.kind == BIK_TP_TOME; })) buy(BIK_TP_TOME, 3);
     while (count(BIK_HEALTH) < health && buy(BIK_HEALTH, 2)) {}
-    while (count(BIK_TP_TOME) + count(BIK_TP_SCROLL) < (stats.gold > 2000 ? 2 * kScrolls : kScrolls) && buy(BIK_TP_SCROLL, 3)) {}
+    while (count(BIK_TP_TOME) + count(BIK_TP_SCROLL) < (stats.gold > 2000 ? 18 : kScrolls) && buy(BIK_TP_SCROLL, 3)) {}
     while (count(BIK_MANA) < build_.manaPotions && buy(BIK_MANA, 3)) {}
     closeNpc(npc.id);
     refillBelt();
@@ -311,7 +311,7 @@ void Bot::hireOrReviveMercenary() {
 
 // A death costs a share of the gold carried and leaves the rest on the ground: only pocket money stays out of the stash.
 void Bot::bankGold(bool shopping) {
-    const int kPocket = 1500 + stats.repairCost, kWithdraw = shopping ? me.level * 10000 - stats.gold : 6000;  // the purse holds 10000 per level
+    const int kPocket = pocketMoney(), kWithdraw = shopping ? me.level * 10000 - stats.gold : 6000;  // the purse holds 10000 per level
     const bool deposit = !shopping && stats.gold > 2 * kPocket, withdraw = shopping || (stats.gold < kPocket && stats.goldBank > 0);
     if (!deposit && !withdraw) return;
     const uint32_t id = reachObject(kObjStash).id;
@@ -491,7 +491,7 @@ void Bot::townChores() {
     chore("cursor", [&] { emptyCursor(); });
     if (!shopped_ && stats.goldBank > 8000)
         chore("stash", [&] { bankGold(true); });  // savings are for the smith's best
-    else if (stats.gold < 1500 + stats.repairCost)
+    else if (stats.gold < pocketMoney())
         chore("stash", [&] { bankGold(); });
     chore("quest rewards", [&] { drinkQuestPotions(); });
     chore("identify", [&] { identifyGear(); });
@@ -502,7 +502,7 @@ void Bot::townChores() {
     if (toSell || stats.repairCost > 0 || (!shopped_ && stats.gold > 300)) chore("sell and repair", [&] { sellAndRepair(); });
     chore("supplies", [&] { buySupplies(); });
     chore("mercenary", [&] { hireOrReviveMercenary(); });
-    if (stats.gold > 3000) chore("stash", [&] { bankGold(); });
+    if (stats.gold > 2 * pocketMoney()) chore("stash", [&] { bankGold(); });
     lastTripAt_ = frame;
     busyInTown_ = false;
 }

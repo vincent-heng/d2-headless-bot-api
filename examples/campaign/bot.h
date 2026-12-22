@@ -188,6 +188,7 @@ private:
     void sellAndRepair();
     bool buyGear(uint32_t smith);
     void buySupplies();
+    int pocketMoney() const { return (act() >= 3 ? 3000 : 1500) + stats.repairCost; }  // what stays out of the stash
     void bankGold(bool shopping = false);
     void identifyGear();
     void wearBestGear();

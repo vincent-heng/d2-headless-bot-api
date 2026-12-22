@@ -387,7 +387,7 @@ int main() {
     bot_set_sender(receive);
     int failures = play("caster, whole map", necromancerBuild(), "1", 1);
     failures += play("fighter, map found on foot", barbarianBuild(), "0", 1);
-    failures += play("strong monsters", paladinBuild(), "1", 60);
+    failures += play("strong monsters", paladinBuild(), "1", 110);
     if (!W.deaths) fprintf(stderr, "campaign_sim: nobody died, so the return after a death was not played\n"), failures++;
     failures += play("trips to the vendor", assassinBuild(), "1", 30, 60);
     if (!W.bought || !W.returns) fprintf(stderr, "campaign_sim: %d purchases, %d returns by portal\n", W.bought, W.returns), failures++;
