@@ -579,20 +579,23 @@ extern "C" int bot_cube_recipes(BotCubeRecipe* out, int cap) {
     const int count = D2Common::Txt::Cube::GetRecipeCount();
     for (int i = 0; i < count && n < cap; i++) {
         const D2CubeMainTxt* r = D2Common::Txt::Cube::GetRecipeByIndex(i);
-        if (!r || !r->nEnabled || r->nOp != 0 || r->nNumInputs < 1 || r->nNumInputs > 3 || r->nClass != 0xFF) continue;
+        if (!r || !r->nEnabled || r->nOp != 0 || r->nNumInputs < 1 || r->nClass != 0xFF) continue;
         BotCubeRecipe b;
         memset(&b, 0, sizeof b);
         bool good = true;
-        for (int k = 0; k < r->nNumInputs && good; k++) {
-            const D2CubeInputStrc& in = r->pInputItem[k];
+        int items = 0;  // nNumInputs counts items ("r01,qty=3" is 3), not input fields
+        for (const D2CubeInputStrc& in : r->pInputItem) {
+            if (!in.wFlagsAndUpgrade) continue;  // unused field
+            if (b.nin == 3) { good = false; break; }
             const D2ItemsTxt* t = (in.wFlagsAndUpgrade & 0xFFFF) == 1 ? D2Common::DATATBLS::ItemTbls::ItemsGetLine(in.nItemClassId) : nullptr;  // useitem and nothing else (no quality, type or socket conditions)
             if (!t || in.nQuality) { good = false; break; }
             codeToStr(t->dwCode, b.in[b.nin]);
-            b.inQty[b.nin++] = in.nQuantity ? in.nQuantity : 1;
+            b.inQty[b.nin] = in.nQuantity ? in.nQuantity : 1;
+            items += b.inQty[b.nin++];
         }
         const D2CubeOutputStrc& o = r->pOutputItem[0];
         const D2ItemsTxt* ot = (o.wFlagsAndUpgrade & 0xFFFF) == 0 ? D2Common::DATATBLS::ItemTbls::ItemsGetLine(o.nItemClassId) : nullptr;  // plain output: no mods, quality or upgrade tier
-        if (!good || !ot || o.nQuality || r->pOutputItem[1].nItemClassId || r->pOutputItem[2].nItemClassId) continue;
+        if (!good || items != r->nNumInputs || !ot || o.nQuality || r->pOutputItem[1].nItemClassId || r->pOutputItem[2].nItemClassId) continue;
         codeToStr(ot->dwCode, b.out);
         b.outQty = o.nQuantity ? o.nQuantity : 1;
         out[n++] = b;

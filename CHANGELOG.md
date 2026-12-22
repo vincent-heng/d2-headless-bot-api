@@ -4,6 +4,7 @@
 
 First public version.
 
+- Fixed: `bot_cube_recipes` returned no recipe on the real tables. It took the number of input items ("r01,qty=3" is 3) for the number of input fields. Rune and gem upgrades, with their gem, are now listed.
 - Fixed: stat reads returned the unit's own points only. Magic properties of every item read as zero, and life, mana and resists left the equipment out. They now include every attached stat list; the properties of an unidentified item stay unknown.
 - `BotItem.slot` is 4 for bows, crossbows, javelins and thrown weapons too, told apart by the new `BotItem.wclass`. More magic properties in `BotAffix`.
 - Replay viewer rebuilt (`viewer/`): parchment map in the style of a Diablo II automap (ink walls, terrain wash, door, arrival, waypoint and stairs marks, area banner, legend), journal with filters, speed buttons, chapter marks, pan and zoom, keyboard shortcuts. A page that serves it can pass `?src=` (same origin), `live=1` (poll and follow the end without ever moving the playhead), `at=` and `token=`. `replay_core.js` (clock, live refresh, map discovery, wording) is tested in node.
