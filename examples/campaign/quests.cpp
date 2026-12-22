@@ -59,7 +59,7 @@ BotMonster Bot::reachMonster(int classId, int within) {
 }
 
 void Bot::useObject(int classId, const std::function<bool()>& done, int tries) {
-    const BotObject o = reachObject(classId);
+    BotObject o = reachObject(classId);
     const auto changed = [&] {
         BotObject now;
         // Out of view is not gone: a trip to town may lie in between.
@@ -69,6 +69,8 @@ void Bot::useObject(int classId, const std::function<bool()>& done, int tries) {
     for (int i = 0; i < tries; i++) {
         if (hostileWithin(12)) clear(15), reachObject(classId);
         if (distance(pos(), {o.x, o.y}) > 12) reachObject(classId);
+        BotObject now;  // after a trip to town the same object has another id
+        if (findObject(classId, &now)) o.id = now.id;
         bot_interact(BOT_UNIT_OBJECT, o.id);
         if (until(done ? done : changed, 2 * kSecond)) return;
         if (i % 3 != 2) continue;

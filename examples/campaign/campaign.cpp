@@ -189,7 +189,8 @@ void Bot::hunt(int wantedLevel) {
 
 // Without potions and the gold for them every quest is lost: easy monsters first.
 void Bot::earnGold() {
-    const int wanted = 800, ground = huntingGround(act(), 1);
+    // Back in act 1 with a level from a later act, the first area pays nothing.
+    const int wanted = 800, ground = huntingGround(act(), act() == 1 ? std::min(11, std::max(1, me.level * 2 / 5)) : 1);
     say("plan", "out of supplies and gold: earning some in level %d", ground);
     // Near town, on foot: hurt, the bot walks back to the healer, who asks for nothing.
     for (int trip = 0; trip < 5 && stats.gold < wanted; trip++) {

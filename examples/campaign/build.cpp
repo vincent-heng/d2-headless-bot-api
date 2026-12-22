@@ -50,6 +50,7 @@ bool isQuestItem(const std::string& code) {
 
 double gearScore(const ClassBuild& b, const BotItem& it) {
     if (!it.slot || it.unid || !it.reqOk || (it.durPct == 0)) return 0;
+    if (it.ethereal && it.durPct >= 0) return 0;  // cannot be repaired: it breaks in the middle of a fight
     if (isQuestItem(it.code)) return 0;  // the quests put them on by hand
     const BotAffix& a = it.af;
     double s = 1 + 40 * a.allSkills + 30 * a.classSkills + 0.8 * a.life + 0.4 * a.mana + 0.9 * (a.str + a.dex) + 1.2 * a.vit + 0.5 * a.ene +

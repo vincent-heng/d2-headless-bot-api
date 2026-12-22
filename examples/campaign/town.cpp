@@ -313,7 +313,12 @@ bool Bot::buyGear(uint32_t smith) {
 
 int Bot::reviveDebt() {
     BotMerc merc = {};
-    return bot_merc(game, name, &merc) == 1 && merc.has && !merc.alive ? merc.reviveCost : 0;
+    return bot_merc(game, name, &merc) == 1 && merc.has && !merc.alive && mercWorth(merc.reviveCost) ? merc.reviveCost : 0;
+}
+
+// One that fell again soon after the last revival will do so once more: that ate half of the gold of a campaign.
+bool Bot::mercWorth(int price) {
+    return frame - revivedAt_ > 20 * 60 * kSecond || stats.gold + stats.goldBank >= 8 * price;
 }
 
 void Bot::hireOrReviveMercenary() {
@@ -323,6 +328,7 @@ void Bot::hireOrReviveMercenary() {
     // Kashya lends rogues after Blood Raven; the other acts, and an expansion character of level 8, just pay.
     if (!has && me.level < 8 && !questState(kQuestBloodRaven, kStateCompleted)) return;
     const int price = has ? merc.reviveCost : 500;
+    if (has && !mercWorth(price)) return;
     // Never with the last gold: a broken weapon or no scroll home costs more than fighting alone for a while.
     const int reserve = has && me.level >= 15 ? 2000 + stats.repairCost : 0;
     if (stats.gold < price && stats.gold + stats.goldBank >= price + reserve) bankGold(true);
@@ -344,6 +350,7 @@ void Bot::hireOrReviveMercenary() {
     }
     const bool ok = until([&] { return bot_merc(game, name, &merc) == 1 && merc.alive; }, 2 * kSecond);
     closeNpc(npc.id);
+    if (ok) revivedAt_ = frame;
     say("town", "mercenary: %s", ok ? (has ? "revived" : "hired") : "none");
 }
 

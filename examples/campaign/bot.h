@@ -163,7 +163,9 @@ private:
     int bossBreaks_ = 0, poorHunts_ = 0;
     std::set<int> emptied_;  // hunting grounds without monsters left: none come back in the same game
     int skillHits_ = 0, plainHits_ = 0, killsAtTrip_ = 0;  // since the last trip to town
-    int reviveDebt();  // what a dead mercenary costs to bring back, 0 when alive or never hired
+    int reviveDebt();  // what a dead mercenary costs to bring back, 0 when alive, never hired or not worth it now
+    bool mercWorth(int price);
+    int revivedAt_ = -100000000;  // frame of the last revival of the mercenary
     void train();
 
     // navigate.cpp
