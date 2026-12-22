@@ -428,7 +428,7 @@ void Bot::crossBorder(int next) {
                 if (!enteredAt) enteredAt = frame;
                 return inside(pos()) || frame - enteredAt > 3 * kSecond;
             };
-            if (follow(both, inside, across, FIGHT, {next}) || level != from) return;
+            if (follow(both, inside, across, avoidFights_ ? QUIET : FIGHT, {next}) || level != from) return;
             if (there.whole) {
                 // Stopped on the way, by monsters most of the time: the next try goes on from here.
                 if (!both.path(pos(), inside, true).empty()) return;
@@ -449,7 +449,7 @@ void Bot::crossBorder(int next) {
                 wide.merge(map(from).grid);
                 if (!wide.path(pos(), inside, true).empty()) {
                     say("travel", "from here the way from level %d to %d leads through another level", from, next);
-                    follow(wide, inside, across, FIGHT, through);
+                    follow(wide, inside, across, avoidFights_ ? QUIET : FIGHT, through);
                     return;
                 }
                 say("travel", "no way over the border from level %d to %d on the map", from, next);

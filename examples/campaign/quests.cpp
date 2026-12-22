@@ -211,6 +211,16 @@ void Bot::travelToAct(int target) {
             }
         };
         say("travel", "leaving act %d", from);
+        if (hasWaypoint(townOf(from + 1))) {  // been there before
+            goHome();
+            rideWaypoint(townOf(from + 1));
+            if (moved()) {
+                maps_.clear();
+                lastSeenAt_.clear();
+                wait(2 * kSecond);
+                continue;
+            }
+        }
         if (from != 3) goHome();
         if (from == 1) sail(kWarriv, 183);
         if (from == 2) sail(kMeshif, 0);

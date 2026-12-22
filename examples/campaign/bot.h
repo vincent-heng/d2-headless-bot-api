@@ -150,6 +150,7 @@ private:
     void look();  // refreshes the world
     void hunt(int wantedLevel);
     void earnGold();
+    void train();
 
     // navigate.cpp
     LevelMap& map(int levelId);
@@ -232,6 +233,9 @@ private:
     std::map<int, int> unhurt_;  // monster classes nothing did any harm to, although they stood next to the character
     bool suppliesLow_ = false;
     int portalReadyAt_ = -1000;
+    int homeBelow_ = 0;    // percent of life under which a fight is broken off for a walk home, 0 when not
+    bool avoidFights_ = false;  // on that walk
+    int trainTo_ = 0;  // back in an earlier act until this level, 0 when not
     int lifeBefore_ = 0, lifeLost_ = 0, lifeReadAt_ = -1000;  // what the last second cost
     bool busyInTown_ = false;  // a town trip is running: no second one inside it
 };

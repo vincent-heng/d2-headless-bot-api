@@ -161,6 +161,7 @@ void Bot::fight(uint32_t id) {
             stats.mana > 10)
             cast(build_.curse, false, &target, {});
         first = false;
+        if (homeBelow_ && me.life * 100 < me.maxlife * homeBelow_) throw Failed{"badly hurt"};
         if (needsTown()) {
             if (bossNear()) say("fight", "class %d has %d of %d life left", target.type, target.life, target.maxlife);
             townTrip("in a fight");
@@ -199,6 +200,7 @@ void Bot::clear(int radius) {
             }
         }
         fight(pick->id);
+        if (homeBelow_) loot(12);  // the fight may be broken off any time
     }
 }
 

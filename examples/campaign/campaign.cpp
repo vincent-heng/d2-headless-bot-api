@@ -168,11 +168,37 @@ void Bot::hunt(int wantedLevel) {
 
 // Without potions and the gold for them every quest is lost: easy monsters first.
 void Bot::earnGold() {
-    const int wanted = 1500, ground = huntingGround(act(), std::max(1, me.level - 3 - setback_));
+    const int wanted = 800, ground = huntingGround(act(), 1);
     say("plan", "out of supplies and gold: earning some in level %d", ground);
-    goTo(ground);
-    clearLevel([&] { return stats.gold >= wanted; });
-    goHome();
+    // Near town, on foot: hurt, the bot walks back to the healer, who asks for nothing.
+    for (int trip = 0; trip < 5 && stats.gold < wanted; trip++) {
+        std::string why;
+        homeBelow_ = 55;
+        try {
+            goTo(ground);
+            clearLevel([&] { return stats.gold >= wanted; });
+        } catch (const Failed& f) { why = f.why; }
+        homeBelow_ = 0, avoidFights_ = true;
+        if (!why.empty()) say("plan", "%s: home with %d gold", why.c_str(), stats.gold);
+        goHome();
+        avoidFights_ = false;
+        townChores();
+        if (count(BIK_HEALTH) >= 4 && hasFreePortal()) return;
+    }
+    if (stats.gold < wanted) setback_ = std::max(setback_, 4);  // too hard even so: an easier act
+}
+
+// Too weak and too poor for this act: the one before gives levels and gold with less danger.
+void Bot::train() {
+    const int kSavings = 5000, ground = huntingGround(act(), std::max(1, me.level - setback_));
+    say("plan", "training in level %d up to character level %d and %d gold", ground, trainTo_, kSavings);
+    const auto ready = [&] { return me.level >= trainTo_ && stats.gold + stats.goldBank >= kSavings; };
+    if (!ready()) {
+        goTo(ground);
+        clearLevel(ready);
+        goHome();
+    }
+    if (ready()) trainTo_ = 0;
 }
 
 // ---- Games ------------------------------------------------------------------------------------------------------------
@@ -202,7 +228,8 @@ void Bot::beginGame() {
     refusedGear_.clear();
     levelsAt_ = statsAt_ = seenAt_ = healthDrunkAt_ = manaDrunkAt_ = mercDrunkAt_ = frame - 1000;
     leftSkill_ = rightSkill_ = -1;
-    busyInTown_ = suppliesLow_ = shopped_ = false;
+    busyInTown_ = suppliesLow_ = shopped_ = avoidFights_ = false;
+    homeBelow_ = 0;
     lastTripAt_ = frame - 100000;
     deadline_ = frame + kQuestSeconds * kSecond;
     look();
@@ -240,20 +267,36 @@ Bot::GameEnd Bot::playOneGame() {
         for (const BotItem& i : items())
             if (i.loc == BIL_EQUIPPED)
                 gear += std::string(" ") + i.code + (i.slot == 4 ? "(" + std::to_string(i.minDmg) + "-" + std::to_string(i.maxDmg) + ")" : "");
-        say("gear", "strength %d, dexterity %d, wearing%s", stats.str, stats.dex, gear.c_str());
+        say("gear", "strength %d, dexterity %d, worst durability %d%%, repair %d gold, wearing%s", stats.str, stats.dex, stats.minDurPct,
+            stats.repairCost, gear.c_str());
         const std::vector<Quest>& plan = questPlan();
         const auto last = std::find_if(plan.begin(), plan.end(), [&](const Quest& x) { return until_ == x.key; });
         if (!q || (last != plan.end() && questDone(*last)))
             end = WON;
         else {
             townChores();
+            const bool broke = (count(BIK_HEALTH) < 4 || !hasFreePortal()) && stats.gold + stats.goldBank < 500;
+            if (setback_ >= 4 && (broke || (act() >= 4 && !trainTo_)) && act() > 1) {
+                const int back = townOf(act() - 1);
+                say("plan", "beaten too often here: back to level %d for a while", back);
+                rideWaypoint(back);
+                if (level != back) throw Failed{"the waypoint did not lead back to level " + std::to_string(back)};
+                trainTo_ = std::max(trainTo_, me.level + 1), setback_ = 0;
+                leaveGame(false);
+                return PROGRESS;
+            }
+            if (trainTo_ && (broke ? q->act > act() : q->act == act() + 1)) {
+                broke ? earnGold() : train();
+                leaveGame(false);
+                return PROGRESS;
+            }
             if (q->act > act()) {  // the new act starts in a new game: the town folk do not answer in the one that travelled
                 const int next = act() + 1;
                 travelToAct(next);
                 leaveGame(false);
                 return PROGRESS;
             }
-            if ((count(BIK_HEALTH) < 4 || !hasFreePortal()) && stats.gold + stats.goldBank < 500) {
+            if (broke) {
                 earnGold();
                 leaveGame(false);
                 return PROGRESS;

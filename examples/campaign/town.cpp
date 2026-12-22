@@ -240,6 +240,14 @@ void Bot::sellAndRepair() {
     if (stats.repairCost > 0 && stats.repairCost <= stats.gold) {
         bot_repair(npc.id, 0, 1);
         until([&] { return bot_stats(game, name, &stats) && stats.repairCost == 0; }, kSecond);
+    } else if (stats.repairCost > 0) {  // not everything then: the weapon first (body location 4), it does nothing once broken
+        for (const bool weapon : {true, false})
+            for (const BotItem& i : items())
+                if (i.loc == BIL_EQUIPPED && (i.slot == 4) == weapon && i.durPct >= 0 && i.durPct < 50) {
+                    bot_repair(npc.id, i.id, 0);  // refused when it costs too much
+                    wait(6);
+                }
+        bot_stats(game, name, &stats);
     }
     if (sold) say("town", "%d items sold, %d gold", sold, stats.gold);
     const bool bought = buyGear(npc.id);
@@ -303,7 +311,7 @@ void Bot::hireOrReviveMercenary() {
 
 // A death costs a share of the gold carried and leaves the rest on the ground: only pocket money stays out of the stash.
 void Bot::bankGold() {
-    const int kPocket = 1500, kWithdraw = 6000;
+    const int kPocket = 1500 + stats.repairCost, kWithdraw = 6000;
     const bool deposit = stats.gold > 2 * kPocket, withdraw = stats.gold < kPocket && stats.goldBank > 0;
     if (!deposit && !withdraw) return;
     const uint32_t id = reachObject(kObjStash).id;
@@ -481,7 +489,7 @@ void Bot::townChores() {
     };
     bot_stats(game, name, &stats);
     chore("cursor", [&] { emptyCursor(); });
-    if (stats.gold < 1500) chore("stash", [&] { bankGold(); });
+    if (stats.gold < 1500 + stats.repairCost) chore("stash", [&] { bankGold(); });
     chore("quest rewards", [&] { drinkQuestPotions(); });
     chore("identify", [&] { identifyGear(); });
     chore("gear", [&] { wearBestGear(); });
@@ -509,7 +517,7 @@ bool Bot::needsTown() {
     const int losing = std::max(lifeLost_, lifeBefore_ - me.life);
     if (me.life * 100 < me.maxlife * 65 && me.life < 2 * losing && hasFreePortal()) return suppliesLow_ = true;
     if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
-    const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold;
+    const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold + stats.goldBank;
     const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr) && hasLootToSell(held);
     return suppliesLow_ = ((dry && stats.gold >= 150) || broken || full) && hasFreePortal();
 }
