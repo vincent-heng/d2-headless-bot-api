@@ -22,6 +22,7 @@ struct Quest {
     int id;         // quest record index
     int minLevel;   // character level to have before trying it
     bool required;  // the next act needs it; the others give skill points, stats or experience and may be skipped
+    bool claim;     // done only once an NPC has given the reward; otherwise reaching the goal is enough
 };
 const std::vector<Quest>& questPlan();  // in the order they are played, Baal last
 // The first quest left to do, nullptr when Baal is dead. done(q) and skip(q) are asked for each quest; quests of an act

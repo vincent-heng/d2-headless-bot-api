@@ -114,9 +114,14 @@ class Bot {
     struct LevelMap { Grid grid; SeenMap seen; std::vector<BotPreset> presets; bool whole = false; };
 
     // campaign.cpp
-    bool playOneGame();
+    enum GameEnd { WON, PROGRESS, FAILED, NO_GAME };
+    GameEnd playOneGame();                            // one game, one quest
+    void leaveGame(bool dead);
+    bool questDone(const Quest& q);
     void drink();
     void beginGame();
+    void look();                                      // refreshes the world
+    void hunt(int wantedLevel);
 
     // navigate.cpp
     LevelMap& map(int levelId);
@@ -159,7 +164,8 @@ class Bot {
 
     const ClassBuild& build_;
     int deadline_ = 0;                                // frame at which the current quest attempt gives up
-    int lastGameFrame_ = -1;
+    std::map<std::string, int> failures_;             // attempts that failed, by quest key
+    std::string until_;                               // BOT_UNTIL: the quest to stop after
     std::map<int, LevelMap> maps_;                    // of the current game, by level id
     std::set<std::pair<int, int>> closedLinks_;       // borders the current map does not have
     std::set<std::pair<int, int>> triedWarps_;        // positions of the stairs that led elsewhere (map reads missing)
@@ -174,7 +180,7 @@ class Bot {
     int levelsAt_ = -1000, statsAt_ = -1000, seenAt_ = -1000;
     int leftSkill_ = -1, rightSkill_ = -1;
     int healthDrunkAt_ = -1000, manaDrunkAt_ = -1000, mercDrunkAt_ = -1000;
-    int kills_ = 0, deaths_ = 0, games_ = 0, trips_ = 0, lastLevelUp_ = 0;
+    int kills_ = 0, deaths_ = 0, games_ = 0, trips_ = 0, lastLevel_ = 0, pointAskedAt_ = -1000, askedSkill_ = -1, askedTimes_ = 0, askedPoints_ = 0;
     std::vector<int> refusedSkills_;
     std::set<uint32_t> refusedLoot_, refusedGear_;
     bool busyInTown_ = false;                         // a town trip is running: no second one inside it

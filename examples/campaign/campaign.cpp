@@ -1,0 +1,291 @@
+// The campaign loop: one game per quest, until Baal is dead.
+//
+// Playing one quest per game keeps the bot simple: the save written when a game ends holds the quest record, the items and
+// the waypoints, so a crash or a death costs one attempt, and a level too poor in monsters is replaced by a new map.
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+
+#include <algorithm>
+
+#include "bot.h"
+
+namespace {
+const int kQuestSeconds = 75 * 60;  // game time one attempt may take
+const int kOptionalTries = 3;       // failures after which a quest the next act does not need is skipped
+const int kGiveUpAfter = 40;        // failures of one required quest that end the program
+
+const char* env(const char* name, const char* otherwise) {
+    const char* v = getenv(name);
+    return v && *v ? v : otherwise;
+}
+}  // namespace
+
+void Bot::say(const char* topic, const char* format, ...) {
+    char text[512];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    const int s = frame / kSecond;
+    printf("[%02d:%02d:%02d game %d act %d level %d clvl %d life %d/%d] %s: %s\n", s / 3600, s / 60 % 60, s % 60, games_, act(), level, me.level, me.life, me.maxlife,
+           topic, text);
+    fflush(stdout);
+}
+
+// ---- Time -------------------------------------------------------------------------------------------------------------
+
+void Bot::look() {
+    if (!bot_self(game, name, &me)) throw Failed{std::string("the character cannot be read: ") + bot_status_name(bot_last_error())};
+    const int now = bot_level_id(game, name);
+    if (now > 0 && now != level) {
+        level = now;
+        seenAt_ = -1000;
+        char title[64] = "";
+        bot_level_name(level, title, sizeof title);
+        say("travel", "entered %s", title);
+    }
+    if (frame - statsAt_ >= 5) statsAt_ = frame, bot_stats(game, name, &stats);
+    static BotMonster m[256];
+    const int n = inTown() ? 0 : bot_monsters(game, name, 45, m, 256);
+    hostiles.clear();
+    for (int i = 0; i < n; i++)
+        if (m[i].life > 0 && m[i].mode != 0 && m[i].mode != 12 && !givenUp_.count(m[i].id) && isHostile(m[i])) hostiles.push_back(m[i]);
+    std::sort(hostiles.begin(), hostiles.end(), [&](const BotMonster& a, const BotMonster& b) { return distance(pos(), {a.x, a.y}) < distance(pos(), {b.x, b.y}); });
+}
+
+void Bot::tick() {
+    const int before = bot_game_frame(game);
+    int now = before;
+    for (int i = 0; i < 2000 && now == before; i++) {
+        hostTick();
+        now = bot_game_frame(game);
+    }
+    if (now == before) throw Failed{"the game stands still"};
+    frame += now - before;
+    look();
+    const int mode = bot_self_mode(game, name);
+    if (me.life <= 0 || mode == 0 || mode == 17) throw Died{level};
+    if (deadline_ && frame > deadline_) throw Failed{"out of time for this attempt"};
+    see();
+    drink();
+    spendPoints();
+    if (me.level != lastLevel_) {
+        if (lastLevel_) say("level", "character level %d", me.level);
+        lastLevel_ = me.level;
+    }
+}
+
+void Bot::wait(int frames) {
+    for (const int end = frame + frames; frame < end;) tick();
+}
+
+bool Bot::until(const std::function<bool()>& done, int timeout, const std::function<void()>& action, int every) {
+    const int start = frame;
+    int next = frame;
+    while (!done()) {
+        if (frame - start >= timeout) return false;
+        if (action && frame >= next) {
+            action();
+            next = frame + every;
+        }
+        tick();
+    }
+    return true;
+}
+
+void Bot::drink() {
+    if (inTown()) return;
+    const int life = me.maxlife ? 100 * me.life / me.maxlife : 100, mana = stats.maxmana ? 100 * stats.mana / stats.maxmana : 100;
+    if (life < 35 && frame - healthDrunkAt_ > kSecond) {
+        if (drinkFromBelt(BIK_REJUV, BIK_HEALTH)) healthDrunkAt_ = frame;
+    } else if (life < 60 && frame - healthDrunkAt_ > 5 * kSecond) {
+        if (drinkFromBelt(BIK_HEALTH, BIK_REJUV)) healthDrunkAt_ = frame;
+    }
+    if (mana < 25 && frame - manaDrunkAt_ > 5 * kSecond && drinkFromBelt(BIK_MANA, BIK_MANA)) manaDrunkAt_ = frame;
+    if (frame - mercDrunkAt_ < 8 * kSecond) return;
+    mercDrunkAt_ = frame - 7 * kSecond;  // look again in a second
+    BotMerc merc;
+    if (bot_merc(game, name, &merc) != 1 || !merc.alive || merc.life * 100 >= merc.maxlife * 40) return;
+    const std::vector<BotItem> held = items();
+    if (std::count_if(held.begin(), held.end(), [](const BotItem& i) { return i.loc == BIL_BELT && i.kind == BIK_HEALTH; }) <= 3) return;
+    for (const BotItem& i : held)
+        if (i.loc == BIL_BELT && i.kind == BIK_HEALTH) {
+            bot_use_potion_on_merc(i.id);
+            mercDrunkAt_ = frame;
+            return;
+        }
+}
+
+// ---- Leveling ---------------------------------------------------------------------------------------------------------
+
+// One packet at a time, never waiting: it runs inside tick().
+void Bot::spendPoints() {
+    if (frame - pointAskedAt_ < kSecond || (!stats.statPoints && !stats.skillPoints)) return;
+    pointAskedAt_ = frame;
+    if (me.level != lastLevel_) refusedSkills_.clear();
+    const int stat = nextStat(build_.stats, [&](StatId s) { return s == STR ? stats.str : s == DEX ? stats.dex : s == VIT ? stats.vit : stats.ene; });
+    if (stats.statPoints && stat >= 0) bot_stat_points(stat, 1), pointAskedAt_ = frame - kSecond + 5;
+    if (!stats.skillPoints) return;
+    BotSkill s[128];
+    std::map<int, int> known;
+    const int n = bot_skills(game, name, s, 128);
+    for (int i = 0; i < n; i++) known[s[i].id] = s[i].level;
+    const auto required = [](int skill) {
+        BotSkillDesc d;
+        return bot_skill_desc(skill, &d) && d.page > 0 ? skillRowLevel(d.row) : 0;
+    };
+    const int skill = nextSkill(build_.skills, known, me.level, required, refusedSkills_);
+    if (skill < 0) return;
+    const bool sameAsk = skill == askedSkill_ && stats.skillPoints == askedPoints_;
+    askedTimes_ = sameAsk ? askedTimes_ + 1 : 1;
+    askedSkill_ = skill, askedPoints_ = stats.skillPoints;
+    if (askedTimes_ > 3) {
+        say("level", "the server refuses a point in skill %d (a prerequisite is missing?)", skill);
+        refusedSkills_.push_back(skill);
+        return;
+    }
+    if (askedTimes_ == 1) say("level", "a point in skill %d", skill);
+    bot_skill_point(skill);
+}
+
+void Bot::hunt(int wantedLevel) {
+    const int ground = huntingGround(act(), me.level);
+    say("plan", "hunting in level %d for character level %d", ground, wantedLevel);
+    goTo(ground);
+    clearLevel([&] { return me.level >= wantedLevel || huntingGround(act(), me.level) != ground; });
+}
+
+// ---- Games ------------------------------------------------------------------------------------------------------------
+
+bool Bot::questDone(const Quest& q) { return q.claim ? questState(q.id, kStateCompleted) : questGoal(q.id); }
+
+void Bot::beginGame() {
+    game = hostGameName();
+    name = hostCharName();
+    level = 0;
+    maps_.clear();
+    closedLinks_.clear();
+    triedWarps_.clear();
+    skippedWaypoints_.clear();
+    givenUp_.clear();
+    hostileCache_.clear();
+    killedClasses_.clear();
+    casts_.clear();
+    buffAt_.clear();
+    cursed_.clear();
+    refusedLoot_.clear();
+    refusedGear_.clear();
+    levelsAt_ = statsAt_ = seenAt_ = healthDrunkAt_ = manaDrunkAt_ = mercDrunkAt_ = frame - 1000;
+    leftSkill_ = rightSkill_ = -1;
+    busyInTown_ = false;
+    deadline_ = frame + kQuestSeconds * kSecond;
+    look();
+}
+
+void Bot::leaveGame(bool dead) {
+    if (dead) {  // the save must hold a living character: back to town first
+        for (int i = 0; i < 40 && bot_level_is_town(bot_level_id(game, name)) != 1; i++) {
+            bot_respawn();
+            for (int t = 0; t < 25; t++) hostTick();
+        }
+    }
+    if (!hostLeave()) printf("[campaign] the engine did not hand the save over: this game is lost\n");
+}
+
+Bot::GameEnd Bot::playOneGame() {
+    const uint32_t seed = (uint32_t)atoi(env("BOT_SEED", "12345")) + (uint32_t)games_++;
+    if (!hostJoin(seed)) return NO_GAME;
+    std::string key, why;
+    bool dead = false;
+    GameEnd end = PROGRESS;
+    // Nothing may wait inside a catch block: the server's stack has its own exceptions, and the two must not interleave.
+    try {
+        beginGame();
+        recoverCorpse();
+        const auto done = [&](const Quest& q) { return questDone(q); };
+        const auto skip = [&](const Quest& q) { return !q.required && until_ != q.key && failures_[q.key] >= kOptionalTries; };
+        const Quest* q = nextQuest(act(), done, skip);
+        if (q) key = q->key;
+        std::string state;
+        for (const Quest& x : questPlan()) state += std::string(state.empty() ? "" : " ") + (questDone(x) ? "+" : skip(x) ? "x" : "-") + x.key;
+        say("plan", "seed %u, quests %s", seed, state.c_str());
+        const std::vector<Quest>& plan = questPlan();
+        const auto last = std::find_if(plan.begin(), plan.end(), [&](const Quest& x) { return until_ == x.key; });
+        if (!q || (last != plan.end() && questDone(*last))) end = WON;
+        else {
+            townChores();
+            if (q->act > act()) travelToAct(q->act), townChores();
+            // Beaten by a quest several times: come back stronger.
+            const int wanted = q->minLevel + (q->required ? failures_[key] / 3 : 0);
+            if (me.level < wanted) hunt(wanted);
+            if (me.level >= wanted) {
+                say("quest", "%s: attempt %d", q->key, failures_[key] + 1);
+                runQuest(*q);
+                if (!questDone(*q)) throw Failed{"every step was played but the quest record does not show it done"};
+                say("quest", "%s: done, %d monsters killed, %d deaths so far", q->key, kills_, deaths_);
+                failures_.erase(key);
+            }
+        }
+    } catch (const Failed& f) {
+        end = FAILED, why = f.why;
+    } catch (const Died& d) {
+        end = FAILED, dead = true, why = "died in level " + std::to_string(d.level);
+    }
+    if (end == FAILED) {
+        if (key.empty()) key = "start";
+        deaths_ += dead;
+        say("FAILED", "%s: %s (failure %d)", key.c_str(), why.c_str(), ++failures_[key]);
+    }
+    leaveGame(dead);
+    return end;
+}
+
+int Bot::play() {
+    until_ = env("BOT_UNTIL", "");
+    const std::vector<Quest>& plan = questPlan();
+    if (!until_.empty() && std::none_of(plan.begin(), plan.end(), [&](const Quest& q) { return until_ == q.key; })) {
+        fprintf(stderr, "BOT_UNTIL=%s is not a quest; they are:", until_.c_str());
+        for (const Quest& q : plan) fprintf(stderr, " %s", q.key);
+        fprintf(stderr, "\n");
+        return 2;
+    }
+    const double hours = atof(env("BOT_HOURS", "0"));
+    const time_t start = time(nullptr);
+    for (int refusals = 0;;) {
+        const GameEnd end = playOneGame();
+        if (end == WON) {
+            printf("[campaign] %s: finished in %d games, %d deaths\n", build_.name, games_, deaths_);
+            return 0;
+        }
+        refusals = end == NO_GAME ? refusals + 1 : 0;
+        const auto worst = std::max_element(failures_.begin(), failures_.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+        if (refusals >= 5 || (worst != failures_.end() && worst->second >= kGiveUpAfter)) {
+            printf("[campaign] giving up: %s\n", refusals ? "no game could be joined" : ("too many failures of " + worst->first).c_str());
+            return 1;
+        }
+        if (hours > 0 && difftime(time(nullptr), start) > hours * 3600) {
+            printf("[campaign] BOT_HOURS is over; run again to go on from here\n");
+            return 3;
+        }
+    }
+}
+
+int campaignMain(const ClassBuild& build) {
+    const std::string fallback = std::string("saves/") + build.name + ".d2s";
+    HostConfig cfg;
+    cfg.dataDir = env("D2_MPQ_DIR", "");
+    cfg.savePath = env("BOT_D2S", fallback.c_str());
+    cfg.progressPath = env("BOT_PROGRESS", "");
+    cfg.port = atoi(env("BOT_PORT", "4123"));
+    cfg.fps = atoi(env("BOT_FPS", "0"));
+    cfg.pumpMs = atoi(env("BOT_PUMP_MS", "0"));
+    if (cfg.dataDir.empty()) {
+        fprintf(stderr, "set D2_MPQ_DIR to your own Diablo II 1.14d folder (the MPQ files)\n");
+        return 2;
+    }
+    static Bot* bot = new Bot(build);  // never destroyed: the server may stop while the bot's stack is still inside a verb
+    return runHost(cfg, [] { return bot->play(); });
+}

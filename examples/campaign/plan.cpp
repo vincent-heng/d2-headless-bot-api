@@ -67,7 +67,7 @@ std::vector<Hop> route(int from, int to, const std::function<bool(int)>& hasWayp
     best[from] = {0, 0, {}};
     open.push({0, from});
     while (!open.empty()) {
-        const auto [cost, at] = open.top();
+        const int cost = open.top().first, at = open.top().second;
         open.pop();
         if (cost > best[at].cost) continue;
         if (at == to) break;
@@ -96,29 +96,29 @@ std::vector<Hop> route(int from, int to, const std::function<bool(int)>& hasWayp
 const std::vector<Quest>& questPlan() {
     // The levels are guesses for a lone character with the gear it finds; raise them if the bosses win.
     static const std::vector<Quest> plan = {
-        {"den", 1, kQuestDen, 3, false},
-        {"raven", 1, kQuestBloodRaven, 6, false},
-        {"cain", 1, kQuestCain, 9, false},
-        {"countess", 1, kQuestCountess, 12, false},
-        {"malus", 1, kQuestMalus, 14, false},
-        {"andariel", 1, kQuestAndariel, 17, true},
-        {"radament", 2, kQuestRadament, 18, false},
-        {"staff", 2, kQuestStaff, 19, true},
-        {"summoner", 2, kQuestSummoner, 21, true},
-        {"duriel", 2, kQuestDuriel, 24, true},
-        {"lamesen", 3, kQuestLamEsen, 24, false},
-        {"gidbinn", 3, kQuestGidbinn, 24, false},
-        {"khalim", 3, kQuestKhalim, 25, true},
-        {"mephisto", 3, kQuestMephisto, 26, true},
-        {"izual", 4, kQuestIzual, 27, false},
-        {"hellforge", 4, kQuestHellforge, 27, false},
-        {"diablo", 4, kQuestDiablo, 29, true},
-        {"shenk", 5, kQuestShenk, 29, false},
-        {"barbarians", 5, kQuestBarbarians, 29, false},
-        {"anya", 5, kQuestAnya, 30, false},
-        {"nihlathak", 5, kQuestNihlathak, 31, false},
-        {"ancients", 5, kQuestAncients, 32, true},
-        {"baal", 5, kQuestBaal, 34, true},
+        {"den", 1, kQuestDen, 3, false, true},
+        {"raven", 1, kQuestBloodRaven, 6, false, true},
+        {"cain", 1, kQuestCain, 9, false, true},
+        {"countess", 1, kQuestCountess, 12, false, false},
+        {"malus", 1, kQuestMalus, 14, false, false},
+        {"andariel", 1, kQuestAndariel, 17, true, false},
+        {"radament", 2, kQuestRadament, 18, false, true},
+        {"staff", 2, kQuestStaff, 19, true, false},
+        {"summoner", 2, kQuestSummoner, 21, true, false},
+        {"duriel", 2, kQuestDuriel, 24, true, false},
+        {"lamesen", 3, kQuestLamEsen, 24, false, true},
+        {"gidbinn", 3, kQuestGidbinn, 24, false, true},
+        {"khalim", 3, kQuestKhalim, 25, true, false},
+        {"mephisto", 3, kQuestMephisto, 26, true, false},
+        {"izual", 4, kQuestIzual, 27, false, true},
+        {"hellforge", 4, kQuestHellforge, 27, false, true},
+        {"diablo", 4, kQuestDiablo, 29, true, false},
+        {"shenk", 5, kQuestShenk, 29, false, false},
+        {"barbarians", 5, kQuestBarbarians, 29, false, true},
+        {"anya", 5, kQuestAnya, 30, false, true},
+        {"nihlathak", 5, kQuestNihlathak, 31, false, false},
+        {"ancients", 5, kQuestAncients, 32, true, false},
+        {"baal", 5, kQuestBaal, 34, true, false},
     };
     return plan;
 }
