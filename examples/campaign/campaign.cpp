@@ -313,7 +313,7 @@ void Bot::leaveGame(bool dead) {
             for (int t = 0; t < 25; t++) hostTick();
         }
     }
-    if (!hostLeave()) printf("[campaign] the engine did not hand the save over: this game is lost\n");
+    if (!hostLeave()) printf("[campaign] no save from the engine: the character is as it was before this game\n");
 }
 
 Bot::GameEnd Bot::playOneGame() {
@@ -410,7 +410,7 @@ Bot::GameEnd Bot::playOneGame() {
         deaths_ += dead;
         if (hunting_ && !dead) {  // says nothing about the quest: the next game goes on with what was earned
             say("plan", "hunting is over: %s", why.c_str());
-            if (why == kNoPortals && ++poorHunts_ % 4 == 0) setback_ = std::min(setback_ + 2, 8);
+            if (why == kNoPortals && ++poorHunts_ % 2 == 0) setback_ = std::min(setback_ + 2, 8);
             leaveGame(false);
             return PROGRESS;
         }

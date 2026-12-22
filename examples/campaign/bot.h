@@ -201,6 +201,7 @@ private:
     bool drinkFromBelt(int kind, int alternative);
     BotMonster openNpc(int npc, int menu);
     void closeNpc(uint32_t npc);
+    void makeRoomAtVendor(uint32_t npc);
     void sellAndRepair();
     bool buyGear(uint32_t smith);
     void buySupplies();

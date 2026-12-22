@@ -224,11 +224,16 @@ void Bot::buySupplies() {
         for (const BotStoreItem& s : store)
             if (s.kind == kind && s.price > 0 && s.price * share <= stats.gold && (!best || s.tier > best->tier)) best = &s;
         const std::vector<BotItem> held = items();
-        if (!best || !backpackSpot(held, 1, kind == BIK_TP_TOME ? 2 : 1, nullptr, nullptr)) return false;
+        // A scroll goes into the tome, which takes 20 and no other place.
+        const bool inTome = kind == BIK_TP_SCROLL && std::any_of(held.begin(), held.end(), [](const BotItem& i) {
+            return i.kind == BIK_TP_TOME && i.loc == BIL_INVENTORY && i.page == 0 && i.qty < 20;
+        });
+        if (!best || (!inTome && !backpackSpot(held, 1, kind == BIK_TP_TOME ? 2 : 1, nullptr, nullptr))) return false;
         const int gold = stats.gold;
         bot_buy_item(npc.id, best->id, 0, 0, best->price);
         return until([&] { return bot_stats(game, name, &stats) && stats.gold < gold; }, 15);
     };
+    makeRoomAtVendor(npc.id);
     const int gold = stats.gold, health = me.level < 8 ? 5 : me.level < 20 ? 8 : 12;
     if (!hasFreePortal()) buy(BIK_TP_SCROLL, 1);
     const std::vector<BotItem> held = items();
@@ -246,6 +251,31 @@ void Bot::buySupplies() {
     refillBelt();
     say("town", "%d gold spent, %d left; %d health and %d mana potions, %d town portals", gold - stats.gold, stats.gold, count(BIK_HEALTH),
         count(BIK_MANA), count(BIK_TP_TOME) + count(BIK_TP_SCROLL));
+}
+
+// Potions picked up on the way fill the bag until no scroll fits: sells the identify scrolls (Cain does it for free) and the
+// weakest potions, until there is room for a tome.
+void Bot::makeRoomAtVendor(uint32_t npc) {
+    const bool cainFree = questState(kQuestCain, kStateCompleted);
+    for (int guard = 0; guard < 16; guard++) {
+        const std::vector<BotItem> held = items();
+        const bool room = backpackSpot(held, 1, 2, nullptr, nullptr);
+        const BotItem* worst = nullptr;
+        for (const BotItem& i : held) {
+            if (i.loc != BIL_INVENTORY || i.page != 0) continue;
+            const bool scroll = i.kind == BIK_ID_SCROLL && cainFree;
+            const bool potion = !room && (i.kind == BIK_MANA ? count(BIK_MANA) > build_.manaPotions / 2 : i.kind == BIK_HEALTH && count(BIK_HEALTH) > 6);
+            if (scroll) { worst = &i; break; }
+            if (potion && (!worst || std::string(i.code + 2) < std::string(worst->code + 2))) worst = &i;  // hp1 ... hp5
+        }
+        if (!worst) return;
+        const uint32_t id = worst->id;
+        bot_sell_item(npc, id, 0);
+        if (!until([&] {
+                const std::vector<BotItem> now = items();
+                return std::none_of(now.begin(), now.end(), [&](const BotItem& x) { return x.id == id && x.loc == BIL_INVENTORY; });
+            }, 15)) return;
+    }
 }
 
 void Bot::sellAndRepair() {
