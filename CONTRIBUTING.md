@@ -23,11 +23,11 @@ CI runs the first two and shellcheck (`.github/workflows/ci.yml`). The smoke tes
 | `src/bot_api.h` | The public C header |
 | `src/bot_api.cpp`, `src/bot_ext.cpp`, `src/bot_map.cpp` | State reads and world changes; the only files that include engine headers, compiled with the engine's own flags |
 | `src/bot_actions.cpp`, `src/bot_item_kind.cpp`, `src/bot_levels.cpp` | Packet actions (one wrapper per client packet, see `docs/PACKETS.md`) and pure helpers, plain C++17 |
-| `examples/` | The example bot (`simple_bot.cpp`), its path planner (`pathing.cpp`) and its entry point; the scenario harness (`scenario.h`, `scenario.cpp`) and the example bots of `examples/scenarios/` |
+| `examples/` | The example bot (`simple_bot.cpp`), its path planner (`pathing.cpp`) and its entry point; the scenario harness (`scenario.h`, `scenario.cpp`) and the example bots of `examples/scenarios/`; the campaign bots of `examples/campaign/` (see `docs/CAMPAIGN.md`) |
 | `recorder/` | The replay recorder (`recorder.cpp`), the replay writer (`replay.cpp`), the replay checker (`check_replay.py`) |
 | `viewer/` | The replay viewer: one HTML page, its stylesheet and three scripts, offline, no build step (`replay_core.js` is tested in node by `tests/test_viewer_core.py`) |
 | `replays/` | The replay bank (the three classes and the loot and runs demos), made by `scripts/record_bank.sh` |
-| `tests/` | Unit tests (`unit_tests.cpp`: the bytes of every packet; `test_check_replay.py`; `test_packet_coverage.py`), the smoke test and `scenarios.sh` (every example bot) |
+| `tests/` | Unit tests (`unit_tests.cpp`: the bytes of every packet; `test_check_replay.py`; `test_packet_coverage.py`; `campaign_tests.cpp` and `campaign_sim.cpp`, the campaign bots without the engine), the smoke test and `scenarios.sh` (every example bot) |
 
 Code that needs no engine goes into files without engine headers, so that it can be unit tested. New C and C++ code follows `.clang-format`.
 

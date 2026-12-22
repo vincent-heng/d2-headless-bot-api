@@ -344,11 +344,21 @@ bool Bot::actTwo(const std::string& quest) {
     } else if (quest == "summoner") {
         if (!hasWaypoint(kArcaneSanctuary)) {
             goHome();
-            talk(kDrognan, 373);  // the palace guards let the character pass
+            talk(kDrognan, 373);  // then Jerhyn: the palace guards let the character pass
+            talk(kJerhyn, 377);
         }
         goTo(kArcaneSanctuary);
-        kill(kSummoner);
-        useObject(kObjJournal, [&] { return questGoal(kQuestSummoner) && findObject(kObjPermanentPortal, nullptr); });
+        if (!questGoal(kQuestSummoner)) kill(kSummoner);
+        useObject(kObjJournal, [&] { return questGoal(kQuestSummoner); });
+        // Reading the journal shows a line too, and the report of that line, next to the journal, opens the portal.
+        const uint32_t journal = reachObject(kObjJournal).id;
+        const auto portal = [&] { return findObject(kObjPermanentPortal, nullptr); };
+        const auto turnThePage = [&] {
+            bot_interact(BOT_UNIT_OBJECT, journal);
+            wait(10);
+            bot_npc_dialog(journal, 396);
+        };
+        if (!until(portal, 20 * kSecond, turnThePage, 3 * kSecond)) throw Failed{"the journal did not open the portal to the Canyon"};
         takePortal(kObjPermanentPortal, kCanyonOfTheMagi);
         takeWaypointOf(kCanyonOfTheMagi);
     } else if (quest == "duriel") {
@@ -581,7 +591,7 @@ bool Bot::actFive(const std::string& quest) {
     } else if (quest == "anya") {
         if (!questGoal(kQuestAnya)) {
             if (!has("ice")) {
-                talk(kMalah, 20112);
+                talk(kMalah, 20116);
                 goTo(kFrozenRiver);
                 bot_interact(BOT_UNIT_OBJECT, reachObject(kObjFrozenAnya).id);
                 wait(2 * kSecond);

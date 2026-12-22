@@ -4,6 +4,7 @@
 
 First public version.
 
+- Campaign bots (`examples/campaign/`, `scripts/run_campaign.sh`, `docs/CAMPAIGN.md`): one bot per class, written to play the whole of Normal difficulty from the level 1 saves, resumable after every game. Tested without the engine only (unit tests and a toy world for the first quest); not run against the game yet.
 - Whole-level map reads (`src/bot_map.cpp`): `bot_level_info`, `bot_level_rect`, `bot_level_map`, `bot_level_exits`, `bot_level_waypoint`, `bot_level_presets`, `bot_staff_tomb`, `bot_object_is_waypoint`, `bot_object_is_door`. They read the layout of a level before the player has walked it. Read from the engine source, not exercised in a run yet (`docs/API_NOTES.md`).
 - Fixed: stat reads returned the unit's own points only. Magic properties of every item read as zero, and life, mana and resists left the equipment out. They now include every attached stat list; the properties of an unidentified item stay unknown.
 - `BotItem.slot` is 4 for bows, crossbows, javelins and thrown weapons too, told apart by the new `BotItem.wclass`. More magic properties in `BotAffix`.

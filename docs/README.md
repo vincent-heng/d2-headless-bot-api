@@ -4,6 +4,7 @@
 | :-- | :-- |
 | [`../README.md`](../README.md) | Build, run, the list of actions by theme, the example bots, troubleshooting |
 | [`FIRST_BOT.md`](FIRST_BOT.md) | Tutorial: a first bot that buys a potion from Akara, step by step |
+| [`CAMPAIGN.md`](CAMPAIGN.md) | The seven class bots written to play the whole of Normal difficulty: running them, how they work, reading their log |
 | [`../src/bot_api.h`](../src/bot_api.h) | The API itself: threading rule, return values, every function |
 | [`PACKETS.md`](PACKETS.md) | Packet reference: every client packet, its wrapper, layout, engine handler, what was verified, the example bots that send it, and the packets left out |
 | [`ENGINE_FACTS.md`](ENGINE_FACTS.md) | Game rules a bot must respect (town, NPCs, fixed point stats, seeds) |

@@ -84,7 +84,7 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 
 ## Whole-level map
 
-`src/bot_map.cpp`. Written from the engine source and compiled; **no row below has been exercised in a run yet**. The campaign bots (`docs/CAMPAIGN.md`) use these reads and log what they return, and `BOT_MAP=0` makes them do without `bot_level_map`.
+`src/bot_map.cpp`. Written from the engine source and compiled; **no row below has been exercised in a run yet**. The campaign bots ([`CAMPAIGN.md`](CAMPAIGN.md)) use these reads and log what they return, and `BOT_MAP=0` makes them do without `bot_level_map`.
 
 | Read | Engine source | Status |
 | :-- | :-- | :-- |
@@ -97,6 +97,30 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 | `bot_level_presets` | `D2RoomExStrc::pPresetUnit`, `D2PresetUnitStrc` (`D2Common/Drlg/Preset.h:316`), positions relative to the room. Read without `GetPresetUnits` (`DrlgRoom.cpp:1065`), which marks the units as taken | Layout read |
 | `bot_staff_tomb` | `GetHoradricStaffTombLevelId(pGame->pAct[1])` (`D2Common/Dungeon/Dungeon.cpp:1454`) | Layout read |
 | `bot_object_is_waypoint`, `bot_object_is_door` | `D2ObjectsTxt::OperateFn` 23, `IsDoor` (`D2Common/DataTbls/ObjectTbls.h:79,141`) | Layout read |
+
+## Campaign bots
+
+What `examples/campaign/` knows about the game beyond the API. **None of it has been exercised by a run of this repository.** Quest files are in `D2Game/Quests/`.
+
+| Fact | Source | Status |
+| :-- | :-- | :-- |
+| NPC class ids, boss class ids (`ids.h`) | `eD2MonsterClassId` (`D2Headers/d2_enums.h`) | Layout read, except Hephasto (409), the barricades and prison door (432 to 434, 524, 525) and the Ancients (540 to 542), which the enum does not name: Seen |
+| Level ids, skill ids of the class files | the engine's level enum, `eD2Skills` (`D2Headers/d2_enums.h`) | Layout read |
+| Links between levels (`plan.cpp`), object class ids, quest item codes | an earlier bot | Seen |
+| Prerequisites and rows of the skills | general game knowledge; the row is read at run time (`bot_skill_desc`) | Guess |
+| Dialogue lines, Act 1: Akara 76, 97, 112, 118; Kashya 81, 92; Charsi 163; Warriv 183 | `A1Q1.cpp:159`, `A1Q4.cpp:193-220`, `A1Q2.cpp:145-152`, `A1Q3.cpp:127`, `A1Q6.cpp:169` | Layout read |
+| Act 2: Atma 304, 334; Drognan 373 and Jerhyn 377 (palace); Tyrael 302, Jerhyn 442, Meshif 450 after Duriel | `A2Q1.cpp:153-160`, `A2Q4.cpp:254-260`, `A2Q6.cpp:442-508` | Layout read |
+| Act 3: Alkor 549, 564; Hratli 571, Ormus 587 and 593, Asheara 589 | `A3Q1.cpp:469-477`, `A3Q3.cpp:455-557` | Layout read |
+| Act 4: Tyrael 676; Cain 679, 680 | `A4Q1.cpp:157`, `A4Q3.cpp:434-447` | Layout read |
+| Act 5: Larzuk 20090; Qual-Kehk 20096, 20110; Malah 20116, 20127, 20132; Anya 20136, 20137, 20148 | `A5Q1.cpp:170`, `A5Q2.cpp:138-145`, `A5Q3.cpp:526-605`, `A5Q4.cpp:230-237` | Layout read |
+| Horazon's Journal: line 396 reported next to the journal opens the portal to the Canyon | `A2Q4.cpp:235` | Layout read |
+| Ancients: line 20002 reported at the altar wakes them | `A5Q5.cpp:363` | Layout read |
+| Changing act: entry 0 of the NPC's menu, once the quest is Completed (Warriv, Meshif, Tyrael); the portal behind Mephisto for Act 4 | `SUNITNPC.cpp` (`UseMenu`), `A2Q6.cpp:428-545` | Layout read; Seen |
+| Orifice: operate it, then packet `0x44` with the staff on the cursor; the staff quest is then Completed and a later game rebuilds the portal | `A2Q6.cpp:897-900,1215` | Layout read |
+| Compelling Orb: hit with Khalim's Will (`qf2`) in hand | `A3Q5.cpp:785` | Layout read |
+| Hellforge: soulstone first, then blows with the hammer | `A4Q3.cpp:168` | Layout read |
+| Five Cairn Stones in an order drawn per game; a wrong one changes nothing | an earlier bot | Seen |
+| Baal's waves start when nothing hostile is left near the throne | an earlier bot | Seen |
 
 ## Actions (client packets)
 
