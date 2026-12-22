@@ -557,15 +557,22 @@ bool Bot::actFour(const std::string& quest) {
 // ---- Act 5 -------------------------------------------------------------------------------------------------------------------------
 
 // The cage doors are monsters that do nothing: they fall to plain blows.
+// Two doors stand in the same place at each cage, and the engine counts five freed prisoners for each door that falls: only one
+// may, or the count never fits and the quest is lost in that game. (Its list of prisoners holds 15 and is written without a check:
+// four doors or more damage the memory of the server, which stops then or when the game closes.)
 void Bot::breakPrisons() {
     std::set<uint32_t> broken;
+    std::vector<Cell> opened;
+    const auto isOpen = [&](const BotMonster& m) {
+        return std::any_of(opened.begin(), opened.end(), [&](Cell c) { return distance(c, {m.x, m.y}) < 5; });
+    };
     const auto freed = [&] { return questGoal(kQuestBarbarians); };
     BotMonster door = {};
     const auto standing = [&] {
         static BotMonster m[256];
         const int n = bot_monsters(game, name, 100, m, 256);
         for (int i = 0; i < n; i++)
-            if (m[i].type == kPrisonDoor && m[i].life > 0 && m[i].mode != 0 && m[i].mode != 12 && !broken.count(m[i].id))
+            if (m[i].type == kPrisonDoor && m[i].life > 0 && m[i].mode != 0 && m[i].mode != 12 && !broken.count(m[i].id) && !isOpen(m[i]))
                 return door = m[i], true;
         return false;
     };
@@ -601,6 +608,13 @@ void Bot::breakPrisons() {
                 until([&] { return freed() || portal(); }, 5 * kSecond);
             }
             if (!freed() && !portal()) say("quest", "no portal for the prisoners there");
+            opened.push_back(cage);
+            static BotMonster m[256];
+            const int n = bot_monsters(game, name, 60, m, 256);
+            const auto fallen = std::count_if(m, m + std::max(n, 0), [&](const BotMonster& x) {
+                return x.type == kPrisonDoor && distance(cage, {x.x, x.y}) < 5 && (x.life <= 0 || x.mode == 0 || x.mode == 12);
+            });
+            if (fallen > 1 && !freed()) throw Failed{"both doors of a cage fell, the quest cannot be credited in this game"};
         }
         else say("quest", "the prison door at (%d,%d) holds, life %d, I stand at (%d,%d)", door.x, door.y, door.life, me.x, me.y);
         broken.insert(id);

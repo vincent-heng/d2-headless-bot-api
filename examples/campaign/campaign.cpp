@@ -326,7 +326,10 @@ Bot::GameEnd Bot::playOneGame() {
         beginGame();
         recoverCorpse();
         const auto done = [&](const Quest& q) { return questDone(q); };
-        const auto skip = [&](const Quest& q) { return !q.required && until_ != q.key && failures_[q.key] >= kOptionalTries; };
+        // An army tears down both doors of a cage at once, see breakPrisons().
+        const auto skip = [&](const Quest& q) {
+            return !q.required && until_ != q.key && (failures_[q.key] >= kOptionalTries || (build_.raiseSkeleton && q.key == std::string("barbarians")));
+        };
         const Quest* q = nextQuest(act(), done, skip);
         if (q) key = q->key;
         std::string state;
