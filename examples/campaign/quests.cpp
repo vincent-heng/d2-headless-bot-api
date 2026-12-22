@@ -587,10 +587,12 @@ void Bot::surviveThrone() {
     map(level).seen = SeenMap(map(level).grid);
     int quietSince = frame, waves = 0;
     bool fighting = false;
-    while (findMonster(kBaalOnThrone, &baal)) {
+    // Out of view is not gone: after a trip to town the way back to the throne is long.
+    const auto gone = [&] { return level == kThroneOfDestruction && distance(pos(), seat) < 30 && !findMonster(kBaalOnThrone, nullptr); };
+    for (int walks = 0; !gone() && walks < 40;) {
         if (needsTown()) townTrip("between two waves");
         if (hostileWithin(45)) {
-            if (!fighting) say("quest", "wave %d", ++waves);
+            if (!fighting) say("quest", "wave %d", ++waves), walks = 0;
             fighting = true;
             clear(45);
             loot(15);
@@ -599,13 +601,13 @@ void Bot::surviveThrone() {
         }
         fighting = false;
         if (distance(pos(), seat) > 22)
-            walkTo(seat, 18);
+            walkTo(seat, 18), walks++;
         else
             tick();
         if (frame - quietSince > 40 * kSecond) {  // someone of the last wave is left in a corner
             givenUp_.clear();
             map(level).seen = SeenMap(map(level).grid);
-            explore([&] { return hostileWithin(45) || !findMonster(kBaalOnThrone, nullptr); });
+            explore([&] { return hostileWithin(45) || gone(); });
             quietSince = frame;
         }
     }

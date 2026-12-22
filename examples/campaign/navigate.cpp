@@ -123,6 +123,8 @@ void Bot::unstick(int stuckFrames) {
     for (int i = 0; i < k; i++)
         if (m[i].life > 0 &&
             (m[i].type == kBarricade1 || m[i].type == kBarricade2 || m[i].type == kBarricade3 || m[i].type == kBarricadeTower || m[i].type == kBarricade4)) {
+            if (++barricadeBlows_[m[i].id] > 12) continue;  // out of reach, or it does not break
+            if (barricadeBlows_[m[i].id] == 12) say("walk", "the barricade (class %d) at (%d,%d) holds, life %d", m[i].type, m[i].x, m[i].y, m[i].life);
             useLeft(0);
             bot_attack_unit(m[i].id);
             wait(kSecond);

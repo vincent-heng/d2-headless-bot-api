@@ -222,6 +222,7 @@ void Bot::beginGame() {
     hostileCache_.clear();
     killedClasses_.clear();
     casts_.clear();
+    barricadeBlows_.clear();
     buffAt_.clear();
     cursed_.clear();
     refusedLoot_.clear();

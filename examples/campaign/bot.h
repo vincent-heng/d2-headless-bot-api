@@ -237,6 +237,7 @@ private:
     bool suppliesLow_ = false;
     int portalReadyAt_ = -1000;
     bool bossWasNear_ = false;
+    std::map<uint32_t, int> barricadeBlows_;
     int homeBelow_ = 0;    // percent of life under which a fight is broken off for a walk home, 0 when not
     bool avoidFights_ = false;  // on that walk
     int trainTo_ = 0;  // back in an earlier act until this level, 0 when not
