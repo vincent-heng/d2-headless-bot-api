@@ -71,7 +71,18 @@ void Bot::useObject(int classId, const std::function<bool()>& done, int tries) {
         if (distance(pos(), {o.x, o.y}) > 12) reachObject(classId);
         bot_interact(BOT_UNIT_OBJECT, o.id);
         if (until(done ? done : changed, 2 * kSecond)) return;
-        if (i % 3 == 2) reachObject(classId, 2);
+        if (i % 3 != 2) continue;
+        // The own summons may stand in front of it: they follow a few steps away and back.
+        static const int kDirections[8][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
+        for (int k = 0; k < 8; k++) {
+            const int* d = kDirections[(i / 3 * 3 + k) % 8];
+            const Cell aside{me.x + d[0] * 12, me.y + d[1] * 12};
+            if (map(level).grid.roomy(aside) && map(level).grid.clearLine(pos(), aside)) {
+                walkTo(aside, 2);
+                break;
+            }
+        }
+        reachObject(classId, 2);
     }
     throw Failed{"object class " + std::to_string(classId) + " does not react"};
 }

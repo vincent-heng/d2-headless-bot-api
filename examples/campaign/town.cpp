@@ -616,16 +616,29 @@ bool Bot::openPortalHome() {
     const auto inView = [&] {
         BotObject o[64];
         const int n = bot_objects(game, name, 12, o, 64);
-        for (int i = 0; i < n; i++)
-            if (o[i].classId == kObjTownPortal) return portal = o[i], true;
-        return false;
+        bool any = false;
+        for (int i = 0; i < n; i++)  // the nearest
+            if (o[i].classId == kObjTownPortal && (!any || distance(pos(), {o[i].x, o[i].y}) < distance(pos(), {portal.x, portal.y})))
+                portal = o[i], any = true;
+        return any;
     };
     // Hit while reading, the scroll does nothing: again, soon.
     if (!until(inView, 4 * kSecond, [&] { if (!inView()) bot_use_item_at(scroll->id, me.x, me.y); }, 15)) {
         say("travel", "no town portal appeared");
         return false;
     }
-    return until([&] { return inTown(); }, 6 * kSecond, [&] { bot_interact(BOT_UNIT_OBJECT, portal.id); }, 10);
+    int renewAt = frame + kSecond;
+    return until([&] { return inTown(); }, 8 * kSecond, [&] {
+        // Monsters all around bar the way even to a portal a few steps off: a new one opens right here.
+        if (frame >= renewAt && distance(pos(), {portal.x, portal.y}) > 2) {
+            bot_use_item_at(scroll->id, me.x, me.y);
+            say("travel", "no way to the portal %.0f cells away: another one", distance(pos(), {portal.x, portal.y}));
+            renewAt = frame + 2 * kSecond;
+            return;
+        }
+        inView();
+        bot_interact(BOT_UNIT_OBJECT, portal.id);
+    }, 10);
 }
 
 void Bot::townTrip(const char* why) {
