@@ -165,6 +165,15 @@ void Bot::hunt(int wantedLevel) {
     clearLevel([&] { return me.level >= wantedLevel || groundNow() != ground; });
 }
 
+// Without potions and the gold for them every quest is lost: easy monsters first.
+void Bot::earnGold() {
+    const int wanted = 1500, ground = huntingGround(act(), std::max(1, me.level - 3 - setback_));
+    say("plan", "out of supplies and gold: earning some in level %d", ground);
+    goTo(ground);
+    clearLevel([&] { return stats.gold >= wanted; });
+    goHome();
+}
+
 // ---- Games ------------------------------------------------------------------------------------------------------------
 
 bool Bot::questDone(const Quest& q) {
@@ -240,6 +249,11 @@ Bot::GameEnd Bot::playOneGame() {
             if (q->act > act()) {  // the new act starts in a new game: the town folk do not answer in the one that travelled
                 const int next = act() + 1;
                 travelToAct(next);
+                leaveGame(false);
+                return PROGRESS;
+            }
+            if (count(BIK_HEALTH) < 4 && stats.gold + stats.goldBank < 500) {
+                earnGold();
                 leaveGame(false);
                 return PROGRESS;
             }

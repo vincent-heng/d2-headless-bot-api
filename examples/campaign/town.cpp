@@ -301,6 +301,25 @@ void Bot::hireOrReviveMercenary() {
     say("town", "mercenary: %s", ok ? (has ? "revived" : "hired") : "none");
 }
 
+// A death costs a share of the gold carried and leaves the rest on the ground: only pocket money stays out of the stash.
+void Bot::bankGold() {
+    const int kPocket = 1500, kWithdraw = 6000;
+    const bool deposit = stats.gold > 2 * kPocket, withdraw = stats.gold < kPocket && stats.goldBank > 0;
+    if (!deposit && !withdraw) return;
+    const uint32_t id = reachObject(kObjStash).id;
+    bot_interact(BOT_UNIT_OBJECT, id);
+    wait(12);
+    const int gold = stats.gold;
+    if (deposit)
+        bot_click_button(BOT_BUTTON_STASH_DEPOSIT, gold - kPocket);
+    else
+        bot_click_button(BOT_BUTTON_STASH_WITHDRAW, std::min(stats.goldBank, kWithdraw));
+    const bool ok = until([&] { return bot_stats(game, name, &stats) && stats.gold != gold; }, 2 * kSecond);
+    bot_click_button(BOT_BUTTON_STASH_CLOSE, 0);
+    wait(6);
+    say("town", "gold %s the stash: %d carried, %d stored%s", deposit ? "into" : "out of", stats.gold, stats.goldBank, ok ? "" : " (refused)");
+}
+
 // ---- Gear --------------------------------------------------------------------------------------------------------------------
 
 void Bot::identifyGear() {
@@ -462,6 +481,7 @@ void Bot::townChores() {
     };
     bot_stats(game, name, &stats);
     chore("cursor", [&] { emptyCursor(); });
+    if (stats.gold < 1500) chore("stash", [&] { bankGold(); });
     chore("quest rewards", [&] { drinkQuestPotions(); });
     chore("identify", [&] { identifyGear(); });
     chore("gear", [&] { wearBestGear(); });
@@ -471,6 +491,7 @@ void Bot::townChores() {
     if (toSell || stats.repairCost > 0 || (!shopped_ && stats.gold > 300)) chore("sell and repair", [&] { sellAndRepair(); });
     chore("supplies", [&] { buySupplies(); });
     chore("mercenary", [&] { hireOrReviveMercenary(); });
+    if (stats.gold > 3000) chore("stash", [&] { bankGold(); });
     lastTripAt_ = frame;
     busyInTown_ = false;
 }

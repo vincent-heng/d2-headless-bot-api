@@ -149,6 +149,7 @@ private:
     void beginGame();
     void look();  // refreshes the world
     void hunt(int wantedLevel);
+    void earnGold();
 
     // navigate.cpp
     LevelMap& map(int levelId);
@@ -185,6 +186,7 @@ private:
     void sellAndRepair();
     bool buyGear(uint32_t smith);
     void buySupplies();
+    void bankGold();
     void identifyGear();
     void wearBestGear();
     void moveToCursor(uint32_t item);

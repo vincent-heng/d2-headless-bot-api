@@ -222,6 +222,7 @@ enum ObjectId {
     kObjCainGibbet = 26,
     kObjInifussTree = 30,
     kObjTownPortal = 59,
+    kObjStash = 267,
     kObjPermanentPortal = 60,
     kObjDurielPortal = 100,
     kObjMalus = 108,
