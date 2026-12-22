@@ -25,14 +25,66 @@ const out = {};
   p.update(160);                                             // the data arrives
   out.refresh = { requestTime: timeAtRequest, beforeArrival, after: p.time, duration: p.duration, playing: p.playing };
 }
-// 2. Following the live edge: still at the edge after new data, and still playing.
+// 2. A live game, 5 minutes, page at 60 images per second, data in parts of `period` s that land with a random network
+// delay, and a hole of `outage` s in the middle. What a person sees: speed of the picture, stops, distance to the game.
+function live(period, jitter, outage) {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const p = new RC.Playback({ live: true, speed: 5 });     // a speed picked for another replay must not matter
+  const parts = [];
+  for (let e = period; e <= 400; e += period) { let at = e + 0.2 + rnd() * jitter; if (outage && at > 200 && at < 200 + outage) at = 200 + outage; parts.push({ s: e - period, e, at }); }
+  const open = 100, dt = 1 / 60, before = parts.filter((x) => x.at <= open && x.at > open - 90);
+  for (const x of before) p.clock.note(x.e, x.at, x.s);
+  p.start(before[before.length - 1].e, null, open); p.playing = true;
+  let i = parts.findIndex((x) => x.at > open), maxRate = 0, minRate = 9, still = 0, stillLate = 0, lag = 0, back = 0;
+  for (let now = open; now < 395; now += dt) {
+    while (i < parts.length && parts[i].at <= now) { p.clock.note(parts[i].e, now, parts[i].s); p.update(parts[i].e); i++; }
+    const t0 = p.time; p.advance(dt, now);
+    const rate = (p.time - t0) / dt;
+    if (rate < 0) back++;
+    if (rate === 0) { still += dt; if (now > 300) stillLate += dt; } else { maxRate = Math.max(maxRate, rate); if (p.time < p.duration) minRate = Math.min(minRate, rate); }
+    if (now > 300 || !outage) lag = Math.max(lag, now - p.time);
+  }
+  return { maxRate, minRate, still, stillLate, lag, back, following: p.following };
+}
+out.live = { smooth: live(2, 0.1, 0), jitter: live(2, 3, 0), segments: live(30, 0.5, 0), outage: live(2, 0.5, 15) };
+// 2b. Seek back, pause, catch up, go live.
 {
   const p = new RC.Playback({ live: true, speed: 1 });
-  p.start(100); p.playing = true;
-  p.advance(0.5); p.update(110); p.advance(0.5);
-  for (let i = 0; i < 20; i++) p.advance(0.25);       // 5 s later it has caught up with the 10 s of new data, never jumping
-  const q = new RC.Playback({ live: true, speed: 1 }); q.start(100); q.seek(60); q.playing = true; q.update(110); q.advance(1);
-  out.edge = { time: p.time, following: p.following, playing: p.playing, behind: q.time };
+  p.clock.note(98, 98, 96); p.clock.note(100, 100); p.start(100, null, 100); p.playing = true;
+  const at0 = p.time;
+  p.seek(60); p.update(110); p.clock.note(110, 110); p.advance(1, 111);
+  const behind = p.time, wasFollowing = p.following;
+  p.speed = 100; p.advance(1, 112);
+  const caught = p.following;
+  p.seek(10); p.goLive(112);
+  const q = new RC.Playback({ live: true, speed: 1 });      // the page slept for ten minutes: it jumps, it does not race
+  q.clock.note(100, 100, 98); q.start(100, null, 100); q.playing = true; q.clock.cut(); q.clock.note(700, 700, 698); q.update(700); q.advance(0.016, 700);
+  out.moves = { at0, behind, wasFollowing, caught, live: p.time, slept: q.time };
+}
+// 2c. The store: the same game in parts and as one replay gives the same picture; games never move on the timeline.
+{
+  const W = 80, H = 60, rows = []; for (let y = 0; y < H; y++) { let r = ""; for (let x = 0; x < W; x++) r += y > 10 && y < 50 && x > 3 && x < 76 && !(x === 40 && y < 30) ? "0" : "1"; rows.push(r); }
+  const ox = 5000, oy = 4000, all = [];
+  for (let i = 0; i < 60; i++) all.push({ a: 0, t: i / 2, x: 8 + i, y: 35, hp: 1, mhp: 1, mp: 0, mmp: 0, xp: 0, lvl: 1, mon: [[1, "Fallen", 9 + i, 35, 5, 9]] });
+  const ev = [{ t: 3, a: 0, k: "kill", type: "Fallen", xp: 4, x: 20, y: 35 }, { t: 21, a: 0, k: "kill", type: "Zombie", xp: 9, x: 50, y: 35 }];
+  const marks = [{ x: 8, y: 35, k: "spawn", label: "Spawn" }, { x: 60, y: 35, k: "exit", label: "Warp 0" }];
+  const whole = { v: 2, areas: [{ id: 2, area: "Moor", origin: [ox, oy], w: W, h: H, rows, marks }], frames: all, events: ev };
+  const abs = (f) => Object.assign({}, f, { x: f.x + ox, y: f.y + oy }, f.mon ? { mon: f.mon.map((m) => [m[0], m[1], m[2] + ox, m[3] + oy, m[4], m[5]]) } : {});
+  const part = (from, to, free) => ({ v: 2, tail: 1, areas: [{ id: 2, area: "Moor", origin: [0, 0], free, marks: from ? [{ x: ox + 61, y: oy + 35, k: "exit", label: "To Den" }] : [] }],
+    frames: all.filter((f) => f.t >= from && f.t < to).map(abs), events: ev.filter((e) => e.t >= from && e.t < to).map(abs) });
+  const runs = (x0, x1) => { const o = []; for (let y = 0; y < H; y++) { let n = 0; for (let x = x0; x <= x1; x++) { if (x < x1 && rows[y][x] === "0") n++; else { if (n) o.push(oy + y, ox + x - n, n); n = 0; } } } return o; };
+  const draw = (m, dx) => { const s = []; for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.disc[y * m.w + x] < Infinity) s.push([x + m.gx, y + m.gy, m.disc[y * m.w + x]].join()); const w = []; for (let i = 0; i < m.nwalls; i += 5) w.push([m.walls[i] + dx[0], m.walls[i + 1] + dx[1], m.walls[i + 2] + dx[0], m.walls[i + 3] + dx[1], m.walls[i + 4]].join()); return s.sort().join(";") + "#" + w.sort().join(";"); };
+  const ref = draw(RC.buildArea(whole.areas[0], all), [ox, oy]);
+  const a = new RC.LiveStore(); a.setGames([{ episode: 7, title: "Game 7", state: "completed", duration: 50, src: "x" }, { episode: 8, title: "Game 8", state: "running", duration: 0 }]);
+  const how = [a.add(8, part(0, 10, runs(0, 45))), a.add(8, part(10, 20, runs(45, 70))), a.add(8, part(20, 40, runs(70, W)))];
+  const b = new RC.LiveStore(); b.setGames([{ episode: 7, title: "Game 7", state: "completed", duration: 50, src: "x" }, { episode: 8, title: "Game 8", state: "running", duration: 10, src: "y" }]);
+  b.add(8, part(20, 40, runs(40, W)));           // the page opens in the middle of the game
+  const base = b.game(8).base, t = b.frames[0].t;
+  const late = b.add(8, whole), again = b.add(8, whole);   // then the stored part of the game arrives, twice
+  const older = b.add(7, whole);
+  out.store = { how, sameLive: draw(a.areas[0].map, [0, 0]) === ref, sameLate: draw(b.areas[0].map, [0, 0]) === ref, late, again, older, base, base7: b.game(7).base,
+    fixed: b.frames.find((f) => f.lt === 20 && f.t >= base).t === t, frames: [a.frames.length, b.frames.length], events: [a.events.length, b.events.length],
+    sorted: b.frames.every((f, i) => !i || f.t > b.frames[i - 1].t), marks: b.areas[0].marks.map((m) => m.label), begin: b.begin(), end: b.end(), chapters: b.chapters().map((c) => c.episode) };
 }
 // 3. A shorter replay clamps instead of overflowing; a recorded replay stops at its end, a live one keeps going.
 {
@@ -92,11 +144,41 @@ class ViewerCoreTests(unittest.TestCase):
         self.assertAlmostEqual(r["after"], r["beforeArrival"], places=6)  # and the refresh did not move it
         self.assertEqual((r["duration"], r["playing"]), (160, True))
 
-    def test_live_edge_follows_new_data_and_a_viewer_behind_stays_behind(self):
-        e = self.out["edge"]      # at the edge when 10 s of new data lands: follow it (a live page used to stay behind the data)
-        self.assertTrue(e["playing"] and e["following"])
-        self.assertTrue(108.5 < e["time"] <= 110)      # caught up (the gap shrinks by a third every second), no jump
-        self.assertEqual(e["behind"], 61)       # someone who scrubbed back is not dragged to the end
+    def test_live_plays_at_normal_speed_without_stops(self):
+        """Regression: with parts of 30 s the page ran at 10x for a few seconds, then stood still until the next part."""
+        for name, lag in (("smooth", 9.5), ("jitter", 11), ("segments", 38)):
+            r = self.out["live"][name]
+            self.assertLessEqual(r["maxRate"], 1.16, name)
+            self.assertGreaterEqual(r["minRate"], 0.89, name)
+            self.assertLess(r["still"], 0.1 if name != "jitter" else 1.5, name)      # jitter: may pause once while it learns
+            self.assertLess(r["lag"], lag, name)
+            self.assertEqual((r["back"], r["following"]), (0, True), name)
+
+    def test_live_recovers_from_a_network_hole(self):
+        r = self.out["live"]["outage"]
+        self.assertLess(r["still"], 13)                # a hole of 15 s, 8 s of reserve
+        self.assertLessEqual(r["maxRate"], 1.16)       # no fast forward afterwards
+        self.assertEqual((r["stillLate"], r["back"]), (0, 0))
+
+    def test_moving_around_in_a_live_game(self):
+        m = self.out["moves"]
+        self.assertEqual(m["at0"], 92)                 # 8 s behind the data
+        self.assertEqual((m["behind"], m["wasFollowing"]), (61, False))     # someone who scrubbed back is not dragged to the end
+        self.assertTrue(m["caught"])                   # reached the game again: follows it
+        self.assertGreater(m["live"], 95)
+        self.assertGreater(m["slept"], 690)
+
+    def test_live_store(self):
+        r = self.out["store"]
+        self.assertEqual(r["how"], ["append"] * 3)
+        self.assertTrue(r["sameLive"])                 # map built bit by bit = map built at once
+        self.assertTrue(r["sameLate"])
+        self.assertEqual((r["late"], r["again"], r["older"]), ("rebuild", "", "rebuild"))
+        self.assertTrue(r["fixed"] and r["sorted"])
+        self.assertEqual((r["frames"], r["events"]), ([60, 120], [2, 4]))
+        self.assertEqual(r["marks"], ["To Den", "Spawn"])       # "Warp 0" gave way to where it leads
+        self.assertEqual((r["base"], r["base7"], r["begin"], r["chapters"]), (0, -51, -51, [7, 8]))
+        self.assertEqual(r["end"], 29.5)
 
     def test_end_of_replay(self):
         e = self.out["end"]

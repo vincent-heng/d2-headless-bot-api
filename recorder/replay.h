@@ -56,13 +56,21 @@ public:
     const std::vector<ReplayEvent>& events() const { return events_; }
     // Streaming: drops the frames and events written so far and keeps the maps, so the next toJson is a
     // self-contained segment that continues the timeline (frame times are not rebased).
-    void resetTimeline() { frames_.clear(); events_.clear(); }
+    void resetTimeline() { frames_.clear(); events_.clear(); attributed_ = tailFrames_ = tailEvents_ = 0; }
     // A new game: drops the maps too.
-    void clear() { levels_.clear(); frames_.clear(); events_.clear(); }
+    void clear() { levels_.clear(); resetTimeline(); firstLevel_ = lastTailLevel_ = 0; }
 
     // The xp of a kill shows up in a later frame than the kill. Each xp gain between two frames (at the
     // same character level) goes to the latest earlier kill that has no xp yet.
+    // Safe to call again as frames come in: every gain is given out once.
     void attributeKillXp();
+
+    // Live tail: small parts of the replay while it is being recorded (docs/REPLAY_FORMAT.md, "Live tail").
+    // trackTail(true) makes addCollision remember the cells that become walkable. takeTail returns what was
+    // added since the last call (frames, events, new walkable cells), or "" when there is nothing new. Call
+    // it before resetTimeline, which drops what was not taken.
+    void trackTail(bool on) { trackTail_ = on; }
+    std::string takeTail(double fps);
 
     // The JSON document. Levels without any known cell, and frames and events in them, are left out.
     // schematic = true writes no map and no warp: the rows of an area are only a corridor (radius
@@ -80,6 +88,8 @@ private:
         bool warpsKnown = false;
         bool hasArrival = false;
         int arrivalX = 0, arrivalY = 0;
+        std::vector<int> fresh;  // live tail: runs of cells that became walkable (y, x, length), engine coordinates
+        std::vector<std::pair<int, std::pair<int, int>>> exits;  // live tail: level reached, last position before it
     };
     struct Cut {  // bounding box of the known cells of a level and its rows ('0' free, '1' otherwise)
         int ox = 0, oy = 0, w = 0, h = 0;
@@ -91,4 +101,9 @@ private:
     std::map<int, Level> levels_;
     std::vector<ReplayFrame> frames_;
     std::vector<ReplayEvent> events_;
+    size_t attributed_ = 0;                 // frames whose xp gain was given out
+    bool trackTail_ = false;
+    size_t tailFrames_ = 0, tailEvents_ = 0;  // frames and events already taken by takeTail
+    int firstLevel_ = 0, lastTailLevel_ = 0;
+    int lastTailX_ = 0, lastTailY_ = 0;
 };

@@ -4,6 +4,7 @@
 
 First public version.
 
+- Replay viewer, live games: normal speed a few seconds behind the game instead of a fast forward and a stop at every refresh. New `?feed=`: the game comes in small parts as it is played, older games are loaded when needed. `Replay::takeTail` makes the parts (`docs/REPLAY_FORMAT.md`, "Live tail").
 - Fixed: `bot_cube_recipes` returned no recipe on the real tables. It took the number of input items ("r01,qty=3" is 3) for the number of input fields. Rune and gem upgrades, with their gem, are now listed.
 - Fixed: stat reads returned the unit's own points only. Magic properties of every item read as zero, and life, mana and resists left the equipment out. They now include every attached stat list; the properties of an unidentified item stay unknown.
 - `BotItem.slot` is 4 for bows, crossbows, javelins and thrown weapons too, told apart by the new `BotItem.wclass`. More magic properties in `BotAffix`.

@@ -319,6 +319,44 @@ static void testReplay(const char* outPath) {
         seg.clear();
         CHECK(seg.frames().empty() && seg.toJson("empty", 25).find("\"origin\"") == std::string::npos);
     }
+    {  // live tail: every frame, event and walkable cell is handed out once, across a resetTimeline
+        Replay all = sampleReplay();
+        const std::vector<ReplayFrame> fr = all.frames();
+        Replay l;
+        l.trackTail(true);
+        l.setLevelName(2, "Moor");
+        const uint8_t row[] = {1, 2, 2, 0, 2};
+        l.addCollision(2, -100, 50, 5, 1, row);
+        l.setArrival(2, -95, 55);
+        CHECK(l.takeTail(25).empty());  // no frame yet
+        l.addFrame(fr[0]);
+        std::string t = l.takeTail(25);
+        CHECK(t.find("\"free\":[50,-99,2,50,-96,1]") != std::string::npos);  // runs y, x, length in engine coordinates
+        CHECK(t.find("\"origin\":[0,0]") != std::string::npos);
+        CHECK(t.find("\"x\":-95,\"y\":55") != std::string::npos);
+        CHECK(t.find("\"label\":\"Spawn\"") != std::string::npos);
+        CHECK(l.takeTail(25).empty());
+        ReplayEvent k1;
+        k1.t = 0.2; k1.levelId = 2; k1.kind = "kill"; k1.type = "Fallen";
+        l.addEvent(k1);
+        ReplayFrame f1 = fr[0]; f1.t = 0.5; f1.xp = 7;
+        l.addFrame(f1);
+        l.addCollision(2, -100, 50, 5, 1, row);  // nothing new on the map
+        t = l.takeTail(25);
+        CHECK(t.find("\"free\":[]") != std::string::npos);
+        CHECK(t.find("\"xp\":7,\"x\"") != std::string::npos);
+        k1.t = 0.3;
+        l.addEvent(k1);
+        l.attributeKillXp();  // the gain of the frame at 0.5 was given out: not a second time
+        CHECK(l.events()[1].xp == 0);
+        l.takeTail(25);
+        l.resetTimeline();
+        ReplayFrame f2 = f1; f2.t = 1.0; f2.levelId = 3; f2.x = 9;
+        l.addFrame(f2);
+        t = l.takeTail(25);
+        CHECK(t.find("\"t\":1.00") != std::string::npos && t.find("\"t\":0.50") == std::string::npos);
+        CHECK(t.find("\"id\":3") != std::string::npos);
+    }
     // Schematic mode: nothing from the level data (no cell of the collision map, no warp), only a corridor along
     // the path.
     {

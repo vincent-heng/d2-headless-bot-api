@@ -11,10 +11,14 @@
     return svg;
   }
   const q = new URLSearchParams(location.search);
-  const src = q.get("src"), token = q.get("token"), live = q.get("live") === "1", at = q.get("at");
+  const src = q.get("src"), token = q.get("token"), feed = q.get("feed"), live = !!feed || q.get("live") === "1", at = q.get("at");
 
   // ---- state -----------------------------------------------------------------------------------------
+  // feed: a server that sends the game in small parts while it is played (docs/REPLAY_FORMAT.md, "Live tail"); live=1: a replay
+  // file that grows. Both play a few seconds behind the game, at normal speed.
   const play = new RC.Playback({ live, speed: live ? 1 : 5 });
+  let store = feed ? new RC.LiveStore() : null;      // null again once the person opens a file instead
+  const wall = () => performance.now() / 1000;
   let replay = null, frames = [], events = [], areas = [], chapters = [], byArea = [];
   let cum = { kills: [0], items: [0], gold: [0], potions: [0] };
   const areaCache = new Map();
@@ -71,6 +75,16 @@
   function isReplay(o) {
     return o && (o.v === 1 || o.v === 2) && (o.v === 2 ? Array.isArray(o.areas) && o.areas.length : !!o.map) && Array.isArray(o.frames) && o.frames.length && Array.isArray(o.events);
   }
+  function countFrom(i0) {    // running totals of the journal, from event i0 on
+    if (!i0) cum = { kills: [0], items: [0], gold: [0], potions: [0] };
+    for (let i = i0; i < events.length; i++) {
+      const e = events[i];
+      cum.kills.push(cum.kills[i] + (e.k === "kill" ? 1 : 0));
+      cum.items.push(cum.items[i] + (e.k === "loot" ? 1 : 0));
+      cum.gold.push(cum.gold[i] + (e.k === "gold" ? e.amount || 0 : 0));
+      cum.potions.push(cum.potions[i] + (e.k === "potion" ? 1 : 0));
+    }
+  }
   function ingest(o) {
     const list = o.v === 2 ? o.areas : [o.map];
     const s = [o.frames.length, o.frames[o.frames.length - 1].t, o.events.length, list.length, (o.chapters || []).length].join("|");
@@ -80,21 +94,16 @@
     replay = o; frames = o.frames; events = o.events; areas = list; chapters = o.chapters || [];
     byArea = areas.map(() => []);
     for (const f of frames) if (byArea[f.a || 0]) byArea[f.a || 0].push(f);
-    cum = { kills: [0], items: [0], gold: [0], potions: [0] };
-    events.forEach((e, i) => {
-      cum.kills.push(cum.kills[i] + (e.k === "kill" ? 1 : 0));
-      cum.items.push(cum.items[i] + (e.k === "loot" ? 1 : 0));
-      cum.gold.push(cum.gold[i] + (e.k === "gold" ? e.amount || 0 : 0));
-      cum.potions.push(cum.potions[i] + (e.k === "potion" ? 1 : 0));
-    });
+    countFrom(0);
     const duration = frames[frames.length - 1].t || 1;
     if (!play.loaded) {
       let start = null;
       if (at && chapters.length) { const c = chapters.find((m) => String(m.episode) === at); if (c) start = c.t; }
-      play.start(duration, start);
+      if (play.live) play.clock.note(duration, wall());
+      play.start(duration, start, wall());
       play.playing = true;
-      if (live && start == null) { play.time = duration; play.following = true; }
     } else {
+      if (play.live && duration > play.duration) play.clock.note(duration, wall());
       play.update(duration, RC.anchorTime(anchor, chapters));   // never rewinds: the playhead stays where the player is NOW
     }
     return true;
@@ -102,6 +111,7 @@
   // Discovery and wall edges of one area, rebuilt only when the area grew.
   function areaMap(i) {
     const a = areas[i], list = byArea[i];
+    if (a.map) return a.map;      // a live game keeps its maps up to date itself
     const key = (a.g || 0) + "|" + (a.id != null ? a.id : i), stamp = [a.w, a.h, a.origin, list.length, list.length ? list[list.length - 1].t : 0].join("|");
     let c = areaCache.get(key);
     if (!c || c.stamp !== stamp) { c = Object.assign(RC.buildArea(a, list), { stamp, palette: RC.paletteFor(a.area), first: list.length ? list[0].t : Infinity }); areaCache.set(key, c); }
@@ -223,25 +233,25 @@
     const wallPath = new Path2D();
     const visited = [];
     for (let i = 0; i < areas.length; i++) {
-      if (!inGame(areas[i]) || !byArea[i].length) continue;
-      const m = areaMap(i);
-      if (m.first > t) continue;
+      if (!inGame(areas[i])) continue;
+      const m = areaMap(i), tm = t - m.base;
+      if (m.first > tm) continue;
       visited.push([i, m]);
-      const x0 = Math.max(0, Math.floor(bx0 - m.ox)), x1 = Math.min(m.w - 1, Math.ceil(bx1 - m.ox));
-      const y0 = Math.max(0, Math.floor(by0 - m.oy)), y1 = Math.min(m.h - 1, Math.ceil(by1 - m.oy));
+      const x0 = Math.max(0, Math.floor(bx0 - m.gx)), x1 = Math.min(m.w - 1, Math.ceil(bx1 - m.gx));
+      const y0 = Math.max(0, Math.floor(by0 - m.gy)), y1 = Math.min(m.h - 1, Math.ceil(by1 - m.gy));
       const paths = [new Path2D(), new Path2D(), new Path2D()];
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
-          if (m.disc[y * m.w + x] > t) continue;
-          const p = paths[Math.abs((x * 73856093) ^ (y * 19349663)) % 3];
-          const X = m.ox + x, Y = m.oy + y;
+          if (m.disc[y * m.w + x] > tm) continue;
+          const X = m.gx + x, Y = m.gy + y;
+          const p = paths[Math.abs((X * 73856093) ^ (Y * 19349663)) % 3];
           p.moveTo(sx(X, Y), sy(X, Y)); p.lineTo(sx(X + 1, Y), sy(X + 1, Y)); p.lineTo(sx(X + 1, Y + 1), sy(X + 1, Y + 1)); p.lineTo(sx(X, Y + 1), sy(X, Y + 1)); p.closePath();
         }
       }
       paths.forEach((p, n) => { floorCtx.fillStyle = floorCtx.strokeStyle = m.palette[n]; floorCtx.lineWidth = 1; floorCtx.fill(p); floorCtx.stroke(p); });
       const w = m.walls;
-      for (let s = 0; s < w.length; s += 5) {
-        if (w[s + 4] > t) continue;
+      for (let s = 0; s < m.nwalls; s += 5) {
+        if (w[s + 4] > tm) continue;
         const X1 = w[s] + m.ox, Y1 = w[s + 1] + m.oy, X2 = w[s + 2] + m.ox, Y2 = w[s + 3] + m.oy;
         if (X1 < bx0 - 2 || X1 > bx1 + 2 || Y1 < by0 - 2 || Y1 > by1 + 2) continue;
         wallPath.moveTo(sx(X1, Y1), sy(X1, Y1)); wallPath.lineTo(sx(X2, Y2), sy(X2, Y2));
@@ -357,7 +367,7 @@
   const keep = (e) => { const d = RC.describe(e); return filter === "all" || (filter === "key" && d.key) || d.group === filter; };
   function logItem(i) {
     const e = events[i], d = RC.describe(e), li = el("li", "k-" + (d.tone || "plain") + (d.tone === "minor" ? " k-minor" : ""));
-    li.append(icon(d.icon), el("span", "tx", d.text), el("time", "", RC.formatClock(e.t)));
+    li.append(icon(d.icon), el("span", "tx", d.text), el("time", "", RC.formatClock(e.t - play.begin)));
     li.tabIndex = 0;
     li.onclick = () => { play.seek(e.t - 1); };
     li.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); li.click(); } };
@@ -367,7 +377,7 @@
   function buildLog() {
     const log = $("log"), n0 = logFor ? logFor.n : 0;
     // Live refresh: keep the rows already there and add the new ones, unless the filter or the history changed.
-    if (logFor && logFor.filter === filter && n0 <= events.length && n0 > 0 && logFor.t === events[n0 - 1].t && logFor.k === events[n0 - 1].k) {
+    if (logFor && logFor.filter === filter && logFor.begin === play.begin && n0 <= events.length && n0 > 0 && logFor.t === events[n0 - 1].t && logFor.k === events[n0 - 1].k) {
       for (let i = n0; i < events.length; i++) if (keep(events[i])) { visible.push(i); const li = logItem(i); lis.push(li); log.append(li); }
     } else {
       visible = []; lis = [];
@@ -377,7 +387,7 @@
       if (!visible.length) { const li = el("li", "empty", "Nothing here yet."); log.append(li); }
       logPos = -2;
     }
-    logFor = { n: events.length, filter, t: events.length ? events[events.length - 1].t : 0, k: events.length ? events[events.length - 1].k : "" };
+    logFor = { n: events.length, filter, begin: play.begin, t: events.length ? events[events.length - 1].t : 0, k: events.length ? events[events.length - 1].k : "" };
     setText("logcount", visible.length ? String(visible.length) : "");
   }
   function syncLog() {
@@ -399,21 +409,26 @@
       btn.dataset.state = String(playing); btn.setAttribute("aria-label", playing ? "Pause" : "Play");
       btn.replaceChildren(icon(playing ? "pause" : "play"));
     }
-    if (!scrubbing) $("timeline").value = Math.round((play.time / play.duration) * 1000);
-    setText("clock", RC.formatClock(play.time)); setText("total", RC.formatClock(play.duration));
+    if (!scrubbing) $("timeline").value = Math.round(((play.time - play.begin) / (play.duration - play.begin)) * 1000);
+    setText("clock", RC.formatClock(play.time - play.begin)); setText("total", RC.formatClock(play.duration - play.begin));
     const c = RC.chapterAt(chapters, play.time), chip = $("chaptername");
     const label = c ? c.title + (c.state ? ", " + c.state : "") : "";
     if (setTextChip(label)) { chip.hidden = !label; }
-    if (live) { const edge = play.following, g = $("golive"); g.hidden = false; g.classList.toggle("on", edge); g.lastElementChild.textContent = edge ? "Live" : "Go live"; }
-    document.querySelectorAll("#speed button").forEach((x) => x.classList.toggle("on", Number(x.dataset.speed) === play.speed));
+    if (live) { const edge = play.following, g = $("golive"); g.hidden = !play.live || (feed && !running); g.classList.toggle("on", edge); g.lastElementChild.textContent = edge ? "Live" : "Go live"; }
+    const speed = play.following ? 1 : play.speed;      // the game being played goes at its own speed
+    document.querySelectorAll("#speed button").forEach((x) => x.classList.toggle("on", Number(x.dataset.speed) === speed));
     $("recenter").hidden = !(pan.x || pan.y);
   }
   let chipLabel = "";
   function setTextChip(label) { if (label === chipLabel) return false; chipLabel = label; $("chaptername").textContent = label; return true; }
+  let ticksFor = "";
   function drawTicks() {
-    const box = $("ticks"); box.replaceChildren();
+    const box = $("ticks"), key = JSON.stringify([chapters, play.begin]), place = (c) => (100 * (c.t - play.begin) / (play.duration - play.begin)) + "%";
+    if (key === ticksFor) { chapters.forEach((c, i) => { box.children[i].style.left = place(c); }); return; }
+    ticksFor = key;
+    box.replaceChildren();
     chapters.forEach((c) => {
-      const b = el("button", "tick"); b.style.left = (100 * c.t / play.duration) + "%"; b.title = c.title + (c.state ? ", " + c.state : "");
+      const b = el("button", "tick"); b.style.left = place(c); b.title = c.title + (c.state ? ", " + c.state : "");
       b.setAttribute("aria-label", "Jump to " + b.title); b.onclick = () => play.seek(c.t);
       box.append(b);
     });
@@ -424,8 +439,10 @@
     const dt = Math.min(0.5, Math.max(0, (stamp - lastStamp) / 1000));
     lastStamp = stamp;
     if (replay) {
-      play.advance(dt);
-      draw(); syncLog(); syncBar();
+      if (!store || ready()) play.advance(dt, wall());
+      if (frames.length) { draw(); syncLog(); }
+      syncBar();
+      if (store) liveMessage();
     } else draw();
     requestAnimationFrame(frame);
   }
@@ -441,7 +458,7 @@
   }
   function applyData(o, fresh) {
     if (!isReplay(o)) throw new Error("not a replay");
-    if (fresh) { sig = ""; replay = null; chapters = []; play.loaded = false; areaCache.clear(); logFor = null; pan.x = pan.y = 0; }
+    if (fresh) { sig = ""; play.begin = 0; replay = null; chapters = []; play.loaded = false; areaCache.clear(); logFor = null; pan.x = pan.y = 0; }
     const changed = ingest(o);
     if (changed) {
       document.title = RC.pageTitle(o.meta) + " · Replay viewer";
@@ -467,21 +484,128 @@
     }, wait);
   }
 
+  // ---- live feed -------------------------------------------------------------------------------------
+  // GET feed?after=<part>&id=<feed>&rev=<n> answers as soon as there is a part after that one (the server holds the request),
+  // so every part comes once and at once. The past of the games is loaded from their own addresses, when it is needed.
+  let running = false, feedId = "", lastPart = null, rev = null, lastReply = -Infinity, resumed = true, sound = null, noteFor = null, sleeping = null, holdSince = 0;
+  const pause = (s) => new Promise((done) => { const t = setTimeout(done, s * 1000); sleeping = () => { clearTimeout(t); done(); }; });
+  function withToken(url) { return url + (token ? (url.indexOf("?") >= 0 ? "&" : "?") + "token=" + encodeURIComponent(token) : ""); }
+  function sameOrigin(url) { try { const u = new URL(url, location.href); return /^https?:$/.test(u.protocol) && u.origin === location.origin; } catch (e) { return false; } }
+  function getJson(url, seconds) {
+    sound = new AbortController();
+    const stop = sound, t = setTimeout(() => stop.abort(), seconds * 1000);     // a phone that changed network never hears from the old connection
+    return fetch(withToken(url), { credentials: "same-origin", signal: stop.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status))).finally(() => clearTimeout(t));
+  }
+  function changed(how) {
+    frames = store.frames; events = store.events; areas = store.areas;
+    chapters = store.chapters();
+    play.begin = store.begin();
+    if (play.loaded) play.update(store.end());
+    if (how === "append") countFrom(cum.kills.length - 1); else if (how) countFrom(0);
+    if (how) buildLog();
+    if (play.loaded) drawTicks();
+  }
+  function takeFeed(o) {
+    if (!store) return;
+    const now = wall(), late = resumed || o.fresh || now - lastReply > 45;      // late: the parts waited for the page, not the page for them
+    if (o.fresh) for (const g of store.games) if (!g.frames.length || g.state === "running") g.loaded = false;    // parts were missed: read the game again
+    feedId = o.id; lastPart = o.last; rev = o.rev; lastReply = now; resumed = false;
+    if (o.games) {
+      running = o.running;
+      store.setGames(o.games);
+      setText("title", RC.pageTitle({ title: o.title })); document.title = RC.pageTitle({ title: o.title }) + " · Replay viewer";
+    }
+    let how = "";
+    if (late) { play.clock.cut(); noteFor = null; }
+    for (const p of o.parts || []) {
+      const h = store.add(p.episode, p.replay), g = store.game(p.episode), f = p.replay.frames || [];
+      if (h && how !== "rebuild") how = h;
+      if (!f.length || g.base == null) continue;
+      if (noteFor !== p.episode) { if (noteFor != null) play.clock.cut(); noteFor = p.episode; }
+      play.clock.note(g.base + f[f.length - 1].t, late ? now - p.age : now, g.base + f[0].t);
+    }
+    for (const g of store.games) if (g.frames.length && g.frames[0].lt < 3 && g.state === "running" && !g.stored) g.loaded = true;   // whole already
+    changed(how);
+    if (!play.loaded && (chapters.length || frames.length)) {
+      const wanted = at ? store.games.find((g) => String(g.episode) === at && g.base != null) : null, last = store.games.filter((g) => g.base != null).pop();
+      const from = wanted && !(running && wanted.state === "running") ? wanted.base : running ? null : last.base;
+      play.start(store.end(), from, now);
+      play.playing = true;
+      replay = store;
+      drawTicks(); buildLog(); say("");
+    } else if (late && play.following) play.sync(now);
+    if (running && !document.hidden) { const g = store.games[store.games.length - 1]; if (g) loadGame(g); }
+  }
+  let loading = null;
+  function loadGame(g) {      // the stored part of one game; one at a time
+    if (loading || g.loaded || !g.stored || !g.src || !sameOrigin(g.src) || wall() < (g.retry || 0)) return;
+    loading = g;
+    fetch(withToken(g.src), { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((o) => {
+      g.loaded = true;
+      if (store) changed(isReplay(o) ? store.add(g.episode, o) : "");
+    }).catch((e) => { g.retry = wall() + 5; if (e === 404) g.loaded = true; }).then(() => { loading = null; });
+  }
+  // False while the playhead is in a game that is not here yet.
+  function ready() {
+    const g = store.at(play.time);
+    if (!g || play.following) return true;
+    if (!g.loaded) loadGame(g);
+    else { const next = store.at(g.base + g.end + 2); if (next && next !== g && play.playing && g.base + g.end - play.time < 20 * play.speed) loadGame(next); }
+    return g.loaded || !g.stored;
+  }
+  let shownMessage = "";
+  function liveMessage() {
+    const now = wall(), newest = store.games[store.games.length - 1];
+    let text = "";
+    if (!ready()) text = "Loading this game…";
+    else if (play.following && play.holding && play.playing) {
+      if (!holdSince) holdSince = now;
+      if (now - holdSince > 1.5) text = !running ? "The character is not playing right now." : !newest || newest.state !== "running" || !newest.frames.length ? "The next game is starting…" : "Waiting for the next moments…";
+    } else holdSince = 0;
+    if (text !== shownMessage) { shownMessage = text; say(text); }
+  }
+  async function follow() {
+    let fails = 0;
+    say("Loading the replay…");
+    while (store) {
+      if (document.hidden) { resumed = true; await pause(3600); continue; }
+      const known = lastPart == null ? "" : "after=" + lastPart + "&id=" + encodeURIComponent(feedId) + "&rev=" + rev;
+      try {
+        const o = await getJson(feed + (known ? (feed.indexOf("?") >= 0 ? "&" : "?") + known : ""), 35);
+        fails = 0;
+        takeFeed(o);
+        if (!play.loaded) say("Waiting for the first moments of this game…");
+        await pause(0.2);         // never a tight loop, whatever the server answers
+      } catch (e) {
+        if (document.hidden || (e && e.name === "AbortError" && resumed)) continue;
+        if (e === 401 || e === 403) { say("Sign in on the game page to watch, then open this page again."); return; }
+        if (!play.loaded && fails) say("Could not load this replay. Trying again…");
+        await pause(Math.min(document.hidden || fails > 20 ? 10 : 2, ++fails * 0.5));     // the reserve lasts a few seconds: try again soon
+      }
+    }
+  }
+  // A hidden page neither draws nor downloads. Shown again, it asks at once and goes back to the live position.
+  if (feed) addEventListener("online", () => { if (sleeping) sleeping(); });
+  if (feed) document.addEventListener("visibilitychange", () => { resumed = true; if (sound) sound.abort(); if (sleeping) sleeping(); });
+
   // ---- controls --------------------------------------------------------------------------------------
   function setZoom(v) { zoom = Math.max(4, Math.min(28, v)); localStorage.setItem("d2v_zoom", String(zoom)); }
   function setLegend(v) { legendOn = v; localStorage.setItem("d2v_legend", v ? "1" : "0"); $("legendbtn").setAttribute("aria-pressed", String(v)); }
-  function togglePlay() { if (!play.playing && play.time >= play.duration - 0.05 && !live) play.seek(0); play.playing = !play.playing; if (play.playing && live && play.atEdge()) play.following = true; }
+  function togglePlay() { if (!play.playing && play.time >= play.duration - 0.05 && !live) play.seek(play.begin); play.playing = !play.playing; if (!play.playing) play.following = play.holding = false; }
   $("play").onclick = togglePlay;
-  $("restart").onclick = () => { play.seek(0); play.playing = true; };
+  // Several games on one timeline: the start is the one of the game on screen.
+  const gameStart = () => { const g = store && store.at(play.time); return g ? g.base : play.begin; };
+  $("restart").onclick = () => { play.seek(gameStart()); play.playing = true; };
   $("zoomin").onclick = () => setZoom(zoom * 1.2);
   $("zoomout").onclick = () => setZoom(zoom / 1.2);
   $("recenter").onclick = () => { pan.x = pan.y = 0; };
   $("legendbtn").onclick = () => setLegend(!legendOn);
-  $("golive").onclick = () => play.goLive();
+  $("golive").onclick = () => play.goLive(wall());
   $("filter").onchange = (e) => { filter = e.target.value; logFor = null; buildLog(); };
-  $("speed").onclick = (e) => { const s = Number(e.target.dataset && e.target.dataset.speed); if (s) { play.speed = s; localStorage.setItem("d2v_speed", String(s)); } };
+  $("speed").onclick = (e) => { const s = Number(e.target.dataset && e.target.dataset.speed); if (s) { play.speed = s; if (!live) localStorage.setItem("d2v_speed", String(s)); } };
   const tl = $("timeline");
-  tl.oninput = () => play.seek((tl.value / 1000) * play.duration);
+  tl.oninput = () => play.seek(play.begin + (tl.value / 1000) * (play.duration - play.begin));
   tl.onpointerdown = () => { scrubbing = true; };
   addEventListener("pointerup", () => { scrubbing = false; });
   canvas.addEventListener("wheel", (e) => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
@@ -496,8 +620,8 @@
     if (e.code === "Space" && e.target.tagName !== "BUTTON") { e.preventDefault(); togglePlay(); }
     else if (e.key === "ArrowRight") { e.preventDefault(); play.seek(play.time + step); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); play.seek(play.time - step); }
-    else if (e.key === "Home") play.seek(0);
-    else if (e.key === "End") play.seek(play.duration);
+    else if (e.key === "Home") play.seek(gameStart());
+    else if (e.key === "End") { if (live) play.goLive(wall()); else play.seek(play.duration); }
     else if (e.key === "+" || e.key === "=") setZoom(zoom * 1.2);
     else if (e.key === "-") setZoom(zoom / 1.2);
     else if (e.key === "0") pan.x = pan.y = 0;
@@ -508,9 +632,9 @@
   // ---- start -----------------------------------------------------------------------------------------
   setLegend(legendOn);
   const savedSpeed = Number(localStorage.getItem("d2v_speed"));
-  if ([1, 5, 20, 100].includes(savedSpeed)) play.speed = savedSpeed;
+  if (!live && [1, 5, 20, 100].includes(savedSpeed)) play.speed = savedSpeed;
   // A replay a person chose (file, bank, demo) replaces the current one; it plays from the start and does not poll.
-  function openLocal(o) { try { play.live = false; applyData(o, true); play.playing = true; } catch (e) { say("This is not a replay file: expected replay JSON (v 2 with areas, or v 1 with map). See docs/REPLAY_FORMAT.md."); } }
+  function openLocal(o) { try { store = null; play.live = false; applyData(o, true); play.playing = true; } catch (e) { say("This is not a replay file: expected replay JSON (v 2 with areas, or v 1 with map). See docs/REPLAY_FORMAT.md."); } }
   $("demo").onclick = () => openLocal(demoReplay());
   $("file").onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -524,10 +648,9 @@
       .catch(() => say("Could not fetch replays/" + name + ".json. Serve the repository over HTTP (python3 -m http.server), or use Open file."));
   };
   // ?src= must be on this page's own origin; anything else is refused.
-  let ok = false;
-  try { const u = src && new URL(src, location.href); ok = !!u && /^https?:$/.test(u.protocol) && u.origin === location.origin; } catch (e) { ok = false; }
-  if (!ok) { if (src) say("This replay address is not allowed."); else openLocal(demoReplay()); requestAnimationFrame(frame); return; }
+  const ok = !!(feed || src) && sameOrigin(feed || src);
+  if (!ok) { if (feed || src) say("This replay address is not allowed."); else openLocal(demoReplay()); requestAnimationFrame(frame); return; }
   (document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 21px Alegreya'), document.fonts.load('400 13px "IBM Plex Sans"')]).catch(() => {}) : Promise.resolve())
-    .then(load).then(() => { if (live) poll(); });
+    .then(() => (feed ? follow() : load().then(() => { if (live) poll(); })));
   requestAnimationFrame(frame);
 })();
