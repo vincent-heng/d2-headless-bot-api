@@ -191,7 +191,7 @@ void Bot::earnGold() {
 // A boss keeps its wounds as long as the game lasts, and the portal next to it stays open: out of scrolls, the bot earns
 // the next ones outside the town gate, on foot, instead of starting over in a new game.
 bool Bot::earnForBoss() {
-    if (++bossBreaks_ > 4) return false;
+    if (++bossBreaks_ > 12) return false;
     const int wanted = 5000, ground = huntingGround(act(), 1);
     say("plan", "a wounded boss, open seals or waves wait: earning %d gold in level %d", wanted, ground);
     deadline_ = std::max(deadline_, frame + 60 * 60 * kSecond);

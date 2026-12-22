@@ -229,7 +229,7 @@ int huntingGround(int act, int charLevel) {
         {1, 1, kBloodMoor}, {1, 3, kColdPlains}, {1, 6, kStonyField}, {1, 9, kDarkWood}, {1, 11, kBlackMarsh}, {1, 13, kJail1}, {1, 15, kCatacombs2},
         {2, 1, kRockyWaste}, {2, 18, kDryHills}, {2, 20, kFarOasis}, {2, 22, kLostCity},
         {3, 1, kSpiderForest}, {3, 24, kFlayerJungle}, {3, 25, kKurastBazaar}, {3, 26, kDurance2},
-        {4, 1, kOuterSteppes}, {4, 28, kPlainsOfDespair}, {4, 30, kCityOfTheDamned}, {4, 33, kRiverOfFlame},
+        {4, 1, kOuterSteppes}, {4, 28, kPlainsOfDespair}, {4, 30, kCityOfTheDamned}, {4, 42, kRiverOfFlame},
         {5, 1, kBloodyFoothills}, {5, 29, kFrigidHighlands}, {5, 31, kCrystallinePassage}, {5, 41, kWorldstoneKeep2},
     };
     int best = 0;
