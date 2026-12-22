@@ -127,20 +127,25 @@ void Bot::unstick(int stuckFrames) {
             wait(kSecond);
             return;
         }
+    // Monsters given up on earlier can be what stands in the way: they are close now, so they are worth another try.
+    bool blocked = false;
+    for (int i = 0; i < k; i++)
+        if (m[i].life > 0 && givenUp_.count(m[i].id) && distance(pos(), {m[i].x, m[i].y}) < 5 && isHostile(m[i])) blocked = true, givenUp_.erase(m[i].id);
+    if (blocked) return tick();
     if (stuckFrames < 3 * kSecond) return;
     say("walk", "stuck at (%d,%d): a step aside", me.x, me.y);
     bot_move_to(me.x + rand() % 17 - 8, me.y + rand() % 17 - 8);
     wait(kSecond / 2);
 }
 
-bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags) {
+bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags, int alsoIn) {
     std::vector<Cell> path;
     int plannedAt = -1000, movedAt = frame, noWay = 0;
     Cell last = pos();
     const int startedIn = level;
     const long long home = frame;
     while (!arrived()) {
-        if (level != startedIn || frame - home > 600 * kSecond) return false;
+        if ((level != startedIn && level != alsoIn) || frame - home > 600 * kSecond) return false;
         if (!inTown()) {
             if ((flags & FIGHT) && hostileWithin(kFightOnTheWay)) {
                 clear(kFightOnTheWay + 4);
@@ -358,8 +363,18 @@ void Bot::useStairs(Cell near, int next, int warpClass) {
         wait(kSecond);
         return;
     }
-    const uint32_t id = stairs->id;  // from up to 50 cells the server walks the character to them
-    until([&] { return level != from; }, 8 * kSecond, [&] { bot_interact(BOT_UNIT_WARP, id); });
+    // From up to 50 cells the server walks the character to them, in a straight line: when that does not work, closer first.
+    const uint32_t id = stairs->id;
+    const Cell at{stairs->x, stairs->y};
+    for (int i = 0; i < 4 && level == from; i++) {
+        if (hostileWithin(8)) clear(12);
+        if (i) {
+            if (i > 1) bot_move_to(at.x + rand() % 13 - 6, at.y + rand() % 13 - 6), wait(kSecond);
+            walkTo(at, i == 1 ? 3 : 5, QUIET);
+        }
+        until([&] { return level != from; }, 4 * kSecond, [&] { bot_interact(BOT_UNIT_WARP, id); });
+    }
+    if (level == from) say("travel", "the stairs at (%d,%d) do not react, standing at (%d,%d)", at.x, at.y, me.x, me.y);
     if (level != from && level != next) say("travel", "the stairs to %d led to %d", next, level);
 }
 
@@ -380,10 +395,17 @@ void Bot::crossBorder(int next) {
             // the next level's own rooms count.
             const Grid mine = map(from).grid;
             const auto inside = [&](Cell c) {
-                return c.x >= bx + 3 && c.y >= by + 3 && c.x < bx + bw - 3 && c.y < by + bh - 3 &&
+                return c.x >= bx + 5 && c.y >= by + 5 && c.x < bx + bw - 5 && c.y < by + bh - 5 &&
                        (!overlap || (there.grid.roomy(c) && mine.at(c) == 0));
             };
-            if (follow(both, inside, [&] { return level == next; }, FIGHT) || level != from) return;
+            // A few steps further than the border: on the line itself the next move can lead straight back.
+            int enteredAt = 0;
+            const auto across = [&] {
+                if (level != next) return enteredAt = 0, false;
+                if (!enteredAt) enteredAt = frame;
+                return inside(pos()) || frame - enteredAt > 3 * kSecond;
+            };
+            if (follow(both, inside, across, FIGHT, next) || level != from) return;
             if (there.whole)
                 say("travel", "no way over the border from level %d to %d on the map", from, next);
             else {  // not seen yet: look around here, the border shows up

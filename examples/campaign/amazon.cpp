@@ -29,6 +29,6 @@ ClassBuild amazonBuild() {
                 {Evade, 1},         {Valkyrie, 3},    {ChargedStrike, 20}, {PowerStrike, 6}};
     b.attacks = {{ChargedStrike, PHYSICAL | LIGHTNING, 3, 6}, {PowerStrike, PHYSICAL | LIGHTNING, 3, 3}, {Jab, PHYSICAL, 3, 3}};
     b.buffs = {{Valkyrie, 120, 30}};
-    b.weapons = {"jav", "pil", "ssp", "glv", "tsp", "am5", "9ja", "9pi", "9s9", "9gl", "9ts", "ama"};
+    b.weapons = {"jav", "pil", "ssp", "glv", "tsp", "am5", "spr", "tri", "brn", "spt", "pik", "am4", "9ja", "9pi", "9s9", "9gl", "9ts", "ama"};
     return b;
 }

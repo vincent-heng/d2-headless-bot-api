@@ -133,9 +133,10 @@ BotMonster Bot::openNpc(int npc, int menu) {
     if (open > 0) closeNpc((uint32_t)open);
     const BotMonster m = reachMonster(npc, kTalkRange);
     for (int i = 0; i < 4; i++) {
-        if (i) reachMonster(npc, kTalkRange);  // they stroll about
+        if (i) reachMonster(npc, i % 2 ? 2 : kTalkRange);  // they stroll about
         bot_interact(BOT_UNIT_MONSTER, m.id);
-        wait(6);
+        until([&] { return bot_interacted_npc(game, name) == (long long)m.id; }, i ? 2 * kSecond : 6);  // the server walks up to them
+        wait(2);
         bot_npc_open(m.id);
         wait(6);
         if (menu) bot_npc_menu(m.id, menu, 0);
@@ -143,6 +144,8 @@ BotMonster Bot::openNpc(int npc, int menu) {
         if (bot_interacted_npc(game, name) == (long long)m.id) return m;
         closeNpc(m.id);
     }
+    const BotMonster now = reachMonster(npc, kTalkRange);
+    say("town", "NPC %d at (%d,%d) does not answer, standing at (%d,%d)", npc, now.x, now.y, me.x, me.y);
     throw Failed{"NPC " + std::to_string(npc) + " does not answer"};
 }
 

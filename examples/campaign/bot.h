@@ -152,7 +152,8 @@ private:
     LevelMap& map(int levelId);
     void openDoorways(Grid& grid);
     void see();  // merges the loaded rooms into the map of the level
-    bool follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags);
+    // Walks along the grid to the nearest cell that satisfies `goal`. Stops when the level changes, unless to `alsoIn`.
+    bool follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags, int alsoIn = 0);
     void stride(const Grid& grid, const std::vector<Cell>& path);  // one move order along the path
     void unstick(int stuckFrames);
     void walkInto(int next);  // through a border or stairs
