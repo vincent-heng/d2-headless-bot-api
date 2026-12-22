@@ -263,6 +263,7 @@ typedef struct BotLevelExit {
     int toLevel; /* level it leads to */
     int x, y;    /* the warp tile when its room was built (after bot_level_map), else the centre of its room */
     int hasWarp; /* 1: a warp unit to interact with (bot_warp_units); 0: walk through */
+    int warpClass; /* class id of that warp unit: tells two stairs of one room apart. -1 without a warp */
 } BotLevelExit;
 /* Exits of a level by warp or passage. Outdoor levels that only share a border are not listed: compare their
  * rectangles. Count, -1 on error. */

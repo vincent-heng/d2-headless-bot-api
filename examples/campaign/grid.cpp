@@ -54,6 +54,18 @@ std::vector<Cell> Grid::path(Cell from, const std::function<bool(Cell)>& goal, b
     return out;
 }
 
+std::vector<Cell> Grid::pathTowards(Cell from, Cell to) const {
+    Cell best = from;
+    path(
+        from,
+        [&](Cell c) {
+            if (distance(c, to) < distance(best, to)) best = c;
+            return false;
+        },
+        true);
+    return path(from, [&](Cell c) { return c == best; }, true);
+}
+
 Cell nextStride(const Grid& g, Cell from, const std::vector<Cell>& path, int reach) {
     Cell best = path.empty() ? from : path.front();
     for (const Cell& c : path) {

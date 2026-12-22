@@ -47,6 +47,7 @@ Bot::LevelMap& Bot::map(int levelId) {
         }
     }
     m.seen = SeenMap(m.grid);
+    openDoorways(m.grid);
     say("map", "level %d: %d x %d cells at (%d,%d), %s, %zu fixed units", levelId, w, h, x, y,
         m.whole ? "whole layout read" : "to be discovered on foot", m.presets.size());
     return maps_[levelId] = m;
@@ -64,6 +65,17 @@ void Bot::see() {
             if (!other.second.whole && other.first != level) other.second.grid.merge(me.x - N / 2, me.y - N / 2, N, N, cells);
     }
     m.seen.look(pos(), kSight);
+    for (auto& known : maps_) openDoorways(known.second.grid);
+}
+
+// A closed door is a wall on the map. It counts as free: the way leads up to it, and unstick() opens it.
+void Bot::openDoorways(Grid& grid) {
+    static BotObject o[kMaxObjects];
+    const int n = bot_objects(game, name, 60, o, kMaxObjects);
+    for (int i = 0; i < n; i++)
+        if (o[i].mode == 0 && bot_object_is_door(o[i].classId))
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -2; dx <= 2; dx++) grid.set({o[i].x + dx, o[i].y + dy}, 2);
 }
 
 bool Bot::presetSpot(int type, int classId, Cell* out) {
@@ -178,7 +190,16 @@ bool Bot::walkTo(Cell goal, int within, int flags) {
     LevelMap& m = map(level);
     const auto near = [&](Cell c) { return distance(c, goal) <= within; };
     if (follow(m.grid, near, there, flags)) return true;
-    if (m.whole) return false;
+    if (m.whole) {
+        // The layout read shows no way, the rooms as they are loaded may: go as near as it gets and look again.
+        const std::vector<Cell> closest = m.grid.pathTowards(pos(), goal);
+        if (closest.empty()) return false;
+        const Cell end = closest.back();
+        say("walk", "no way from (%d,%d) to (%d,%d), as near as (%d,%d)", me.x, me.y, goal.x, goal.y, end.x, end.y);
+        const int in = level;
+        follow(m.grid, [&](Cell c) { return c == end; }, [&] { return distance(pos(), end) <= 2; }, flags);
+        return level == in && (there() || follow(m.grid, near, there, flags));
+    }
     // The way may go through parts not seen yet: explore until one shows up.
     int lookedAt = frame;
     const int here = level;
@@ -243,7 +264,7 @@ void Bot::goTo(int targetLevel) {
         }
         const Hop hop = hops.front();
         const int from = level;
-        if (++tries[{from, hop.to}] > 5)
+        if (++tries[{from, hop.to}] > (hop.kind == HOP_WALK ? 12 : 5))  // a fight at a border crosses it back and forth
             throw Failed{"level " + std::to_string(hop.to) + " cannot be reached from level " + std::to_string(from)};
         say("travel", "level %d to %d: %zu hops, now %s to %d", from, targetLevel, hops.size(),
             hop.kind == HOP_WAYPOINT ? "waypoint"
@@ -315,21 +336,23 @@ void Bot::walkInto(int next) {
         for (int i = 0; i < n; i++) found += " " + std::to_string(exits[i].toLevel) + (exits[i].hasWarp ? "s" : "b");
         say("travel", "%d exits of level %d:%s", n, level, found.c_str());
     }
-    if (best && best->hasWarp) return useStairs({best->x, best->y}, next);
+    if (best && best->hasWarp) return useStairs({best->x, best->y}, next, best->warpClass);
     crossBorder(next);
 }
 
-void Bot::useStairs(Cell near, int next) {
+void Bot::useStairs(Cell near, int next, int warpClass) {
     const int from = level;
     walkTo(near, 5);
     if (level != from) return;
     BotObject w[32];
     const int n = bot_warp_units(game, name, 60, w, 32);
     const BotObject* stairs = nullptr;
-    for (int i = 0; i < n; i++)
-        if (distance({w[i].x, w[i].y}, near) <= 25 &&
-            (!stairs || distance({w[i].x, w[i].y}, near) < distance({stairs->x, stairs->y}, near)))
+    for (int i = 0; i < n; i++) {  // the one of the exit, else the nearest
+        if (distance({w[i].x, w[i].y}, near) > 45) continue;
+        const bool exact = w[i].classId == warpClass, had = stairs && stairs->classId == warpClass;
+        if (!stairs || exact > had || (exact == had && distance({w[i].x, w[i].y}, near) < distance({stairs->x, stairs->y}, near)))
             stairs = &w[i];
+    }
     if (!stairs) {
         say("travel", "no stairs in view near (%d,%d) in level %d (%d in view)", near.x, near.y, from, n);
         wait(kSecond);

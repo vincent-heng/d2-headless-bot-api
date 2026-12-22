@@ -150,13 +150,14 @@ private:
 
     // navigate.cpp
     LevelMap& map(int levelId);
+    void openDoorways(Grid& grid);
     void see();  // merges the loaded rooms into the map of the level
     bool follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags);
     void stride(const Grid& grid, const std::vector<Cell>& path);  // one move order along the path
     void unstick(int stuckFrames);
     void walkInto(int next);  // through a border or stairs
     void crossBorder(int next);
-    void useStairs(Cell near, int next);
+    void useStairs(Cell near, int next, int warpClass = -1);
     bool levelRect(int levelId, int* x, int* y, int* w, int* h);
     void rideWaypoint(int to);
     BotObject reachWaypoint();

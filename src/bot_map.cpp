@@ -172,12 +172,15 @@ extern "C" int bot_level_exits(const char* g, const char* c, int levelId, BotLev
                 if (!(rx->eRoomExFlags & (kFlagFirstExit << slot))) continue;
                 BotLevelExit e = {};
                 e.toLevel = vis[slot];
-                e.hasWarp = D2Common::Drlg::DrlgWarp::GetWarpDestinationFromArray(l, (uint8_t)slot) != -1;
+                e.warpClass = D2Common::Drlg::DrlgWarp::GetWarpDestinationFromArray(l, (uint8_t)slot);  // a LvlWarp.txt id
+                e.hasWarp = e.warpClass != -1;
                 roomCentre(rx, &e.x, &e.y);
-                for (const D2PresetUnitStrc* u = rx->pPresetUnit; u; u = u->pPresetUnitNext)
+                bool exact = false;  // a room can hold two stairs (the Forgotten Tower): the one of this slot wins
+                for (const D2PresetUnitStrc* u = rx->pPresetUnit; u && !exact; u = u->pPresetUnitNext)
                     if (u->eType == BOT_UNIT_WARP) {
                         e.x = rx->sCoords.WorldPosition.x * kTile + u->nPosX;
                         e.y = rx->sCoords.WorldPosition.y * kTile + u->nPosY;
+                        exact = u->nClassId == e.warpClass;
                     }
                 out[n++] = e;
                 if (!e.hasWarp) break;  // a border flags most rooms of the level: once is enough, or they fill the list

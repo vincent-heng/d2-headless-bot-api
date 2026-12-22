@@ -34,6 +34,9 @@ public:
     // the walk may brush walls. Empty when there is none.
     std::vector<Cell> path(Cell from, const std::function<bool(Cell)>& goal, bool thin) const;
 
+    // Walk (it may brush walls) to the reachable cell nearest to `to`.
+    std::vector<Cell> pathTowards(Cell from, Cell to) const;
+
     int x0() const { return x0_; }
     int y0() const { return y0_; }
     int width() const { return w_; }
