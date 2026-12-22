@@ -10,18 +10,20 @@
 namespace {
 enum Body { NECK = 2, HAND = 4, OFF_HAND = 5, RING = 6, RING2 = 7 };
 enum Menu { TRADE = 1, HIRE = 3 };
-const int kScrolls = 5;          // town portals to carry
+const int kScrolls = 5;  // town portals to carry
 const int kTalkRange = 4;
 const int kTripPause = 120 * kSecond;  // between two town trips: one that could not help must not repeat at once
 
-struct Vendors { int healer, potions, smith, mercenaries; };
+struct Vendors {
+    int healer, potions, smith, mercenaries, cain;
+};
 Vendors vendorsOf(int act) {
     switch (act) {
-        case 1: return {kAkara, kAkara, kCharsi, kKashya};
-        case 2: return {kFara, kDrognan, kFara, kGreiz};
-        case 3: return {kOrmus, kOrmus, kHratli, kAsheara};
-        case 4: return {kJamella, kJamella, kHalbu, kTyraelAct4};
-        default: return {kMalah, kMalah, kLarzuk, kQualKehk};
+        case 1: return {kAkara, kAkara, kCharsi, kKashya, kCainAct1};
+        case 2: return {kFara, kDrognan, kFara, kGreiz, kCainAct2};
+        case 3: return {kOrmus, kOrmus, kHratli, kAsheara, kCainAct3};
+        case 4: return {kJamella, kJamella, kHalbu, kTyraelAct4, kCainAct4};
+        default: return {kMalah, kMalah, kLarzuk, kQualKehk, kCainAct5};
     }
 }
 }  // namespace
@@ -35,7 +37,8 @@ std::vector<BotItem> Bot::items() {
 int Bot::count(int kind) {
     int n = 0;
     for (const BotItem& i : items())
-        if (i.kind == kind && (i.loc == BIL_BELT || (i.loc == BIL_INVENTORY && i.page == 0))) n += kind == BIK_TP_TOME || kind == BIK_ID_TOME ? i.qty : 1;
+        if (i.kind == kind && (i.loc == BIL_BELT || (i.loc == BIL_INVENTORY && i.page == 0)))
+            n += kind == BIK_TP_TOME || kind == BIK_ID_TOME ? i.qty : 1;
     return n;
 }
 
@@ -68,11 +71,13 @@ void Bot::refillBelt() {
                 if (i.kind != kind || i.loc != BIL_INVENTORY || i.page != 0) continue;
                 const uint32_t id = i.id;
                 bot_item_to_belt_auto(id);
-                moved = until([&] {
-                    for (const BotItem& x : items())
-                        if (x.id == id) return x.loc == BIL_BELT;
-                    return true;
-                }, 10);
+                moved = until(
+                    [&] {
+                        for (const BotItem& x : items())
+                            if (x.id == id) return x.loc == BIL_BELT;
+                        return true;
+                    },
+                    10);
                 break;  // the belt has no room for this kind when it did not move
             }
         }
@@ -83,12 +88,15 @@ void Bot::refillBelt() {
 
 void Bot::moveToCursor(uint32_t id) {
     for (const BotItem& i : items())
-        if (i.id == id) i.loc == BIL_EQUIPPED ? bot_unequip(i.bodyLoc) : i.loc == BIL_BELT ? bot_belt_to_cursor(id) : bot_item_to_cursor(id);
-    const bool held = until([&] {
-        for (const BotItem& i : items())
-            if (i.id == id) return i.loc == BIL_CURSOR;
-        return false;
-    }, kSecond);
+        if (i.id == id)
+            i.loc == BIL_EQUIPPED ? bot_unequip(i.bodyLoc) : i.loc == BIL_BELT ? bot_belt_to_cursor(id) : bot_item_to_cursor(id);
+    const bool held = until(
+        [&] {
+            for (const BotItem& i : items())
+                if (i.id == id) return i.loc == BIL_CURSOR;
+            return false;
+        },
+        kSecond);
     if (!held) throw Failed{"an item could not be taken to the cursor"};
 }
 
@@ -98,11 +106,13 @@ bool Bot::putInBackpack(uint32_t id) {
     int x = 0, y = 0;
     if (it == held.end() || !backpackSpot(held, it->w, it->h, &x, &y)) return false;
     bot_item_to_grid(id, x, y, 0);
-    return until([&] {
-        for (const BotItem& i : items())
-            if (i.id == id) return i.loc == BIL_INVENTORY;
-        return false;
-    }, kSecond);
+    return until(
+        [&] {
+            for (const BotItem& i : items())
+                if (i.id == id) return i.loc == BIL_INVENTORY;
+            return false;
+        },
+        kSecond);
 }
 
 // An item left on the cursor blocks portals, trades and attacks.
@@ -172,8 +182,8 @@ void Bot::buySupplies() {
     while (count(BIK_MANA) < build_.manaPotions && buy(BIK_MANA, 3)) {}
     closeNpc(npc.id);
     refillBelt();
-    say("town", "%d gold spent, %d left; %d health and %d mana potions, %d town portals", gold - stats.gold, stats.gold, count(BIK_HEALTH), count(BIK_MANA),
-        count(BIK_TP_TOME) + count(BIK_TP_SCROLL));
+    say("town", "%d gold spent, %d left; %d health and %d mana potions, %d town portals", gold - stats.gold, stats.gold, count(BIK_HEALTH),
+        count(BIK_MANA), count(BIK_TP_TOME) + count(BIK_TP_SCROLL));
 }
 
 void Bot::sellAndRepair() {
@@ -183,10 +193,12 @@ void Bot::sellAndRepair() {
         if (i.loc != BIL_INVENTORY || i.page != 0 || i.sellValue <= 0 || i.kind != BIK_OTHER || isQuestItem(i.code)) continue;
         bot_sell_item(npc.id, i.id, 0);
         const uint32_t id = i.id;
-        sold += until([&] {
-            const std::vector<BotItem> now = items();
-            return std::none_of(now.begin(), now.end(), [&](const BotItem& x) { return x.id == id && x.loc == BIL_INVENTORY; });
-        }, 15);
+        sold += until(
+            [&] {
+                const std::vector<BotItem> now = items();
+                return std::none_of(now.begin(), now.end(), [&](const BotItem& x) { return x.id == id && x.loc == BIL_INVENTORY; });
+            },
+            15);
     }
     bot_stats(game, name, &stats);
     if (stats.repairCost > 0 && stats.repairCost <= stats.gold) {
@@ -206,7 +218,8 @@ void Bot::hireOrReviveMercenary() {
     if (stats.gold < (has ? merc.reviveCost : 500)) return;
     const BotMonster npc = openNpc(vendorsOf(act()).mercenaries, HIRE);
     const int gold = stats.gold;
-    if (has) bot_revive_merc(npc.id);
+    if (has)
+        bot_revive_merc(npc.id);
     else {
         BotMercOffer offers[32];
         const int n = bot_merc_offers(game, name, npc.id, offers, 32);
@@ -223,18 +236,32 @@ void Bot::hireOrReviveMercenary() {
 // ---- Gear --------------------------------------------------------------------------------------------------------------------
 
 void Bot::identifyGear() {
+    const auto unknown = [&] {
+        const std::vector<BotItem> held = items();
+        return std::any_of(held.begin(), held.end(),
+                           [](const BotItem& i) { return i.unid && i.slot && i.loc == BIL_INVENTORY && i.page == 0; });
+    };
+    if (unknown() && questState(kQuestCain, kStateCompleted)) {  // Cain does it for free once he is rescued
+        const BotMonster cain = openNpc(vendorsOf(act()).cain, 0);
+        bot_identify_all(cain.id);
+        until([&] { return !unknown(); }, kSecond);
+        closeNpc(cain.id);
+    }
     for (const BotItem& i : items()) {
         if (!i.unid || !i.slot || i.loc != BIL_INVENTORY || i.page != 0) continue;
         const std::vector<BotItem> held = items();
-        const auto reader = std::find_if(held.begin(), held.end(),
-                                         [](const BotItem& x) { return x.loc == BIL_INVENTORY && (x.kind == BIK_ID_SCROLL || (x.kind == BIK_ID_TOME && x.qty > 0)); });
+        const auto reader = std::find_if(held.begin(), held.end(), [](const BotItem& x) {
+            return x.loc == BIL_INVENTORY && (x.kind == BIK_ID_SCROLL || (x.kind == BIK_ID_TOME && x.qty > 0));
+        });
         if (reader == held.end()) return;
         const uint32_t target = i.id, scroll = reader->id;
-        until([&] {
-            for (const BotItem& x : items())
-                if (x.id == target) return !x.unid;
-            return true;
-        }, 2 * kSecond, [&] { bot_use_item_on_item(target, scroll); }, 12);
+        until(
+            [&] {
+                for (const BotItem& x : items())
+                    if (x.id == target) return !x.unid;
+                return true;
+            },
+            2 * kSecond, [&] { bot_use_item_on_item(target, scroll); }, 12);
     }
 }
 
@@ -262,7 +289,8 @@ void Bot::wearBestGear() {
         int body = 0;
         wornScore(*best, &body);
         const auto worn = [&](int at) {
-            const auto it = std::find_if(held.begin(), held.end(), [&](const BotItem& i) { return i.loc == BIL_EQUIPPED && i.bodyLoc == at; });
+            const auto it =
+                std::find_if(held.begin(), held.end(), [&](const BotItem& i) { return i.loc == BIL_EQUIPPED && i.bodyLoc == at; });
             return it == held.end() ? nullptr : &*it;
         };
         refusedGear_.insert(best->id);  // one try each per game
@@ -272,15 +300,18 @@ void Bot::wearBestGear() {
         if (inOther && best->twoHanded) {
             moveToCursor(inOther->id);
             emptyCursor();
-        } else if (inOther && body == OFF_HAND && inOther->twoHanded) continue;
+        } else if (inOther && body == OFF_HAND && inOther->twoHanded)
+            continue;
         say("gear", "wearing %s", best->name[0] ? best->name : best->code);
         moveToCursor(best->id);
         worn(body) ? bot_swap_equipped(best->id, body) : bot_equip(best->id, body);
-        const bool on = until([&] {
-            for (const BotItem& i : items())
-                if (i.id == best->id) return i.loc == BIL_EQUIPPED;
-            return false;
-        }, kSecond);
+        const bool on = until(
+            [&] {
+                for (const BotItem& i : items())
+                    if (i.id == best->id) return i.loc == BIL_EQUIPPED;
+                return false;
+            },
+            kSecond);
         if (!on) say("gear", "refused by the server");
         emptyCursor();
         levelsAt_ = -1000;
@@ -299,12 +330,17 @@ void Bot::loot(int radius) {
             if (refusedLoot_.count(x.id)) continue;
             bool want = isQuestItem(x.code) || x.amount > 0;
             if (!want && backpackSpot(held, x.w, x.h, nullptr, nullptr)) {
-                if (x.kind == BIK_HEALTH || x.kind == BIK_MANA) want = count(x.kind) < 12 && x.tier * 8 >= me.level - 8;
-                else if (x.kind == BIK_REJUV) want = true;
-                else if (x.kind == BIK_TP_SCROLL) want = count(BIK_TP_SCROLL) + count(BIK_TP_TOME) < kScrolls;
-                else if (x.kind == BIK_ID_SCROLL) want = count(BIK_ID_SCROLL) < 3;
+                if (x.kind == BIK_HEALTH || x.kind == BIK_MANA)
+                    want = count(x.kind) < 12 && x.tier * 8 >= me.level - 8;
+                else if (x.kind == BIK_REJUV)
+                    want = true;
+                else if (x.kind == BIK_TP_SCROLL)
+                    want = count(BIK_TP_SCROLL) + count(BIK_TP_TOME) < kScrolls;
+                else if (x.kind == BIK_ID_SCROLL)
+                    want = count(BIK_ID_SCROLL) < 3;
                 else if (x.kind == BIK_OTHER && x.gear.slot)
-                    want = x.quality >= 5 || (x.quality == 4 && x.w * x.h <= 4) || gearScore(build_, x.gear) > wornScore(x.gear, nullptr) + 1;
+                    want =
+                        x.quality >= 5 || (x.quality == 4 && x.w * x.h <= 4) || gearScore(build_, x.gear) > wornScore(x.gear, nullptr) + 1;
             }
             if (want && (!pick || distance(pos(), {x.x, x.y}) < distance(pos(), {pick->x, pick->y}))) pick = &x;
         }
@@ -315,10 +351,12 @@ void Bot::loot(int radius) {
         const std::string what = pick->amount ? std::to_string(pick->amount) + " gold" : pick->name[0] ? pick->name : pick->code;
         const Cell at{pick->x, pick->y};
         if (!walkTo(at, 5, QUIET)) continue;
-        const bool taken = until([&] {
-            const int k = bot_ground_items(game, name, radius + 20, g, 128);
-            return std::none_of(g, g + std::max(k, 0), [&](const BotGroundItem& x) { return x.id == id; });
-        }, 3 * kSecond, [&] { bot_pickup_item(id); });
+        const bool taken = until(
+            [&] {
+                const int k = bot_ground_items(game, name, radius + 20, g, 128);
+                return std::none_of(g, g + std::max(k, 0), [&](const BotGroundItem& x) { return x.id == id; });
+            },
+            3 * kSecond, [&] { bot_pickup_item(id); });
         say("loot", "%s%s", what.c_str(), taken ? "" : ": out of reach");
     }
     if (any) refillBelt();
@@ -332,7 +370,8 @@ void Bot::recoverCorpse() {
         say("town", "taking the gear back from the corpse at (%d,%d)", c.x, c.y);
         const uint32_t id = c.id;
         walkTo({c.x, c.y}, 4, QUIET);
-        until([&] { return bot_player_corpse(game, name, &c) != 1 || c.id != id; }, 5 * kSecond, [&] { bot_interact(BOT_UNIT_PLAYER, id); });
+        until([&] { return bot_player_corpse(game, name, &c) != 1 || c.id != id; }, 5 * kSecond,
+              [&] { bot_interact(BOT_UNIT_PLAYER, id); });
     }
 }
 
@@ -345,39 +384,51 @@ void Bot::drinkQuestPotions() {
 void Bot::townChores() {
     if (!inTown()) return;
     busyInTown_ = true;
-    emptyCursor();
+    // One chore that fails (an NPC out of reach) must not cost the others, or the quest.
+    const auto chore = [&](const char* what, const std::function<void()>& work) {
+        std::string why;
+        try {
+            work();
+        } catch (const Failed& f) { why = f.why; }
+        if (!why.empty()) say("town", "chore skipped (%s): %s", what, why.c_str());
+    };
     bot_stats(game, name, &stats);
-    drinkQuestPotions();
-    identifyGear();
-    wearBestGear();
-    if (me.life < me.maxlife) closeNpc(openNpc(vendorsOf(act()).healer, 0).id);
+    chore("cursor", [&] { emptyCursor(); });
+    chore("quest rewards", [&] { drinkQuestPotions(); });
+    chore("identify", [&] { identifyGear(); });
+    chore("gear", [&] { wearBestGear(); });
+    if (me.life < me.maxlife) chore("heal", [&] { closeNpc(openNpc(vendorsOf(act()).healer, 0).id); });
     const std::vector<BotItem> held = items();
     const bool toSell = std::any_of(held.begin(), held.end(), [](const BotItem& i) {
         return i.loc == BIL_INVENTORY && i.page == 0 && i.sellValue > 0 && i.kind == BIK_OTHER && !isQuestItem(i.code);
     });
-    if (toSell || stats.repairCost > 0) sellAndRepair();
-    buySupplies();
-    hireOrReviveMercenary();
+    if (toSell || stats.repairCost > 0) chore("sell and repair", [&] { sellAndRepair(); });
+    chore("supplies", [&] { buySupplies(); });
+    chore("mercenary", [&] { hireOrReviveMercenary(); });
     lastTripAt_ = frame;
     busyInTown_ = false;
 }
 
 bool Bot::needsTown() {
-    if (busyInTown_ || inTown() || frame - lastTripAt_ < kTripPause) return false;
+    if (busyInTown_ || inTown() || frame - lastTripAt_ < kTripPause / 4) return false;
     if (frame - supplyCheckAt_ < kSecond) return suppliesLow_;
     supplyCheckAt_ = frame;
     const std::vector<BotItem> held = items();
-    const bool dry = count(BIK_HEALTH) + count(BIK_REJUV) == 0 && stats.gold >= 150;
+    const bool dry = count(BIK_HEALTH) + count(BIK_REJUV) == 0;
+    if (dry && me.life * 5 < me.maxlife * 2 && hasFreePortal()) return suppliesLow_ = true;  // the healer asks for nothing
+    if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
     const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold;
     const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr);
-    return suppliesLow_ = (dry || broken || full) && hasFreePortal();
+    return suppliesLow_ = ((dry && stats.gold >= 150) || broken || full) && hasFreePortal();
 }
 
 bool Bot::openPortalHome() {
     if (inTown()) return true;
     emptyCursor();
     const std::vector<BotItem> held = items();
-    const auto usable = [](const BotItem& i) { return i.loc == BIL_INVENTORY && i.page == 0 && (i.kind == BIK_TP_SCROLL || (i.kind == BIK_TP_TOME && i.qty > 0)); };
+    const auto usable = [](const BotItem& i) {
+        return i.loc == BIL_INVENTORY && i.page == 0 && (i.kind == BIK_TP_SCROLL || (i.kind == BIK_TP_TOME && i.qty > 0));
+    };
     const auto scroll = std::find_if(held.begin(), held.end(), usable);
     if (scroll == held.end()) return false;
     BotObject portal = {};

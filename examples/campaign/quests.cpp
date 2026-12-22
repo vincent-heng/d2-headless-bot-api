@@ -88,7 +88,8 @@ void Bot::pickUp(const char* itemCode) {
         return false;
     };
     BotGroundItem item = {};
-    if (!until([&] { return has(itemCode) || lying(&item); }, 8 * kSecond)) throw Failed{std::string("quest item ") + itemCode + " did not drop"};
+    if (!until([&] { return has(itemCode) || lying(&item); }, 8 * kSecond))
+        throw Failed{std::string("quest item ") + itemCode + " did not drop"};
     for (int i = 0; i < 6 && !has(itemCode) && lying(&item); i++) {
         if (hostileWithin(12)) clear(15);
         walkTo({item.x, item.y}, 5);
@@ -108,7 +109,8 @@ void Bot::fetch(int levelId, int objectClass, const char* itemCode) {
 void Bot::useItem(const char* itemCode) {
     BotItem item;
     if (!has(itemCode, &item)) return;
-    if (!until([&] { return !has(itemCode); }, 4 * kSecond, [&] { bot_use_item_at(item.id, me.x, me.y); })) say("quest", "%s was not used up", itemCode);
+    if (!until([&] { return !has(itemCode); }, 4 * kSecond, [&] { bot_use_item_at(item.id, me.x, me.y); }))
+        say("quest", "%s was not used up", itemCode);
 }
 
 void Bot::talk(int npc, int message) {
@@ -287,7 +289,8 @@ bool Bot::actOne(const std::string& quest) {
         kill(kAndariel);
         needGoal(kQuestAndariel);
         loot(25);
-    } else return false;
+    } else
+        return false;
     return true;
 }
 
@@ -305,7 +308,12 @@ void Bot::openDurielsLair() {
     if (!portal() && has("hst", &staff)) {
         reachObject(kObjStaffOrifice);
         // Operated first, with the staff still in the bags; then the staff on the cursor and the packet of its own.
-        until([&] { BotObject now; return findObject(kObjStaffOrifice, &now) && now.mode != 0; }, 5 * kSecond, [&] { bot_interact(BOT_UNIT_OBJECT, orifice.id); });
+        until(
+            [&] {
+                BotObject now;
+                return findObject(kObjStaffOrifice, &now) && now.mode != 0;
+            },
+            5 * kSecond, [&] { bot_interact(BOT_UNIT_OBJECT, orifice.id); });
         moveToCursor(staff.id);
         if (!until([&] { return !has("hst"); }, 6 * kSecond, [&] { bot_staff_in_orifice(orifice.id, staff.id, 3); }))
             throw Failed{"the orifice does not take the staff"};
@@ -360,7 +368,8 @@ bool Bot::actTwo(const std::string& quest) {
         for (int i = 0; i < 3; i++)
             if (tellTheTown()) return true;
         throw Failed{"Jerhyn and Meshif do not credit Duriel's death"};
-    } else return false;
+    } else
+        return false;
     return true;
 }
 
@@ -400,7 +409,8 @@ bool Bot::actThree(const std::string& quest) {
                 BotGroundItem g[128];
                 clearLevel([&] {
                     const int n = bot_ground_items(game, name, 100, g, 128);
-                    return has("qf1") || std::any_of(g, g + std::max(n, 0), [](const BotGroundItem& x) { return std::string(x.code) == "qf1"; });
+                    return has("qf1") ||
+                           std::any_of(g, g + std::max(n, 0), [](const BotGroundItem& x) { return std::string(x.code) == "qf1"; });
                 });
                 pickUp("qf1");
             }
@@ -418,7 +428,8 @@ bool Bot::actThree(const std::string& quest) {
         kill(kMephisto);
         needGoal(kQuestMephisto);
         loot(25);
-    } else return false;
+    } else
+        return false;
     return true;
 }
 
@@ -472,7 +483,8 @@ bool Bot::actFour(const std::string& quest) {
         kill(kDiablo);
         needGoal(kQuestDiablo);
         loot(25);
-    } else return false;
+    } else
+        return false;
     return true;
 }
 
@@ -487,7 +499,8 @@ void Bot::breakPrisons() {
         static BotMonster m[256];
         const int n = bot_monsters(game, name, 100, m, 256);
         for (int i = 0; i < n; i++)
-            if (m[i].type == kPrisonDoor && m[i].life > 0 && m[i].mode != 0 && m[i].mode != 12 && !broken.count(m[i].id)) return door = m[i], true;
+            if (m[i].type == kPrisonDoor && m[i].life > 0 && m[i].mode != 0 && m[i].mode != 12 && !broken.count(m[i].id))
+                return door = m[i], true;
         return false;
     };
     for (int guard = 0; guard < 20 && !freed(); guard++) {
@@ -498,11 +511,14 @@ void Bot::breakPrisons() {
         walkTo({door.x, door.y}, 4);
         const uint32_t id = door.id;
         useLeft(0);
-        until([&] {
-            static BotMonster m[256];
-            const int n = bot_monsters(game, name, 60, m, 256);
-            return std::none_of(m, m + std::max(n, 0), [&](const BotMonster& x) { return x.id == id && x.life > 0 && x.mode != 0 && x.mode != 12; });
-        }, 60 * kSecond, [&] { bot_attack_unit(id); }, 15);
+        until(
+            [&] {
+                static BotMonster m[256];
+                const int n = bot_monsters(game, name, 60, m, 256);
+                return std::none_of(m, m + std::max(n, 0),
+                                    [&](const BotMonster& x) { return x.id == id && x.life > 0 && x.mode != 0 && x.mode != 12; });
+            },
+            60 * kSecond, [&] { bot_attack_unit(id); }, 15);
         broken.insert(id);
         say("quest", "a prison door is down");
     }
@@ -514,7 +530,8 @@ void Bot::surviveThrone() {
     Cell seat;
     const auto portal = [&] { return findObject(kObjWorldstonePortal, nullptr); };
     if (portal() && !findMonster(kBaalOnThrone, &baal)) return;
-    if (!findMonster(kBaalOnThrone, &baal) && !explore([&] { return findMonster(kBaalOnThrone, &baal); }, FIGHT)) throw Failed{"Baal is not on his throne"};
+    if (!findMonster(kBaalOnThrone, &baal) && !explore([&] { return findMonster(kBaalOnThrone, &baal); }, FIGHT))
+        throw Failed{"Baal is not on his throne"};
     seat = {baal.x, baal.y};
     map(level).seen = SeenMap(map(level).grid);
     int quietSince = frame, waves = 0;
@@ -530,8 +547,10 @@ void Bot::surviveThrone() {
             continue;
         }
         fighting = false;
-        if (distance(pos(), seat) > 22) walkTo(seat, 18);
-        else tick();
+        if (distance(pos(), seat) > 22)
+            walkTo(seat, 18);
+        else
+            tick();
         if (frame - quietSince > 40 * kSecond) {  // someone of the last wave is left in a corner
             givenUp_.clear();
             map(level).seen = SeenMap(map(level).grid);
@@ -590,7 +609,9 @@ bool Bot::actFive(const std::string& quest) {
         busyInTown_ = true;  // leaving the summit during the fight would start it over
         const BotObject altar = reachObject(kObjAncientsAltar);
         BotMonster ancient;
-        const auto awake = [&] { return !hostiles.empty() && (findMonster(kTalic, &ancient) || findMonster(kMadawc, &ancient) || findMonster(kKorlic, &ancient)); };
+        const auto awake = [&] {
+            return !hostiles.empty() && (findMonster(kTalic, &ancient) || findMonster(kMadawc, &ancient) || findMonster(kKorlic, &ancient));
+        };
         for (int i = 0; i < 5 && !awake(); i++) {
             bot_interact(BOT_UNIT_OBJECT, altar.id);
             wait(10);
@@ -607,6 +628,7 @@ bool Bot::actFive(const std::string& quest) {
         takePortal(kObjWorldstonePortal, kWorldstoneChamber);
         kill(kBaal);
         needGoal(kQuestBaal);
-    } else return false;
+    } else
+        return false;
     return true;
 }

@@ -20,8 +20,12 @@
 #include "ids.h"
 #include "plan.h"
 
-struct Failed { std::string why; };  // the current game cannot go on: leave it and try again
-struct Died { int level; };          // the character lies dead
+struct Failed {
+    std::string why;
+};  // the current game cannot go on: leave it and try again
+struct Died {
+    int level;
+};  // the character lies dead
 
 const int kSecond = 25;  // game frames: every duration below is in game time, whatever the speed
 
@@ -34,12 +38,12 @@ int runHost(const HostConfig& cfg, const std::function<int()>& bot);  // runs th
 const char* hostGameName();
 const char* hostCharName();
 int hostCharClass();
-void hostTick();                   // gives the server one game frame
-bool hostJoin(uint32_t seed);      // creates a game and enters it with the last save
-bool hostLeave();                  // leaves the game; true when the engine handed the save over, which goes to progressPath
+void hostTick();               // gives the server one game frame
+bool hostJoin(uint32_t seed);  // creates a game and enters it with the last save
+bool hostLeave();              // leaves the game; true when the engine handed the save over, which goes to progressPath
 
 class Bot {
-   public:
+public:
     explicit Bot(const ClassBuild& build) : build_(build) {}
     int play();  // the whole campaign (campaign.cpp); the process exit code
 
@@ -48,15 +52,15 @@ class Bot {
     const char* name = "";
     BotSelf me = {};
     BotStats stats = {};
-    int level = 0;                    // level id the character stands in
-    int frame = 0;                    // game frames played by this process
+    int level = 0;                     // level id the character stands in
+    int frame = 0;                     // game frames played by this process
     std::vector<BotMonster> hostiles;  // living monsters that can be fought, nearest first
     Cell pos() const { return {me.x, me.y}; }
     int act() const { return bot_level_act(level); }
     bool inTown() const { return bot_level_is_town(level) != 0; }
 
     // ---- Time (campaign.cpp) ----
-    void tick();                      // one game frame: refreshes the world, drinks potions; throws Died and Failed
+    void tick();  // one game frame: refreshes the world, drinks potions; throws Died and Failed
     void wait(int frames);
     // Repeats `action` every `every` frames until `done` holds, at most `timeout` frames. Whether it held.
     bool until(const std::function<bool()>& done, int timeout, const std::function<void()>& action = nullptr, int every = kSecond);
@@ -64,9 +68,9 @@ class Bot {
     // ---- Movement (navigate.cpp) ----
     enum WalkFlags { FIGHT = 1, QUIET = 0 };
     bool walkTo(Cell goal, int within, int flags = FIGHT);  // inside the level; false when there is no way
-    void goTo(int targetLevel);       // any level of the act, by waypoints, stairs, borders and quest portals
-    void goHome();                    // to the town of the act, by portal when there is a scroll
-    void takeWaypointOf(int targetLevel);  // goes there and activates its waypoint (at once when it is active)
+    void goTo(int targetLevel);                             // any level of the act, by waypoints, stairs, borders and quest portals
+    void goHome();                                          // to the town of the act, by portal when there is a scroll
+    void takeWaypointOf(int targetLevel);                   // goes there and activates its waypoint (at once when it is active)
     void takePortal(int objectClass, int targetLevel);
     // Walks through the unseen parts of the level until `found` holds. False when everything was seen.
     bool explore(const std::function<bool()>& found, int flags = FIGHT);
@@ -79,16 +83,16 @@ class Bot {
     BotMonster reachMonster(int classId, int within = 4);
     // Operates an object until `done` holds, or, without one, until it changes its mode.
     void useObject(int classId, const std::function<bool()>& done = nullptr, int tries = 10);
-    void pickUp(const char* itemCode);                // a quest item lying in the level; at once when it is held
+    void pickUp(const char* itemCode);  // a quest item lying in the level; at once when it is held
     bool has(const char* itemCode, BotItem* out = nullptr);
-    void useItem(const char* itemCode);               // reads a quest book or scroll
-    void talk(int npc, int message);                  // tells the server the dialogue line `message` of the NPC was shown
+    void useItem(const char* itemCode);  // reads a quest book or scroll
+    void talk(int npc, int message);     // tells the server the dialogue line `message` of the NPC was shown
     // Talks until `done` holds, some times over: NPCs walk away, and a line said too early is ignored by the server.
     void talk(int npc, int message, const std::function<bool()>& done);
     void transmute(const std::vector<const char*>& in, const char* out);  // Horadric Cube recipe
-    void holdWeapon(const char* itemCode);            // a quest weapon into the weapon hand
+    void holdWeapon(const char* itemCode);                                // a quest weapon into the weapon hand
     bool questState(int quest, int state) { return bot_quest_state(game, name, quest, state) == 1; }
-    bool questGoal(int quest);                        // its goal is reached, the reward taken or not
+    bool questGoal(int quest);  // its goal is reached, the reward taken or not
     void travelToAct(int act);
     void runQuest(const Quest& q);
     // One quest that the plan names, per act; false for a key that is not of that act.
@@ -99,26 +103,31 @@ class Bot {
     bool actFive(const std::string& quest);
 
     // ---- Fighting (fight.cpp) ----
-    void clear(int radius);                           // fights until nothing hostile is within the radius
-    void kill(int classId, bool uniqueOnly = false);  // finds one and kills it
+    void clear(int radius);                              // fights until nothing hostile is within the radius
+    void kill(int classId, bool uniqueOnly = false);     // finds one and kills it
     void clearLevel(const std::function<bool()>& done);  // explores and kills everything until `done` holds
     bool hostileWithin(int radius) const { return !hostiles.empty() && distance(pos(), {hostiles[0].x, hostiles[0].y}) <= radius; }
-    void useLeft(int skill);                          // selects a skill for the left button (only when it changes)
+    void useLeft(int skill);  // selects a skill for the left button (only when it changes)
     void useRight(int skill);
 
     // ---- Town and gear (town.cpp) ----
-    void townChores();                                // heal, sell, repair, potions, scrolls, mercenary, gear
-    void townTrip(const char* why);                   // portal to town, chores, back through the portal
-    bool needsTown();                                 // out of potions, broken gear or full bags
-    void loot(int radius);                            // picks up what is worth it
+    void townChores();               // heal, sell, repair, potions, scrolls, mercenary, gear
+    void townTrip(const char* why);  // portal to town, chores, back through the portal
+    bool needsTown();                // out of potions, broken gear or full bags
+    void loot(int radius);           // picks up what is worth it
     void spendPoints();
     void recoverCorpse();
     std::vector<BotItem> items();
 
     void say(const char* topic, const char* format, ...) __attribute__((format(printf, 3, 4)));
 
-   private:
-    struct LevelMap { Grid grid; SeenMap seen; std::vector<BotPreset> presets; bool whole = false; };
+private:
+    struct LevelMap {
+        Grid grid;
+        SeenMap seen;
+        std::vector<BotPreset> presets;
+        bool whole = false;
+    };
 
     // quests.cpp
     void lightCairnStones();
@@ -127,25 +136,25 @@ class Bot {
     void breakPrisons();
     void surviveThrone();
     void fetch(int levelId, int objectClass, const char* itemCode);  // a quest item out of a chest or off an altar
-    void needGoal(int quest);                         // waits for the quest record; Failed when it does not change
+    void needGoal(int quest);                                        // waits for the quest record; Failed when it does not change
 
     // campaign.cpp
     enum GameEnd { WON, PROGRESS, FAILED, NO_GAME };
-    GameEnd playOneGame();                            // one game, one quest
+    GameEnd playOneGame();  // one game, one quest
     void leaveGame(bool dead);
     bool questDone(const Quest& q);
     void drink();
     void beginGame();
-    void look();                                      // refreshes the world
+    void look();  // refreshes the world
     void hunt(int wantedLevel);
 
     // navigate.cpp
     LevelMap& map(int levelId);
-    void see();                                       // merges the loaded rooms into the map of the level
+    void see();  // merges the loaded rooms into the map of the level
     bool follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags);
     void stride(const Grid& grid, const std::vector<Cell>& path);  // one move order along the path
     void unstick(int stuckFrames);
-    void walkInto(int next);                          // through a border or stairs
+    void walkInto(int next);  // through a border or stairs
     void crossBorder(int next);
     void useStairs(Cell near, int next);
     bool levelRect(int levelId, int* x, int* y, int* w, int* h);
@@ -155,8 +164,8 @@ class Bot {
     bool presetSpot(int type, int classId, Cell* out);
 
     // fight.cpp
-    void fight(uint32_t monster);                     // until it is dead or given up
-    bool attack(const BotMonster& target);            // one attack or one step closer; false: no way to it
+    void fight(uint32_t monster);           // until it is dead or given up
+    bool attack(const BotMonster& target);  // one attack or one step closer; false: no way to it
     void castBuffs();
     void raiseSkeletons();
     const std::map<int, int>& skillLevels();
@@ -176,37 +185,38 @@ class Bot {
     void moveToCursor(uint32_t item);
     void emptyCursor();
     void refillBelt();
-    bool hasFreePortal();                             // a scroll or a tome that is not empty
-    int count(int kind);                              // potions of a BotItemKind, or scroll charges, carried
+    bool hasFreePortal();                                      // a scroll or a tome that is not empty
+    int count(int kind);                                       // potions of a BotItemKind, or scroll charges, carried
     double wornScore(const BotItem& candidate, int* bodyLoc);  // of what the candidate would replace, and where
     bool putInBackpack(uint32_t item);
     void drinkQuestPotions();
     void hireOrReviveMercenary();
 
     const ClassBuild build_;
-    int deadline_ = 0;                                // frame at which the current quest attempt gives up
-    std::map<std::string, int> failures_;             // attempts that failed, by quest key
-    std::string until_;                               // BOT_UNTIL: the quest to stop after
-    std::map<int, LevelMap> maps_;                    // of the current game, by level id
-    std::set<std::pair<int, int>> closedLinks_;       // borders the current map does not have
-    std::set<std::pair<int, int>> triedWarps_;        // positions of the stairs that led elsewhere (map reads missing)
+    int deadline_ = 0;                           // frame at which the current quest attempt gives up
+    std::map<std::string, int> failures_;        // attempts that failed, by quest key
+    std::string until_;                          // BOT_UNTIL: the quest to stop after
+    std::map<int, LevelMap> maps_;               // of the current game, by level id
+    std::set<std::pair<int, int>> closedLinks_;  // borders the current map does not have
+    std::set<std::pair<int, int>> triedWarps_;   // positions of the stairs that led elsewhere (map reads missing)
     std::set<int> skippedWaypoints_;
-    std::set<uint32_t> givenUp_;                      // monsters out of reach, until the next game
+    std::set<uint32_t> givenUp_;  // monsters out of reach, until the next game
     std::map<uint32_t, bool> hostileCache_;
-    std::map<int, int> killedClasses_;                // kills of the current game, by monster class
-    std::map<int, std::vector<int>> casts_;           // frames of the last casts, by skill
+    std::map<int, int> killedClasses_;       // kills of the current game, by monster class
+    std::map<int, std::vector<int>> casts_;  // frames of the last casts, by skill
     std::map<int, int> buffAt_;
     std::set<uint32_t> cursed_;
-    std::map<int, int> levels_;                       // usable skill levels, read every second
+    std::map<int, int> levels_;  // usable skill levels, read every second
     int levelsAt_ = -1000, statsAt_ = -1000, seenAt_ = -1000;
     int leftSkill_ = -1, rightSkill_ = -1;
     int healthDrunkAt_ = -1000, manaDrunkAt_ = -1000, mercDrunkAt_ = -1000;
-    int kills_ = 0, deaths_ = 0, games_ = 0, trips_ = 0, lastLevel_ = 0, pointAskedAt_ = -1000, askedSkill_ = -1, askedTimes_ = 0, askedPoints_ = 0;
+    int kills_ = 0, deaths_ = 0, games_ = 0, trips_ = 0, lastLevel_ = 0, pointAskedAt_ = -1000, askedSkill_ = -1, askedTimes_ = 0,
+        askedPoints_ = 0;
     std::vector<int> refusedSkills_;
     std::set<uint32_t> refusedLoot_, refusedGear_;
     int lastTripAt_ = -100000, supplyCheckAt_ = -1000;
     bool suppliesLow_ = false;
-    bool busyInTown_ = false;                         // a town trip is running: no second one inside it
+    bool busyInTown_ = false;  // a town trip is running: no second one inside it
 };
 
 // What main.cpp calls: reads the environment (see docs/CAMPAIGN.md) and plays.

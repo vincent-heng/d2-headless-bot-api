@@ -6,45 +6,135 @@
 #include "ids.h"
 
 namespace {
-struct Link { int a, b; };
+struct Link {
+    int a, b;
+};
 // Levels joined by a border, a passage or stairs.
 const Link kLinks[] = {
     // Act 1
-    {kRogueEncampment, kBloodMoor}, {kBloodMoor, kColdPlains}, {kBloodMoor, kDenOfEvil}, {kColdPlains, kStonyField}, {kColdPlains, kBurialGrounds},
-    {kColdPlains, kCave1}, {kCave1, kCave2}, {kStonyField, kUndergroundPassage1}, {kUndergroundPassage1, kUndergroundPassage2},
-    {kUndergroundPassage1, kDarkWood}, {kDarkWood, kBlackMarsh}, {kBlackMarsh, kTamoeHighland}, {kBlackMarsh, kForgottenTower},
-    {kForgottenTower, kTowerCellar1}, {kTowerCellar1, kTowerCellar2}, {kTowerCellar2, kTowerCellar3}, {kTowerCellar3, kTowerCellar4},
-    {kTowerCellar4, kTowerCellar5}, {kBlackMarsh, kHole1}, {kHole1, kHole2}, {kTamoeHighland, kPit1}, {kPit1, kPit2}, {kBurialGrounds, kCrypt},
-    {kBurialGrounds, kMausoleum}, {kTamoeHighland, kMonasteryGate}, {kMonasteryGate, kOuterCloister}, {kOuterCloister, kBarracks},
-    {kBarracks, kJail1}, {kJail1, kJail2}, {kJail2, kJail3}, {kJail3, kInnerCloister}, {kInnerCloister, kCathedral}, {kCathedral, kCatacombs1},
-    {kCatacombs1, kCatacombs2}, {kCatacombs2, kCatacombs3}, {kCatacombs3, kCatacombs4},
+    {kRogueEncampment, kBloodMoor},
+    {kBloodMoor, kColdPlains},
+    {kBloodMoor, kDenOfEvil},
+    {kColdPlains, kStonyField},
+    {kColdPlains, kBurialGrounds},
+    {kColdPlains, kCave1},
+    {kCave1, kCave2},
+    {kStonyField, kUndergroundPassage1},
+    {kUndergroundPassage1, kUndergroundPassage2},
+    {kUndergroundPassage1, kDarkWood},
+    {kDarkWood, kBlackMarsh},
+    {kBlackMarsh, kTamoeHighland},
+    {kBlackMarsh, kForgottenTower},
+    {kForgottenTower, kTowerCellar1},
+    {kTowerCellar1, kTowerCellar2},
+    {kTowerCellar2, kTowerCellar3},
+    {kTowerCellar3, kTowerCellar4},
+    {kTowerCellar4, kTowerCellar5},
+    {kBlackMarsh, kHole1},
+    {kHole1, kHole2},
+    {kTamoeHighland, kPit1},
+    {kPit1, kPit2},
+    {kBurialGrounds, kCrypt},
+    {kBurialGrounds, kMausoleum},
+    {kTamoeHighland, kMonasteryGate},
+    {kMonasteryGate, kOuterCloister},
+    {kOuterCloister, kBarracks},
+    {kBarracks, kJail1},
+    {kJail1, kJail2},
+    {kJail2, kJail3},
+    {kJail3, kInnerCloister},
+    {kInnerCloister, kCathedral},
+    {kCathedral, kCatacombs1},
+    {kCatacombs1, kCatacombs2},
+    {kCatacombs2, kCatacombs3},
+    {kCatacombs3, kCatacombs4},
     // Act 2
-    {kLutGholein, kRockyWaste}, {kRockyWaste, kDryHills}, {kDryHills, kFarOasis}, {kFarOasis, kLostCity}, {kLostCity, kValleyOfSnakes},
-    {kLutGholein, kSewers1}, {kSewers1, kSewers2}, {kSewers2, kSewers3}, {kLutGholein, kHarem1}, {kHarem1, kHarem2}, {kHarem2, kPalaceCellar1},
-    {kPalaceCellar1, kPalaceCellar2}, {kPalaceCellar2, kPalaceCellar3}, {kRockyWaste, kStonyTomb1}, {kStonyTomb1, kStonyTomb2},
-    {kDryHills, kHallsOfTheDead1}, {kHallsOfTheDead1, kHallsOfTheDead2}, {kHallsOfTheDead2, kHallsOfTheDead3}, {kFarOasis, kMaggotLair1},
-    {kMaggotLair1, kMaggotLair2}, {kMaggotLair2, kMaggotLair3}, {kLostCity, kAncientTunnels}, {kValleyOfSnakes, kClawViper1},
-    {kClawViper1, kClawViper2}, {kCanyonOfTheMagi, 66}, {kCanyonOfTheMagi, 67}, {kCanyonOfTheMagi, 68}, {kCanyonOfTheMagi, 69},
-    {kCanyonOfTheMagi, 70}, {kCanyonOfTheMagi, 71}, {kCanyonOfTheMagi, 72},
+    {kLutGholein, kRockyWaste},
+    {kRockyWaste, kDryHills},
+    {kDryHills, kFarOasis},
+    {kFarOasis, kLostCity},
+    {kLostCity, kValleyOfSnakes},
+    {kLutGholein, kSewers1},
+    {kSewers1, kSewers2},
+    {kSewers2, kSewers3},
+    {kLutGholein, kHarem1},
+    {kHarem1, kHarem2},
+    {kHarem2, kPalaceCellar1},
+    {kPalaceCellar1, kPalaceCellar2},
+    {kPalaceCellar2, kPalaceCellar3},
+    {kRockyWaste, kStonyTomb1},
+    {kStonyTomb1, kStonyTomb2},
+    {kDryHills, kHallsOfTheDead1},
+    {kHallsOfTheDead1, kHallsOfTheDead2},
+    {kHallsOfTheDead2, kHallsOfTheDead3},
+    {kFarOasis, kMaggotLair1},
+    {kMaggotLair1, kMaggotLair2},
+    {kMaggotLair2, kMaggotLair3},
+    {kLostCity, kAncientTunnels},
+    {kValleyOfSnakes, kClawViper1},
+    {kClawViper1, kClawViper2},
+    {kCanyonOfTheMagi, 66},
+    {kCanyonOfTheMagi, 67},
+    {kCanyonOfTheMagi, 68},
+    {kCanyonOfTheMagi, 69},
+    {kCanyonOfTheMagi, 70},
+    {kCanyonOfTheMagi, 71},
+    {kCanyonOfTheMagi, 72},
     // Act 3. The Spider Forest meets the Flayer Jungle in some games only (route's `closed`).
-    {kKurastDocks, kSpiderForest}, {kSpiderForest, kGreatMarsh}, {kGreatMarsh, kFlayerJungle}, {kSpiderForest, kFlayerJungle},
-    {kFlayerJungle, kLowerKurast}, {kLowerKurast, kKurastBazaar}, {kKurastBazaar, kUpperKurast}, {kUpperKurast, kKurastCauseway},
-    {kKurastCauseway, kTravincal}, {kSpiderForest, kArachnidLair}, {kSpiderForest, kSpiderCavern}, {kFlayerJungle, kSwampyPit1},
-    {kSwampyPit1, kSwampyPit2}, {kSwampyPit2, kSwampyPit3}, {kFlayerJungle, kFlayerDungeon1}, {kFlayerDungeon1, kFlayerDungeon2},
-    {kFlayerDungeon2, kFlayerDungeon3}, {kKurastBazaar, kKurastSewers1}, {kUpperKurast, kKurastSewers1}, {kKurastSewers1, kKurastSewers2},
-    {kKurastBazaar, kRuinedTemple}, {kTravincal, kDurance1}, {kDurance1, kDurance2}, {kDurance2, kDurance3},
+    {kKurastDocks, kSpiderForest},
+    {kSpiderForest, kGreatMarsh},
+    {kGreatMarsh, kFlayerJungle},
+    {kSpiderForest, kFlayerJungle},
+    {kFlayerJungle, kLowerKurast},
+    {kLowerKurast, kKurastBazaar},
+    {kKurastBazaar, kUpperKurast},
+    {kUpperKurast, kKurastCauseway},
+    {kKurastCauseway, kTravincal},
+    {kSpiderForest, kArachnidLair},
+    {kSpiderForest, kSpiderCavern},
+    {kFlayerJungle, kSwampyPit1},
+    {kSwampyPit1, kSwampyPit2},
+    {kSwampyPit2, kSwampyPit3},
+    {kFlayerJungle, kFlayerDungeon1},
+    {kFlayerDungeon1, kFlayerDungeon2},
+    {kFlayerDungeon2, kFlayerDungeon3},
+    {kKurastBazaar, kKurastSewers1},
+    {kUpperKurast, kKurastSewers1},
+    {kKurastSewers1, kKurastSewers2},
+    {kKurastBazaar, kRuinedTemple},
+    {kTravincal, kDurance1},
+    {kDurance1, kDurance2},
+    {kDurance2, kDurance3},
     // Act 4
-    {kPandemoniumFortress, kOuterSteppes}, {kOuterSteppes, kPlainsOfDespair}, {kPlainsOfDespair, kCityOfTheDamned},
-    {kCityOfTheDamned, kRiverOfFlame}, {kRiverOfFlame, kChaosSanctuary},
+    {kPandemoniumFortress, kOuterSteppes},
+    {kOuterSteppes, kPlainsOfDespair},
+    {kPlainsOfDespair, kCityOfTheDamned},
+    {kCityOfTheDamned, kRiverOfFlame},
+    {kRiverOfFlame, kChaosSanctuary},
     // Act 5
-    {kHarrogath, kBloodyFoothills}, {kBloodyFoothills, kFrigidHighlands}, {kFrigidHighlands, kArreatPlateau}, {kArreatPlateau, kCrystallinePassage},
-    {kCrystallinePassage, kFrozenRiver}, {kCrystallinePassage, kGlacialTrail}, {kGlacialTrail, kDrifterCavern}, {kGlacialTrail, kFrozenTundra},
-    {kFrozenTundra, kAncientsWay}, {kAncientsWay, kIcyCellar}, {kAncientsWay, kArreatSummit}, {kArreatSummit, kWorldstoneKeep1},
-    {kWorldstoneKeep1, kWorldstoneKeep2}, {kWorldstoneKeep2, kWorldstoneKeep3}, {kWorldstoneKeep3, kThroneOfDestruction},
-    {kNihlathaksTemple, kHallsOfAnguish}, {kHallsOfAnguish, kHallsOfPain}, {kHallsOfPain, kHallsOfVaught},
+    {kHarrogath, kBloodyFoothills},
+    {kBloodyFoothills, kFrigidHighlands},
+    {kFrigidHighlands, kArreatPlateau},
+    {kArreatPlateau, kCrystallinePassage},
+    {kCrystallinePassage, kFrozenRiver},
+    {kCrystallinePassage, kGlacialTrail},
+    {kGlacialTrail, kDrifterCavern},
+    {kGlacialTrail, kFrozenTundra},
+    {kFrozenTundra, kAncientsWay},
+    {kAncientsWay, kIcyCellar},
+    {kAncientsWay, kArreatSummit},
+    {kArreatSummit, kWorldstoneKeep1},
+    {kWorldstoneKeep1, kWorldstoneKeep2},
+    {kWorldstoneKeep2, kWorldstoneKeep3},
+    {kWorldstoneKeep3, kThroneOfDestruction},
+    {kNihlathaksTemple, kHallsOfAnguish},
+    {kHallsOfAnguish, kHallsOfPain},
+    {kHallsOfPain, kHallsOfVaught},
 };
 // One-way portals that stand in a level once their quest opened them.
-const struct { int from, to, object; } kPortals[] = {
+const struct {
+    int from, to, object;
+} kPortals[] = {
     {kStonyField, kTristram, kObjPermanentPortal},
     {kPalaceCellar3, kArcaneSanctuary, kObjArcanePortal},
     {kArcaneSanctuary, kCanyonOfTheMagi, kObjPermanentPortal},
@@ -60,7 +150,10 @@ int townOf(int act) {
 }
 
 std::vector<Hop> route(int from, int to, const std::function<bool(int)>& hasWaypoint, const std::function<bool(int, int)>& closed) {
-    struct Prev { int cost, from; Hop hop; };
+    struct Prev {
+        int cost, from;
+        Hop hop;
+    };
     std::map<int, Prev> best;
     typedef std::pair<int, int> Entry;  // cost, level
     std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
@@ -130,12 +223,15 @@ const Quest* nextQuest(int currentAct, const std::function<bool(const Quest&)>& 
 }
 
 int huntingGround(int act, int charLevel) {
-    static const struct { int act, from, level; } grounds[] = {
-        {1, 1, kBloodMoor}, {1, 3, kColdPlains}, {1, 6, kStonyField}, {1, 9, kDarkWood}, {1, 11, kBlackMarsh}, {1, 13, kJail1}, {1, 15, kCatacombs2},
-        {2, 1, kRockyWaste}, {2, 18, kDryHills}, {2, 20, kFarOasis}, {2, 22, kLostCity},
-        {3, 1, kSpiderForest}, {3, 24, kFlayerJungle}, {3, 25, kKurastBazaar},
-        {4, 1, kOuterSteppes}, {4, 28, kCityOfTheDamned}, {4, 29, kRiverOfFlame},
-        {5, 1, kBloodyFoothills}, {5, 29, kFrigidHighlands}, {5, 31, kCrystallinePassage}, {5, 33, kWorldstoneKeep2},
+    static const struct {
+        int act, from, level;
+    } grounds[] = {
+        {1, 1, kBloodMoor},        {1, 3, kColdPlains},      {1, 6, kStonyField},       {1, 9, kDarkWood},
+        {1, 11, kBlackMarsh},      {1, 13, kJail1},          {1, 15, kCatacombs2},      {2, 1, kRockyWaste},
+        {2, 18, kDryHills},        {2, 20, kFarOasis},       {2, 22, kLostCity},        {3, 1, kSpiderForest},
+        {3, 24, kFlayerJungle},    {3, 25, kKurastBazaar},   {4, 1, kOuterSteppes},     {4, 28, kCityOfTheDamned},
+        {4, 29, kRiverOfFlame},    {5, 1, kBloodyFoothills}, {5, 29, kFrigidHighlands}, {5, 31, kCrystallinePassage},
+        {5, 33, kWorldstoneKeep2},
     };
     int best = 0;
     for (const auto& g : grounds)

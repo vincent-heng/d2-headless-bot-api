@@ -20,8 +20,8 @@ bool Bot::isHostile(const BotMonster& m) {
     if (known != hostileCache_.end()) return known->second;
     BotMonsterInfo info;
     if (!bot_monster_info(game, name, m.id, &info)) return false;
-    const bool scenery = m.type == kBarricade1 || m.type == kBarricade2 || m.type == kBarricade3 || m.type == kBarricade4 || m.type == kPrisonDoor ||
-                         m.type == kBaalOnThrone;
+    const bool scenery = m.type == kBarricade1 || m.type == kBarricade2 || m.type == kBarricade3 || m.type == kBarricade4 ||
+                         m.type == kPrisonDoor || m.type == kBaalOnThrone;
     return hostileCache_[m.id] = info.alignment == 0 && !info.npc && !scenery;
 }
 
@@ -54,8 +54,10 @@ int Bot::castsWithin(int skill, int seconds) const {
 // Uses a skill on a unit, or on a place when there is no target, and waits for the end of the animation.
 void Bot::cast(int skill, bool left, const BotMonster* target, Cell at) {
     left ? useLeft(skill) : useRight(skill);
-    if (target) left ? bot_left_skill_on_unit(BOT_UNIT_MONSTER, target->id) : bot_right_skill_on_unit(BOT_UNIT_MONSTER, target->id);
-    else left ? bot_left_skill_at(at.x, at.y) : bot_right_skill_at(at.x, at.y);
+    if (target)
+        left ? bot_left_skill_on_unit(BOT_UNIT_MONSTER, target->id) : bot_right_skill_on_unit(BOT_UNIT_MONSTER, target->id);
+    else
+        left ? bot_left_skill_at(at.x, at.y) : bot_right_skill_at(at.x, at.y);
     std::vector<int>& log = casts_[skill];
     log.push_back(frame);
     if (log.size() > 20) log.erase(log.begin());
@@ -129,8 +131,10 @@ bool Bot::attack(const BotMonster& target) {
             return true;
         }
     }
-    if (a) cast(a->skill, a->leftHand, a->onGround ? nullptr : &target, at);
-    else cast(0, true, &target, at);
+    if (a)
+        cast(a->skill, a->leftHand, a->onGround ? nullptr : &target, at);
+    else
+        cast(0, true, &target, at);
     return true;
 }
 
@@ -148,7 +152,8 @@ void Bot::fight(uint32_t id) {
         }
         const BotMonster target = *it;
         if (target.life < lowest) lowest = target.life, hurtAt = frame;
-        if (first && build_.curse && target.typeFlags & 0x0e && skillLevels().count(build_.curse) && cursed_.insert(id).second && stats.mana > 10)
+        if (first && build_.curse && target.typeFlags & 0x0e && skillLevels().count(build_.curse) && cursed_.insert(id).second &&
+            stats.mana > 10)
             cast(build_.curse, false, &target, {});
         first = false;
         if (needsTown()) {
@@ -158,7 +163,8 @@ void Bot::fight(uint32_t id) {
         castBuffs();
         raiseSkeletons();
         if (!attack(target) || frame - hurtAt > kGiveUpSeconds * kSecond) {
-            say("fight", "giving up on monster %u (class %d, life %d, %.0f cells away)", id, target.type, target.life, distance(pos(), {target.x, target.y}));
+            say("fight", "giving up on monster %u (class %d, life %d, %.0f cells away)", id, target.type, target.life,
+                distance(pos(), {target.x, target.y}));
             givenUp_.insert(id);
             tick();
             return;
@@ -207,11 +213,12 @@ void Bot::kill(int classId, bool uniqueOnly) {
         if (!uniqueOnly && killedClasses_[classId] > before) break;
         Cell spot;
         if (!inView() && presetSpot(BOT_UNIT_MONSTER, classId, &spot)) walkTo(spot, 10);
-        if (!inView() && !explore(inView)) throw Failed{"monster class " + std::to_string(classId) + " not found in level " + std::to_string(level)};
-        if (!boss.id) break;       // killed on the way
+        if (!inView() && !explore(inView))
+            throw Failed{"monster class " + std::to_string(classId) + " not found in level " + std::to_string(level)};
+        if (!boss.id) break;  // killed on the way
         if (dead(boss)) break;
         if (guard % 20 == 0) say("fight", "class %d at (%d,%d), life %d/%d", classId, boss.x, boss.y, boss.life, boss.maxlife);
-        givenUp_.erase(boss.id);   // a quest target is never given up on
+        givenUp_.erase(boss.id);  // a quest target is never given up on
         hostileCache_[boss.id] = true;
         if (distance(pos(), {boss.x, boss.y}) > 20) walkTo({boss.x, boss.y}, 14);
         tick();

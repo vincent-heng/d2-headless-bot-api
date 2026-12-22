@@ -30,8 +30,8 @@ void Bot::say(const char* topic, const char* format, ...) {
     vsnprintf(text, sizeof text, format, args);
     va_end(args);
     const int s = frame / kSecond;
-    printf("[%02d:%02d:%02d game %d act %d level %d clvl %d life %d/%d] %s: %s\n", s / 3600, s / 60 % 60, s % 60, games_, act(), level, me.level, me.life, me.maxlife,
-           topic, text);
+    printf("[%02d:%02d:%02d game %d act %d level %d clvl %d life %d/%d] %s: %s\n", s / 3600, s / 60 % 60, s % 60, games_, act(), level,
+           me.level, me.life, me.maxlife, topic, text);
     fflush(stdout);
 }
 
@@ -53,7 +53,8 @@ void Bot::look() {
     hostiles.clear();
     for (int i = 0; i < n; i++)
         if (m[i].life > 0 && m[i].mode != 0 && m[i].mode != 12 && !givenUp_.count(m[i].id) && isHostile(m[i])) hostiles.push_back(m[i]);
-    std::sort(hostiles.begin(), hostiles.end(), [&](const BotMonster& a, const BotMonster& b) { return distance(pos(), {a.x, a.y}) < distance(pos(), {b.x, b.y}); });
+    std::sort(hostiles.begin(), hostiles.end(),
+              [&](const BotMonster& a, const BotMonster& b) { return distance(pos(), {a.x, a.y}) < distance(pos(), {b.x, b.y}); });
 }
 
 void Bot::tick() {
@@ -75,6 +76,7 @@ void Bot::tick() {
     if (me.level != lastLevel_) {
         if (lastLevel_) say("level", "character level %d", me.level);
         lastLevel_ = me.level;
+        refusedSkills_.clear();  // a new level may be what was missing
     }
 }
 
@@ -125,8 +127,9 @@ void Bot::drink() {
 void Bot::spendPoints() {
     if (frame - pointAskedAt_ < kSecond || (!stats.statPoints && !stats.skillPoints)) return;
     pointAskedAt_ = frame;
-    if (me.level != lastLevel_) refusedSkills_.clear();
-    const int stat = nextStat(build_.stats, [&](StatId s) { return s == STR ? stats.str : s == DEX ? stats.dex : s == VIT ? stats.vit : stats.ene; });
+    const int stat = nextStat(build_.stats, [&](StatId s) {
+        return s == STR ? stats.str : s == DEX ? stats.dex : s == VIT ? stats.vit : stats.ene;
+    });
     if (stats.statPoints && stat >= 0) bot_stat_points(stat, 1), pointAskedAt_ = frame - kSecond + 5;
     if (!stats.skillPoints) return;
     BotSkill s[128];
@@ -214,11 +217,13 @@ Bot::GameEnd Bot::playOneGame() {
         const Quest* q = nextQuest(act(), done, skip);
         if (q) key = q->key;
         std::string state;
-        for (const Quest& x : questPlan()) state += std::string(state.empty() ? "" : " ") + (questDone(x) ? "+" : skip(x) ? "x" : "-") + x.key;
+        for (const Quest& x : questPlan())
+            state += std::string(state.empty() ? "" : " ") + (questDone(x) ? "+" : skip(x) ? "x" : "-") + x.key;
         say("plan", "seed %u, quests %s", seed, state.c_str());
         const std::vector<Quest>& plan = questPlan();
         const auto last = std::find_if(plan.begin(), plan.end(), [&](const Quest& x) { return until_ == x.key; });
-        if (!q || (last != plan.end() && questDone(*last))) end = WON;
+        if (!q || (last != plan.end() && questDone(*last)))
+            end = WON;
         else {
             townChores();
             if (q->act > act()) travelToAct(q->act), townChores();
@@ -233,9 +238,7 @@ Bot::GameEnd Bot::playOneGame() {
                 failures_.erase(key);
             }
         }
-    } catch (const Failed& f) {
-        end = FAILED, why = f.why;
-    } catch (const Died& d) {
+    } catch (const Failed& f) { end = FAILED, why = f.why; } catch (const Died& d) {
         end = FAILED, dead = true, why = "died in level " + std::to_string(d.level);
     }
     if (end == FAILED) {
@@ -249,13 +252,6 @@ Bot::GameEnd Bot::playOneGame() {
 
 int Bot::play() {
     until_ = env("BOT_UNTIL", "");
-    const std::vector<Quest>& plan = questPlan();
-    if (!until_.empty() && std::none_of(plan.begin(), plan.end(), [&](const Quest& q) { return until_ == q.key; })) {
-        fprintf(stderr, "BOT_UNTIL=%s is not a quest; they are:", until_.c_str());
-        for (const Quest& q : plan) fprintf(stderr, " %s", q.key);
-        fprintf(stderr, "\n");
-        return 2;
-    }
     const double hours = atof(env("BOT_HOURS", "0"));
     const time_t start = time(nullptr);
     for (int refusals = 0;;) {
@@ -265,7 +261,8 @@ int Bot::play() {
             return 0;
         }
         refusals = end == NO_GAME ? refusals + 1 : 0;
-        const auto worst = std::max_element(failures_.begin(), failures_.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+        const auto worst =
+            std::max_element(failures_.begin(), failures_.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
         if (refusals >= 5 || (worst != failures_.end() && worst->second >= kGiveUpAfter)) {
             printf("[campaign] giving up: %s\n", refusals ? "no game could be joined" : ("too many failures of " + worst->first).c_str());
             return 1;
@@ -288,6 +285,14 @@ int campaignMain(const ClassBuild& build) {
     cfg.pumpMs = atoi(env("BOT_PUMP_MS", "0"));
     if (cfg.dataDir.empty()) {
         fprintf(stderr, "set D2_MPQ_DIR to your own Diablo II 1.14d folder (the MPQ files)\n");
+        return 2;
+    }
+    const std::string until = env("BOT_UNTIL", "");
+    const std::vector<Quest>& plan = questPlan();
+    if (!until.empty() && std::none_of(plan.begin(), plan.end(), [&](const Quest& q) { return until == q.key; })) {
+        fprintf(stderr, "BOT_UNTIL=%s is not a quest; they are:", until.c_str());
+        for (const Quest& q : plan) fprintf(stderr, " %s", q.key);
+        fprintf(stderr, "\n");
         return 2;
     }
     static Bot* bot = new Bot(build);  // never destroyed: the server may stop while the bot's stack is still inside a verb

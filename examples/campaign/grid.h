@@ -12,7 +12,7 @@ double distance(Cell a, Cell b);
 
 // Cells as bot_collision and bot_level_map write them: 0 unknown, 1 blocked, 2 free. Positions are engine coordinates.
 class Grid {
-   public:
+public:
     Grid() = default;
     Grid(int x0, int y0, int w, int h) : x0_(x0), y0_(y0), w_(w), h_(h), cells_((size_t)w * h, 0) {}
 
@@ -39,7 +39,7 @@ class Grid {
     int width() const { return w_; }
     int height() const { return h_; }
 
-   private:
+private:
     size_t index(Cell c) const { return (size_t)(c.y - y0_) * w_ + (c.x - x0_); }
     int x0_ = 0, y0_ = 0, w_ = 0, h_ = 0;
     std::vector<uint8_t> cells_;
@@ -50,14 +50,14 @@ Cell nextStride(const Grid& g, Cell from, const std::vector<Cell>& path, int rea
 
 // Which parts of a level were looked at, in blocks of kBlock x kBlock cells. Drives the exploration.
 class SeenMap {
-   public:
+public:
     static const int kBlock = 10;
     SeenMap() = default;
     explicit SeenMap(const Grid& g);
     void look(Cell from, int radius);  // every block whose centre is within the radius counts as seen
     bool seen(Cell c) const;
 
-   private:
+private:
     int x0_ = 0, y0_ = 0, w_ = 0, h_ = 0;
     std::vector<uint8_t> seen_;
 };

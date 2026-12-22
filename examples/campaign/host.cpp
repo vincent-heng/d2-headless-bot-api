@@ -65,7 +65,9 @@ void drain() {
     }
     while (off < H.in.size()) {
         int size = 0;
-        if (!D2Net::Game::Server::GetIncomingPacketSizeFromTableAndVariableSize((char*)H.in.data() + off, H.in.size() - off, &size) || size <= 0) break;
+        if (!D2Net::Game::Server::GetIncomingPacketSizeFromTableAndVariableSize((char*)H.in.data() + off, H.in.size() - off, &size) ||
+            size <= 0)
+            break;
         if ((size_t)size > H.in.size() - off) break;
         off += (size_t)size;
     }
@@ -98,7 +100,8 @@ void botMain() {
 int32_t resumeBot() {
     if (H.loadPending) {
         H.loadPending = false;
-        if (rd_character_deliver(H.server, H.loadRequest, H.save.data(), (uint32_t)H.save.size()) != RD_OK) printf("[host] the server refused the character\n");
+        if (rd_character_deliver(H.server, H.loadRequest, H.save.data(), (uint32_t)H.save.size()) != RD_OK)
+            printf("[host] the server refused the character\n");
     }
     drain();
     if (!H.finished) swapcontext(&H.serverSide, &H.botSide);
@@ -221,7 +224,8 @@ bool hostLeave() {
 int runHost(const HostConfig& cfg, const std::function<int()>& bot) {
     H.cfg = cfg;
     H.bot = bot;
-    if (loadSave(cfg.progressPath)) printf("[host] resuming from %s\n", cfg.progressPath.c_str());
+    if (loadSave(cfg.progressPath))
+        printf("[host] resuming from %s\n", cfg.progressPath.c_str());
     else if (!loadSave(cfg.savePath)) {
         fprintf(stderr, "%s is not a readable .d2s save\n", cfg.savePath.c_str());
         return 2;

@@ -10,11 +10,11 @@
 #include "bot.h"
 
 namespace {
-const int kStride = 14;          // cells per move order
+const int kStride = 14;  // cells per move order
 const int kTeleportStride = 25;
 const int kTeleportSkill = 54;
-const int kSight = 30;           // what counts as looked at when exploring
-const int kMaxObjects = 256;     // Tristram alone lists more than 48
+const int kSight = 30;        // what counts as looked at when exploring
+const int kMaxObjects = 256;  // Tristram alone lists more than 48
 const int kFightOnTheWay = 14;
 }  // namespace
 
@@ -33,7 +33,8 @@ Bot::LevelMap& Bot::map(int levelId) {
     if (known != maps_.end()) return known->second;
     LevelMap m;
     int x = 0, y = 0, w = 0, h = 0;
-    if (!levelRect(levelId, &x, &y, &w, &h)) throw Failed{"no rectangle for level " + std::to_string(levelId) + " (" + bot_status_name(bot_last_error()) + ")"};
+    if (!levelRect(levelId, &x, &y, &w, &h))
+        throw Failed{"no rectangle for level " + std::to_string(levelId) + " (" + bot_status_name(bot_last_error()) + ")"};
     m.grid = Grid(x, y, w, h);
     const char* wanted = getenv("BOT_MAP");
     if (!wanted || atoi(wanted) != 0) {
@@ -46,8 +47,8 @@ Bot::LevelMap& Bot::map(int levelId) {
         }
     }
     m.seen = SeenMap(m.grid);
-    say("map", "level %d: %d x %d cells at (%d,%d), %s, %zu fixed units", levelId, w, h, x, y, m.whole ? "whole layout read" : "to be discovered on foot",
-        m.presets.size());
+    say("map", "level %d: %d x %d cells at (%d,%d), %s, %zu fixed units", levelId, w, h, x, y,
+        m.whole ? "whole layout read" : "to be discovered on foot", m.presets.size());
     return maps_[levelId] = m;
 }
 
@@ -75,7 +76,8 @@ bool Bot::presetSpot(int type, int classId, Cell* out) {
 void Bot::stride(const Grid& grid, const std::vector<Cell>& path) {
     const auto& levels = skillLevels();
     const auto teleport = levels.find(kTeleportSkill);
-    if (build_.teleport && !inTown() && teleport != levels.end() && teleport->second > 0 && path.size() > 8 && stats.mana * 2 > stats.maxmana) {
+    if (build_.teleport && !inTown() && teleport != levels.end() && teleport->second > 0 && path.size() > 8 &&
+        stats.mana * 2 > stats.maxmana) {
         const Cell to = path[std::min(path.size(), (size_t)kTeleportStride) - 1];
         useRight(kTeleportSkill);
         bot_right_skill_at(to.x, to.y);
@@ -102,7 +104,8 @@ void Bot::unstick(int stuckFrames) {
     static BotMonster m[64];
     const int k = bot_monsters(game, name, 7, m, 64);
     for (int i = 0; i < k; i++)
-        if (m[i].life > 0 && (m[i].type == kBarricade1 || m[i].type == kBarricade2 || m[i].type == kBarricade3 || m[i].type == kBarricade4)) {
+        if (m[i].life > 0 &&
+            (m[i].type == kBarricade1 || m[i].type == kBarricade2 || m[i].type == kBarricade3 || m[i].type == kBarricade4)) {
             useLeft(0);
             bot_attack_unit(m[i].id);
             wait(kSecond);
@@ -155,9 +158,12 @@ bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::f
         path.erase(path.begin(), path.begin() + at);
         stride(grid, path);
         if (path.size() <= 1) plannedAt = -1000;
-        if (distance(pos(), last) >= 2) last = pos(), movedAt = frame;
-        else if (still > 20 * kSecond) return false;
-        else if (still > kSecond) unstick(still);
+        if (distance(pos(), last) >= 2)
+            last = pos(), movedAt = frame;
+        else if (still > 20 * kSecond)
+            return false;
+        else if (still > kSecond)
+            unstick(still);
     }
     return true;
 }
@@ -172,12 +178,14 @@ bool Bot::walkTo(Cell goal, int within, int flags) {
     // The way may go through parts not seen yet: explore until one shows up.
     int lookedAt = frame;
     const int here = level;
-    const bool way = explore([&] {
-        if (there() || level != here) return true;
-        if (frame - lookedAt < 2 * kSecond) return false;
-        lookedAt = frame;
-        return !m.grid.path(pos(), near, true).empty();
-    }, flags);
+    const bool way = explore(
+        [&] {
+            if (there() || level != here) return true;
+            if (frame - lookedAt < 2 * kSecond) return false;
+            lookedAt = frame;
+            return !m.grid.path(pos(), near, true).empty();
+        },
+        flags);
     return way && level == here && (there() || follow(m.grid, near, there, flags));
 }
 
@@ -231,12 +239,19 @@ void Bot::goTo(int targetLevel) {
         }
         const Hop hop = hops.front();
         const int from = level;
-        if (++tries[{from, hop.to}] > 5) throw Failed{"level " + std::to_string(hop.to) + " cannot be reached from level " + std::to_string(from)};
+        if (++tries[{from, hop.to}] > 5)
+            throw Failed{"level " + std::to_string(hop.to) + " cannot be reached from level " + std::to_string(from)};
         say("travel", "level %d to %d: %zu hops, now %s to %d", from, targetLevel, hops.size(),
-            hop.kind == HOP_WAYPOINT ? "waypoint" : hop.kind == HOP_PORTAL ? "portal" : "on foot", hop.to);
-        if (hop.kind == HOP_WAYPOINT) rideWaypoint(hop.to);
-        else if (hop.kind == HOP_PORTAL) takePortal(hop.object, hop.to);
-        else walkInto(hop.to);
+            hop.kind == HOP_WAYPOINT ? "waypoint"
+            : hop.kind == HOP_PORTAL ? "portal"
+                                     : "on foot",
+            hop.to);
+        if (hop.kind == HOP_WAYPOINT)
+            rideWaypoint(hop.to);
+        else if (hop.kind == HOP_PORTAL)
+            takePortal(hop.object, hop.to);
+        else
+            walkInto(hop.to);
     }
 }
 
@@ -289,7 +304,8 @@ void Bot::walkInto(int next) {
     const int n = bot_level_exits(game, name, level, exits, 32);
     const BotLevelExit* best = nullptr;
     for (int i = 0; i < n; i++)
-        if (exits[i].toLevel == next && (!best || distance(pos(), {exits[i].x, exits[i].y}) < distance(pos(), {best->x, best->y}))) best = &exits[i];
+        if (exits[i].toLevel == next && (!best || distance(pos(), {exits[i].x, exits[i].y}) < distance(pos(), {best->x, best->y})))
+            best = &exits[i];
     if (best && best->hasWarp) return useStairs({best->x, best->y}, next);
     crossBorder(next);
 }
@@ -302,7 +318,9 @@ void Bot::useStairs(Cell near, int next) {
     const int n = bot_warp_units(game, name, 60, w, 32);
     const BotObject* stairs = nullptr;
     for (int i = 0; i < n; i++)
-        if (distance({w[i].x, w[i].y}, near) <= 25 && (!stairs || distance({w[i].x, w[i].y}, near) < distance({stairs->x, stairs->y}, near))) stairs = &w[i];
+        if (distance({w[i].x, w[i].y}, near) <= 25 &&
+            (!stairs || distance({w[i].x, w[i].y}, near) < distance({stairs->x, stairs->y}, near)))
+            stairs = &w[i];
     if (!stairs) {
         say("travel", "no stairs in view near (%d,%d) in level %d (%d in view)", near.x, near.y, from, n);
         wait(kSecond);
@@ -321,7 +339,8 @@ void Bot::crossBorder(int next) {
         const bool apart = bx > ax + aw + 5 || ax > bx + bw + 5 || by > ay + ah + 5 || ay > by + bh + 5;
         if (!apart) {
             const LevelMap& there = map(next);
-            Grid both(std::min(ax, bx), std::min(ay, by), std::max(ax + aw, bx + bw) - std::min(ax, bx), std::max(ay + ah, by + bh) - std::min(ay, by));
+            Grid both(std::min(ax, bx), std::min(ay, by), std::max(ax + aw, bx + bw) - std::min(ax, bx),
+                      std::max(ay + ah, by + bh) - std::min(ay, by));
             both.merge(map(from).grid);
             both.merge(there.grid);
             const bool overlap = bx < ax + aw && ax < bx + bw && by < ay + ah && ay < by + bh;
@@ -329,10 +348,12 @@ void Bot::crossBorder(int next) {
             // the next level's own rooms count.
             const Grid mine = map(from).grid;
             const auto inside = [&](Cell c) {
-                return c.x >= bx + 3 && c.y >= by + 3 && c.x < bx + bw - 3 && c.y < by + bh - 3 && (!overlap || (there.grid.roomy(c) && mine.at(c) == 0));
+                return c.x >= bx + 3 && c.y >= by + 3 && c.x < bx + bw - 3 && c.y < by + bh - 3 &&
+                       (!overlap || (there.grid.roomy(c) && mine.at(c) == 0));
             };
             if (follow(both, inside, [&] { return level == next; }, FIGHT) || level != from) return;
-            if (there.whole) say("travel", "no way over the border from level %d to %d on the map", from, next);
+            if (there.whole)
+                say("travel", "no way over the border from level %d to %d on the map", from, next);
             else {  // not seen yet: look around here, the border shows up
                 explore([&] { return level != from || !both.path(pos(), inside, true).empty(); });
                 return;
