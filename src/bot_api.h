@@ -239,6 +239,52 @@ int bot_level_warps(const char* gameName, const char* charName, int levelId, int
  * player are loaded. w and h must be > 0. */
 int bot_collision(const char* gameName, const char* charName, int x0, int y0, int w, int h, uint8_t* out);
 
+/* ---- Whole-level map ----------------------------------------------------------------------- */
+
+/* The reads above only see the rooms loaded around the player. These read the layout the engine generated for a whole
+ * level of the player's act, walked or not: what a player with a revealed map knows. Coordinates are engine
+ * coordinates. levelId must be the player's level or one the act already knows (the levels next to it): the calls
+ * return 0 (or -1) with BOT_NO_DATA for another one. Not exercised in a run yet: see docs/API_NOTES.md. */
+
+/* Facts of a level from the game's own tables, Normal difficulty. No game needed, only the game data loaded. */
+typedef struct BotLevelInfo {
+    int waypoint;     /* waypoint number (bot_waypoint_active), -1 for a level without waypoint */
+    int monsterLevel; /* level of its ordinary monsters, 0 in a town */
+} BotLevelInfo;
+int bot_level_info(int levelId, BotLevelInfo* out);
+/* Rectangle of a level. Rooms may cover only a part of it. */
+int bot_level_rect(const char* gameName, const char* charName, int levelId, int* x, int* y, int* w, int* h);
+/* Collision cells of a level in the rectangle (x0, y0, w, h), as bot_collision (0 no room, 1 blocked, 2 free), whether or
+ * not the rooms are loaded. Objects (doors, chests) and monsters of rooms never visited do not count as obstacles.
+ * Slow (it builds every room of the level once): call it once per level and keep the result. */
+int bot_level_map(const char* gameName, const char* charName, int levelId, int x0, int y0, int w, int h, uint8_t* out);
+
+typedef struct BotLevelExit {
+    int toLevel; /* level it leads to */
+    int x, y;    /* the warp tile when its room was built (after bot_level_map), else the centre of its room */
+    int hasWarp; /* 1: a warp unit to interact with (bot_warp_units); 0: walk through */
+    int warpClass; /* class id of that warp unit: tells two stairs of one room apart. -1 without a warp */
+} BotLevelExit;
+/* Exits of a level by warp or passage. A border to a level that this one names as its neighbour is listed once, with
+ * hasWarp 0. For levels that touch without naming each other, compare their rectangles. Count, -1 on error. */
+int bot_level_exits(const char* gameName, const char* charName, int levelId, BotLevelExit* out, int cap);
+/* Position of the waypoint of a level: exact once its room was built, else the centre of the room. */
+int bot_level_waypoint(const char* gameName, const char* charName, int levelId, int* x, int* y);
+
+/* A unit the map places at a fixed spot (quest objects, bosses, warps), present or not yet spawned. type is
+ * BOT_UNIT_MONSTER, _OBJECT, _ITEM or _WARP. A monster classId past the last MonStats.txt row names a super unique
+ * or a random group, and an object classId of BOT_OBJECT_CLASSES or more a random object. */
+typedef struct BotPreset { int type, classId, x, y; } BotPreset;
+/* Complete after bot_level_map of the level. Count, -1 on error. */
+int bot_level_presets(const char* gameName, const char* charName, int levelId, BotPreset* out, int cap);
+/* Level id (66 to 72) of the tomb of this game that takes the Horadric Staff, -1 before Act 2 was entered. */
+int bot_staff_tomb(const char* gameName, const char* charName);
+
+/* Objects.txt facts of an object class: is it a waypoint, is it a door (bot_objects mode 0 = closed). */
+#define BOT_OBJECT_CLASSES 573
+int bot_object_is_waypoint(int classId);
+int bot_object_is_door(int classId);
+
 /* ---- Objects ------------------------------------------------------------------------------- */
 
 typedef struct BotObject {
@@ -276,7 +322,10 @@ int bot_warp_dest(const char* gameName, const char* charName, uint32_t warpId);
 /* ---- Town: vendors, gambling (server thread) ----------------------------------------------- */
 
 /* One item an NPC offers. price = gold the server charges for one purchase (buy, or gamble for bot_gamble_items). */
-typedef struct BotStoreItem { uint32_t id; char code[5]; int kind; int tier; int price; int qty; } BotStoreItem;
+typedef struct BotStoreItem {
+    uint32_t id; char code[5]; int kind; int tier; int price; int qty;
+    BotItem gear;     /* equipment reads of the item (BotItem equipment fields); bot_gamble_items leaves them 0 */
+} BotStoreItem;
 /* Items of the NPC whose trade window is open (filled after the trade menu, packet 0x38 action 1). Count, -1 if the NPC is not near. */
 int bot_store_items(const char* gameName, const char* charName, uint32_t npcGuid, BotStoreItem* out, int cap);
 /* GUID of the NPC the player is interacting with (the server's own record, SUnit::GetInteractedNpc), 0 if none, -1 if not in game.

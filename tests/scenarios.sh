@@ -10,7 +10,11 @@ mkdir -p "$ROOT/build/scenarios"
 : > "$LOG"
 export SCENARIO_SENT_LOG=$LOG
 NAMES=("$@")
-[ ${#NAMES[@]} -gt 0 ] || mapfile -t NAMES < <(ls "$ROOT/examples/scenarios" | sed -n 's/\.cpp$//p')
+if [ ${#NAMES[@]} -eq 0 ]; then
+  NAMES=("$ROOT"/examples/scenarios/*.cpp)
+  NAMES=("${NAMES[@]##*/}")
+  NAMES=("${NAMES[@]%.cpp}")
+fi
 FAILED=()
 PORT=${BOT_PORT:-4123}
 for n in "${NAMES[@]}"; do
@@ -18,7 +22,7 @@ for n in "${NAMES[@]}"; do
   BOT_PORT=$PORT "$ROOT/scripts/run_scenario.sh" "$n" "${CLASS:-Barbarian}" "${SEED:-12345}" > "$ROOT/build/scenarios/$n.log" 2>&1
   rc=$?
   grep -E "^\[(check|scenario)\]" "$ROOT/build/scenarios/$n.log"
-  [ $rc -eq 0 ] || FAILED+=("$n")
+  [ "$rc" -eq 0 ] || FAILED+=("$n")
   PORT=$((PORT + 1))   # a fresh port: the previous server's socket may still be in TIME_WAIT
 done
 echo "=== failed scenarios: ${FAILED[*]:-none}"
