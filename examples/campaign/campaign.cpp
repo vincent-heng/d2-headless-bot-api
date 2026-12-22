@@ -225,9 +225,11 @@ bool Bot::earnForBoss() {
         return ground != 0;
     };
     if (!nextGround()) return false;
-    deadline_ = std::max(deadline_, frame + 60 * 60 * kSecond);
+    // Earning may take hours of game time, and the fight still needs its own afterwards: the count of trips is the limit.
+    const auto moreTime = [&] { deadline_ = std::max(deadline_, frame + 90 * 60 * kSecond); };
     for (int trip = 0; trip < 8; trip++) {
         std::string why;
+        moreTime();
         homeBelow_ = 55;
         try {
             goTo(ground);
@@ -241,6 +243,7 @@ bool Bot::earnForBoss() {
         const bool rich = stats.gold >= wanted;
         townChores();
         const int scrolls = count(BIK_TP_TOME) + count(BIK_TP_SCROLL);
+        moreTime();
         if (scrolls >= 8 || (rich && scrolls >= 2)) return true;
         if (!cleared) continue;
         emptied_.insert(ground);
