@@ -250,6 +250,14 @@ bool Bot::explore(const std::function<bool()>& found, int flags) {
     return found();
 }
 
+// Explores what was not seen yet, then the whole level once more: what is looked for may have come since.
+bool Bot::search(const std::function<bool()>& found) {
+    if (explore(found)) return true;
+    const int here = level;
+    map(here).seen = SeenMap(map(here).grid);
+    return explore(found) && level == here;
+}
+
 // ---- Between levels -----------------------------------------------------------------------------------------------------
 
 bool Bot::hasWaypoint(int levelId) {

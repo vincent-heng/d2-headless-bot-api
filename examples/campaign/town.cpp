@@ -476,13 +476,17 @@ void Bot::townChores() {
 }
 
 bool Bot::needsTown() {
-    if (busyInTown_ || inTown() || frame - lastTripAt_ < kTripPause / 12) return false;
+    if (busyInTown_ || inTown() || frame - lastTripAt_ < kTripPause / 40) return false;
     if (frame - supplyCheckAt_ < kSecond / 3) return suppliesLow_;
     supplyCheckAt_ = frame;
     const std::vector<BotItem> held = items();
     const bool dry = count(BIK_HEALTH) + count(BIK_REJUV) == 0;
     // The healer asks for nothing. With potions left the retreat starts later: they need a moment to work.
-    if (me.life * 100 < me.maxlife * (dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
+    // The big ones of each act hit harder than that.
+    const bool boss = std::any_of(hostiles.begin(), hostiles.end(), [](const BotMonster& m) {
+        return m.type == kAndariel || m.type == kDuriel || m.type == kMephisto || m.type == kDiablo || m.type == kBaal;
+    });
+    if (me.life * 100 < me.maxlife * (boss ? 50 : dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
     if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
     const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold;
     const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr) && hasLootToSell(held);
@@ -525,7 +529,9 @@ void Bot::townTrip(const char* why) {
         return;
     }
     trips_++;
+    const Cell arrival = pos();
     townChores();
+    walkTo(arrival, 12);  // the portal is near there
     const BotObject back = reachObject(kObjTownPortal, 4);
     if (!until([&] { return level == from; }, 10 * kSecond, [&] { bot_interact(BOT_UNIT_OBJECT, back.id); }))
         throw Failed{"the town portal does not lead back to level " + std::to_string(from)};

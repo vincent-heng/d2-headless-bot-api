@@ -75,6 +75,8 @@ public:
     // Walks through the unseen parts of the level until `found` holds. False when everything was seen.
     bool explore(const std::function<bool()>& found, int flags = FIGHT);
 
+    bool search(const std::function<bool()>& found);  // the same, and all of the level again when that found nothing
+
     // ---- Finding and using things (quests.cpp) ----
     bool findObject(int classId, BotObject* out);
     bool findMonster(int classId, BotMonster* out);  // NPCs too; dead ones too (life 0)
@@ -204,6 +206,7 @@ private:
     std::set<std::pair<int, int>> closedLinks_;  // borders the current map does not have
     std::set<std::pair<int, int>> triedWarps_;   // positions of the stairs that led elsewhere (map reads missing)
     std::set<int> skippedWaypoints_;
+    std::map<int, Cell> lastSeenAt_;  // town folk of the current game and act, by class
     std::set<uint32_t> givenUp_;  // monsters out of reach, until the next game
     std::map<uint32_t, bool> hostileCache_;
     std::map<int, int> killedClasses_;       // kills of the current game, by monster class

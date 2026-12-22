@@ -178,6 +178,7 @@ void Bot::beginGame() {
     name = hostCharName();
     level = 0;
     maps_.clear();
+    lastSeenAt_.clear();
     closedLinks_.clear();
     triedWarps_.clear();
     skippedWaypoints_.clear();
@@ -236,7 +237,12 @@ Bot::GameEnd Bot::playOneGame() {
             end = WON;
         else {
             townChores();
-            if (q->act > act()) travelToAct(q->act), townChores();
+            if (q->act > act()) {  // the new act starts in a new game: the town folk do not answer in the one that travelled
+                const int next = act() + 1;
+                travelToAct(next);
+                leaveGame(false);
+                return PROGRESS;
+            }
             // Beaten by a quest several times: come back stronger.
             const int wanted = q->minLevel + (q->required ? failures_[key] / 3 : 0);
             if (me.level < wanted) hunt(wanted);

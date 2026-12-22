@@ -26,6 +26,7 @@ bool Bot::findMonster(int classId, BotMonster* out) {
     for (int i = 0; i < n; i++)
         if (m[i].type == classId && (!best || distance(pos(), {m[i].x, m[i].y}) < distance(pos(), {best->x, best->y}))) best = &m[i];
     if (best && out) *out = *best;
+    if (best && inTown()) lastSeenAt_[classId] = {best->x, best->y};
     return best != nullptr;
 }
 
@@ -33,7 +34,7 @@ BotObject Bot::reachObject(int classId, int within) {
     BotObject o = {};
     Cell spot;
     if (!findObject(classId, &o) && presetSpot(BOT_UNIT_OBJECT, classId, &spot)) walkTo(spot, 10);
-    if (!findObject(classId, &o) && !explore([&] { return findObject(classId, &o); }))
+    if (!findObject(classId, &o) && !search([&] { return findObject(classId, &o); }))
         throw Failed{"object class " + std::to_string(classId) + " not found in level " + std::to_string(level)};
     // Altars and portals are often blocked cells with little room around: close is good enough, the server walks the rest.
     for (const int range : {within, within + 4, within + 10})
@@ -45,7 +46,10 @@ BotMonster Bot::reachMonster(int classId, int within) {
     BotMonster m = {};
     Cell spot;
     if (!findMonster(classId, &m) && presetSpot(BOT_UNIT_MONSTER, classId, &spot)) walkTo(spot, 15);
-    if (!findMonster(classId, &m) && !explore([&] { return findMonster(classId, &m); }))
+    // Town folk stroll about, and some move house as the story goes on: where they were last is only a first guess.
+    const auto last = lastSeenAt_.find(classId);
+    if (!findMonster(classId, &m) && last != lastSeenAt_.end()) walkTo(last->second, 15);
+    if (!findMonster(classId, &m) && !search([&] { return findMonster(classId, &m); }))
         throw Failed{"NPC " + std::to_string(classId) + " not found in level " + std::to_string(level)};
     for (int i = 0; i < 4 && distance(pos(), {m.x, m.y}) > within; i++) {
         walkTo({m.x, m.y}, within);
@@ -211,6 +215,7 @@ void Bot::travelToAct(int target) {
         if (from == 4) sail(kTyraelAct4, 0);
         if (!moved()) throw Failed{"act " + std::to_string(from + 1) + " was not reached"};
         maps_.clear();
+        lastSeenAt_.clear();
         wait(2 * kSecond);
     }
 }
@@ -402,8 +407,10 @@ bool Bot::actThree(const std::string& quest) {
             talk(kHratli, 571);
             if (!has("g33")) {
                 goTo(kFlayerJungle);
-                useObject(kObjGidbinnAltar);  // its guardians appear and must die before the blade drops
-                clear(25);
+                useObject(kObjGidbinnAltar);
+                BotMonster chief;  // comes some seconds later, with a pack: the blade drops from him
+                until([&] { return findMonster(kGidbinnChief, &chief); }, 20 * kSecond);
+                kill(kGidbinnChief, true);
                 pickUp("g33");
             }
             goHome();
@@ -414,6 +421,11 @@ bool Bot::actThree(const std::string& quest) {
     } else if (quest == "khalim") {
         if (!has("qf2")) {
             fetch(kSpiderCavern, kObjEyeChest, "qey");
+            if (!has("qhr")) {
+                goTo(kKurastSewers1);
+                useObject(kObjSewerLever);  // opens the stairs down
+                wait(3 * kSecond);
+            }
             fetch(kKurastSewers2, kObjHeartChest, "qhr");
             fetch(kFlayerDungeon3, kObjBrainChest, "qbr");
             if (!has("qf1")) {
