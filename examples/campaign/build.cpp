@@ -52,7 +52,7 @@ double gearScore(const ClassBuild& b, const BotItem& it) {
     if (isQuestItem(it.code)) return 0;  // the quests put them on by hand
     const BotAffix& a = it.af;
     double s = 1 + 40 * a.allSkills + 30 * a.classSkills + 0.8 * a.life + 0.4 * a.mana + 0.9 * (a.str + a.dex) + 1.2 * a.vit + 0.5 * a.ene +
-               0.5 * (a.resFire + a.resCold + a.resLight) + 0.3 * a.resPois + 0.8 * a.frw + 0.5 * a.fhr + 2 * a.lifeLeech +
+               0.9 * (a.resFire + a.resCold + a.resLight) + 0.3 * a.resPois + 0.8 * a.frw + 0.5 * a.fhr + 2 * a.lifeLeech +
                2 * a.manaLeech + 0.03 * a.gf + 0.05 * a.mf;
     for (int i = 0; i < a.nSkills; i++)
         for (const Attack& at : b.attacks)

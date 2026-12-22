@@ -105,7 +105,7 @@ void Bot::drink() {
     const int life = me.maxlife ? 100 * me.life / me.maxlife : 100, mana = stats.maxmana ? 100 * stats.mana / stats.maxmana : 100;
     if (life < 35 && frame - healthDrunkAt_ > kSecond) {
         if (drinkFromBelt(BIK_REJUV, BIK_HEALTH)) healthDrunkAt_ = frame;
-    } else if (life < (bossNear() ? 75 : 60) && frame - healthDrunkAt_ > (bossNear() ? 1 : 3) * kSecond) {
+    } else if (life < (inDanger() ? 75 : 60) && frame - healthDrunkAt_ > (inDanger() ? 1 : 3) * kSecond) {
         if (drinkFromBelt(BIK_HEALTH, BIK_REJUV)) healthDrunkAt_ = frame;
     }
     if (mana < 25 && frame - manaDrunkAt_ > 5 * kSecond && drinkFromBelt(BIK_MANA, BIK_MANA)) manaDrunkAt_ = frame;
@@ -190,7 +190,7 @@ void Bot::earnGold() {
 
 // Too weak and too poor for this act: the one before gives levels and gold with less danger.
 void Bot::train() {
-    const int kSavings = 5000, ground = huntingGround(act(), std::max(1, me.level - setback_));
+    const int kSavings = 3000, ground = huntingGround(act(), std::max(1, me.level - setback_));
     say("plan", "training in level %d up to character level %d and %d gold", ground, trainTo_, kSavings);
     const auto ready = [&] { return me.level >= trainTo_ && stats.gold + stats.goldBank >= kSavings; };
     if (!ready()) {
@@ -230,7 +230,7 @@ void Bot::beginGame() {
     leftSkill_ = rightSkill_ = -1;
     busyInTown_ = suppliesLow_ = shopped_ = avoidFights_ = false;
     homeBelow_ = 0;
-    lastTripAt_ = frame - 100000;
+    lastTripAt_ = lastRetreatAt_ = frame - 100000;
     deadline_ = frame + kQuestSeconds * kSecond;
     look();
 }
@@ -298,6 +298,17 @@ Bot::GameEnd Bot::playOneGame() {
             }
             if (broke) {
                 earnGold();
+                leaveGame(false);
+                return PROGRESS;
+            }
+            // The last boss of an act takes many trips to town, and each one costs a scroll and potions.
+            const bool big = q->required && (q->act >= 4 || key == "mephisto");
+            if (big && (stats.gold + stats.goldBank < 2000 || count(BIK_TP_TOME) + count(BIK_TP_SCROLL) < 4)) {
+                const int ground = huntingGround(act(), std::max(1, me.level - 1 - setback_));
+                say("plan", "saving up for %s in level %d", q->key, ground);
+                goTo(ground);
+                clearLevel([&] { return stats.gold + stats.goldBank >= 4000; });
+                goHome();
                 leaveGame(false);
                 return PROGRESS;
             }

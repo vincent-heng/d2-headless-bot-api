@@ -28,7 +28,14 @@ Exit codes: 0 finished, 1 gave up (40 failures of one quest, or no game could be
 
 ## How it plays
 
-One game per quest. A game starts in town: gear back from the corpse, identify, wear, sell, repair, potions, mercenary. Then the bot takes the first quest of the plan that is not done, hunts first if the character's level is too low for it, plays its steps and leaves the game. The save holds the quest record, the items and the waypoints, so a death or a crash costs one attempt. A failed quest is tried again in a new game with another map: a quest the next act does not need is skipped after three failures, and for the others the bot comes back one level stronger every third failure.
+One game per quest. A game starts in town: gear back from the corpse, identify, wear, sell, repair, potions, mercenary. Then the bot takes the first quest of the plan that is not done, hunts first if the character's level is too low for it, plays its steps and leaves the game. The save holds the quest record, the items and the waypoints, so a death or a crash costs one attempt. A failed quest is tried again in a new game with another map: a quest the next act does not need is skipped after three failures, and for the others the bot comes back one level stronger every second failure.
+
+What keeps a character alive, learned from the runs:
+
+- **Retreat, do not die.** A death costs gold and leaves the gear on a corpse; the healer in town is free. The bot opens a town portal when its life is low, or falls fast, and goes back in healed. The big bosses fall over many such trips, so they start with enough scrolls, potions and gold, and an attempt that runs out of scrolls is broken off alive.
+- **Gold goes in the stash**, with only pocket money and the price of a repair kept in the purse.
+- **Broken gear is worse than none**: a weapon at 0 durability blocks the skills that need it. The weapon is repaired first when the gold does not cover everything.
+- **Step back when beaten.** Several deaths in a row send the bot to easier grounds, then to the act before (by waypoint) until it has a level and some gold more. Without any gold it fights next to a town and walks home to heal.
 
 | File in `examples/campaign/` | Contents |
 | :-- | :-- |

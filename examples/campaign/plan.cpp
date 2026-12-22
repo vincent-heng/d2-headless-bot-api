@@ -202,16 +202,16 @@ const std::vector<Quest>& questPlan() {
         {"lamesen", 3, kQuestLamEsen, 22, false, true},
         {"gidbinn", 3, kQuestGidbinn, 23, false, true},
         {"khalim", 3, kQuestKhalim, 23, true, false},
-        {"mephisto", 3, kQuestMephisto, 27, true, false},
+        {"mephisto", 3, kQuestMephisto, 26, true, false},
         {"izual", 4, kQuestIzual, 27, false, true},
         {"hellforge", 4, kQuestHellforge, 28, false, true},
-        {"diablo", 4, kQuestDiablo, 29, true, false},
-        {"shenk", 5, kQuestShenk, 29, false, false},
-        {"barbarians", 5, kQuestBarbarians, 29, false, true},
-        {"anya", 5, kQuestAnya, 29, false, true},
-        {"nihlathak", 5, kQuestNihlathak, 30, false, false},
-        {"ancients", 5, kQuestAncients, 30, true, false},
-        {"baal", 5, kQuestBaal, 31, true, false},
+        {"diablo", 4, kQuestDiablo, 31, true, false},
+        {"shenk", 5, kQuestShenk, 31, false, false},
+        {"barbarians", 5, kQuestBarbarians, 31, false, true},
+        {"anya", 5, kQuestAnya, 31, false, true},
+        {"nihlathak", 5, kQuestNihlathak, 32, false, false},
+        {"ancients", 5, kQuestAncients, 32, true, false},
+        {"baal", 5, kQuestBaal, 33, true, false},
     };
     return plan;
 }
@@ -226,12 +226,11 @@ int huntingGround(int act, int charLevel) {
     static const struct {
         int act, from, level;
     } grounds[] = {
-        {1, 1, kBloodMoor},        {1, 3, kColdPlains},      {1, 6, kStonyField},       {1, 9, kDarkWood},
-        {1, 11, kBlackMarsh},      {1, 13, kJail1},          {1, 15, kCatacombs2},      {2, 1, kRockyWaste},
-        {2, 18, kDryHills},        {2, 20, kFarOasis},       {2, 22, kLostCity},        {3, 1, kSpiderForest},
-        {3, 24, kFlayerJungle},    {3, 25, kKurastBazaar},   {4, 1, kOuterSteppes},     {4, 28, kCityOfTheDamned},
-        {4, 29, kRiverOfFlame},    {5, 1, kBloodyFoothills}, {5, 29, kFrigidHighlands}, {5, 31, kCrystallinePassage},
-        {5, 33, kWorldstoneKeep2},
+        {1, 1, kBloodMoor}, {1, 3, kColdPlains}, {1, 6, kStonyField}, {1, 9, kDarkWood}, {1, 11, kBlackMarsh}, {1, 13, kJail1}, {1, 15, kCatacombs2},
+        {2, 1, kRockyWaste}, {2, 18, kDryHills}, {2, 20, kFarOasis}, {2, 22, kLostCity},
+        {3, 1, kSpiderForest}, {3, 24, kFlayerJungle}, {3, 25, kKurastBazaar}, {3, 26, kDurance2},
+        {4, 1, kOuterSteppes}, {4, 28, kCityOfTheDamned}, {4, 29, kRiverOfFlame},
+        {5, 1, kBloodyFoothills}, {5, 29, kFrigidHighlands}, {5, 31, kCrystallinePassage}, {5, 33, kWorldstoneKeep2},
     };
     int best = 0;
     for (const auto& g : grounds)

@@ -310,9 +310,9 @@ void Bot::hireOrReviveMercenary() {
 }
 
 // A death costs a share of the gold carried and leaves the rest on the ground: only pocket money stays out of the stash.
-void Bot::bankGold() {
-    const int kPocket = 1500 + stats.repairCost, kWithdraw = 6000;
-    const bool deposit = stats.gold > 2 * kPocket, withdraw = stats.gold < kPocket && stats.goldBank > 0;
+void Bot::bankGold(bool shopping) {
+    const int kPocket = 1500 + stats.repairCost, kWithdraw = shopping ? me.level * 10000 - stats.gold : 6000;  // the purse holds 10000 per level
+    const bool deposit = !shopping && stats.gold > 2 * kPocket, withdraw = shopping || (stats.gold < kPocket && stats.goldBank > 0);
     if (!deposit && !withdraw) return;
     const uint32_t id = reachObject(kObjStash).id;
     bot_interact(BOT_UNIT_OBJECT, id);
@@ -489,7 +489,10 @@ void Bot::townChores() {
     };
     bot_stats(game, name, &stats);
     chore("cursor", [&] { emptyCursor(); });
-    if (stats.gold < 1500 + stats.repairCost) chore("stash", [&] { bankGold(); });
+    if (!shopped_ && stats.goldBank > 8000)
+        chore("stash", [&] { bankGold(true); });  // savings are for the smith's best
+    else if (stats.gold < 1500 + stats.repairCost)
+        chore("stash", [&] { bankGold(); });
     chore("quest rewards", [&] { drinkQuestPotions(); });
     chore("identify", [&] { identifyGear(); });
     chore("gear", [&] { wearBestGear(); });
@@ -512,7 +515,7 @@ bool Bot::needsTown() {
     const bool dry = count(BIK_HEALTH) + count(BIK_REJUV) == 0;
     // The healer asks for nothing. With potions left the retreat starts later: they need a moment to work.
     // The big ones of each act hit harder than that.
-    if (me.life * 100 < me.maxlife * (bossNear() ? 55 : dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
+    if (me.life * 100 < me.maxlife * (inDanger() ? 55 : dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
     // At this rate the next two seconds are the last ones: opening the portal takes one of them.
     const int losing = std::max(lifeLost_, lifeBefore_ - me.life);
     if (me.life * 100 < me.maxlife * 65 && me.life < 2 * losing && hasFreePortal()) return suppliesLow_ = true;
@@ -526,6 +529,10 @@ bool Bot::bossNear() const {
     return std::any_of(hostiles.begin(), hostiles.end(), [](const BotMonster& m) {
         return m.type == kAndariel || m.type == kDuriel || m.type == kMephisto || m.type == kDiablo || m.type == kBaal;
     });
+}
+
+bool Bot::inDanger() const {
+    return bossNear() || inDangerAt(level);
 }
 
 // Opens the way home before it is needed: next to a boss there is no time to read a scroll.
@@ -581,6 +588,12 @@ void Bot::townTrip(const char* why) {
     trips_++;
     const Cell arrival = pos();
     townChores();
+    // A death costs gold, going home does not: without a way back out of the next fight this attempt is over.
+    if (!hasFreePortal() && !homeBelow_) throw Failed{"out of town portals"};
+    // Right back into a pack that just won: walk there from the waypoint instead.
+    const bool again = std::string(why) == "in a fight" && frame - lastRetreatAt_ < 60 * kSecond && inDangerAt(from);
+    lastRetreatAt_ = frame;
+    if (again) return goTo(from);
     walkTo(arrival, 12);  // the portal is near there
     const BotObject back = reachObject(kObjTownPortal, 4);
     if (!until([&] { return level == from; }, 10 * kSecond, [&] { bot_interact(BOT_UNIT_OBJECT, back.id); }))

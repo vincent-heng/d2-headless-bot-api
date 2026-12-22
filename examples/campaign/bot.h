@@ -188,7 +188,7 @@ private:
     void sellAndRepair();
     bool buyGear(uint32_t smith);
     void buySupplies();
-    void bankGold();
+    void bankGold(bool shopping = false);
     void identifyGear();
     void wearBestGear();
     void moveToCursor(uint32_t item);
@@ -197,6 +197,8 @@ private:
     void refillBelt();
     bool hasFreePortal();
     bool bossNear() const;  // one of the five act bosses is in view
+    static bool inDangerAt(int l) { return l == kChaosSanctuary || l == kThroneOfDestruction || l == kArreatSummit; }
+    bool inDanger() const;  // that, or a place whose packs hit nearly as hard
     void readyPortal();                                      // a scroll or a tome that is not empty
     int count(int kind);                                       // potions of a BotItemKind, or scroll charges, carried
     double wornScore(const BotItem& candidate, int* bodyLoc);  // of what the candidate would replace, and where
@@ -232,7 +234,7 @@ private:
     int setback_ = 0;  // character levels the hunting grounds are taken down by, after deaths
     std::map<int, int> unhurt_;  // monster classes nothing did any harm to, although they stood next to the character
     bool suppliesLow_ = false;
-    int portalReadyAt_ = -1000;
+    int portalReadyAt_ = -1000, lastRetreatAt_ = -100000;
     int homeBelow_ = 0;    // percent of life under which a fight is broken off for a walk home, 0 when not
     bool avoidFights_ = false;  // on that walk
     int trainTo_ = 0;  // back in an earlier act until this level, 0 when not
