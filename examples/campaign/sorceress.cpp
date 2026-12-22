@@ -19,7 +19,7 @@ ClassBuild sorceressBuild() {
         Teleport = 54,
         FireMastery = 61
     };
-    b.stats = {{VIT, 25}, {ENE, 45}, {STR, 25}, {VIT, 60}, {ENE, 70}, {STR, 45}, {VIT, 300}};
+    b.stats = {{VIT, 25}, {ENE, 45}, {STR, 25}, {VIT, 60}, {ENE, 70}, {STR, 45}, {VIT, 110}, {ENE, 110}, {VIT, 300}};
     b.skills = {{FireBolt, 4},    {Warmth, 1},   {FrozenArmor, 1}, {IceBolt, 1},      {StaticField, 1},
                 {Telekinesis, 1}, {IceBlast, 1}, {FireBall, 6},    {Teleport, 1},     {FireBall, 12},
                 {FireMastery, 4}, {IceBlast, 4}, {FireBall, 20},   {FireMastery, 20}, {FireBolt, 20}};

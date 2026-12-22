@@ -60,7 +60,7 @@ double gearScore(const ClassBuild& b, const BotItem& it) {
     if (it.slot == 4) {
         if (!b.weapons.empty() && std::find(b.weapons.begin(), b.weapons.end(), it.code) == b.weapons.end()) return 0;
         if (it.wclass != BOT_WEAPON_MELEE && b.weapons.empty()) return 0;  // a bow or a throwing weapon needs its own skills
-        if (it.twoHanded && b.shield) s *= 0.7;                            // it costs the shield
+        if (it.twoHanded && b.shield && b.caster) s *= 0.7;                // a fighter gains more from the damage than from a shield
         s += (b.caster ? 0.2 : 4.0) * (it.minDmg + it.maxDmg) / 2 + (b.caster ? 0.5 * a.fcr : 0.8 * a.ias);
     } else {
         if (it.slot == 5 && !b.shield) return 0;

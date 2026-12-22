@@ -17,7 +17,7 @@ ClassBuild assassinBuild() {
         LightningSentry = 271,
         DeathSentry = 276
     };
-    b.stats = {{VIT, 35}, {ENE, 35}, {STR, 30}, {VIT, 65}, {ENE, 50}, {STR, 50}, {DEX, 35}, {VIT, 300}};
+    b.stats = {{VIT, 35}, {ENE, 35}, {STR, 30}, {VIT, 65}, {ENE, 50}, {STR, 50}, {DEX, 35}, {VIT, 110}, {ENE, 90}, {VIT, 300}};
     b.skills = {{FireBlast, 5}, {ShockWeb, 1},         {ClawMastery, 1}, {BurstOfSpeed, 1},     {WakeOfFire, 8},  {ChargedBoltSentry, 1},
                 {Fade, 1},      {LightningSentry, 10}, {DeathSentry, 1}, {LightningSentry, 20}, {WakeOfFire, 20}, {FireBlast, 20}};
     b.attacks = {{LightningSentry, LIGHTNING, 14, 20, true, 3, 10},

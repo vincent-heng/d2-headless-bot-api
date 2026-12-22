@@ -213,6 +213,12 @@ void Bot::buySupplies() {
     if (!hasFreePortal()) buy(BIK_TP_SCROLL, 1);
     const std::vector<BotItem> held = items();
     if (std::none_of(held.begin(), held.end(), [](const BotItem& i) { return i.kind == BIK_TP_TOME; })) buy(BIK_TP_TOME, 3);
+    // Without mana a caster has no weapon: some of everything first, then the rest of the health potions.
+    if (build_.caster && me.level >= 8) {
+        while (count(BIK_HEALTH) < 4 && buy(BIK_HEALTH, 2)) {}
+        while (count(BIK_TP_TOME) + count(BIK_TP_SCROLL) < 6 && buy(BIK_TP_SCROLL, 2)) {}
+        while (count(BIK_MANA) < build_.manaPotions && buy(BIK_MANA, 2)) {}
+    }
     while (count(BIK_HEALTH) < health && buy(BIK_HEALTH, 2)) {}
     while (count(BIK_TP_TOME) + count(BIK_TP_SCROLL) < (stats.gold > 2000 ? 18 : kScrolls) && buy(BIK_TP_SCROLL, 3)) {}
     while (count(BIK_MANA) < build_.manaPotions && buy(BIK_MANA, 3)) {}
@@ -377,7 +383,9 @@ double Bot::wornScore(const BotItem& candidate, int* bodyLoc) {
     int body = candidate.slot;
     if (body == RING && at[RING2] < at[RING]) body = RING2;
     if (bodyLoc) *bodyLoc = body;
-    return body < 12 ? at[body] + (candidate.twoHanded ? at[OFF_HAND] : 0) : 1e9;
+    bool bothHands = false;  // the weapon worn now leaves no hand for a shield
+    for (const BotItem& i : items()) bothHands |= i.loc == BIL_EQUIPPED && i.slot == 4 && i.twoHanded;
+    return body < 12 ? at[body] + (candidate.twoHanded ? at[OFF_HAND] : 0) + (body == OFF_HAND && bothHands ? at[HAND] : 0) : 1e9;
 }
 
 void Bot::wearBestGear() {
@@ -529,10 +537,21 @@ bool Bot::needsTown() {
     // At this rate the next two seconds are the last ones: opening the portal takes one of them.
     const int losing = std::max(lifeLost_, lifeBefore_ - me.life);
     if (me.life * 100 < me.maxlife * 65 && me.life < 2 * losing && hasFreePortal()) return suppliesLow_ = true;
+    // The healer fills up the mana too: a scroll costs less than the potions, and a caster without mana only hits with a staff.
+    if (outOfMana() && frame - lastTripAt_ > 10 * kSecond && count(BIK_TP_TOME) + count(BIK_TP_SCROLL) > 1) return suppliesLow_ = true;
     if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
     const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold + stats.goldBank;
     const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr) && hasLootToSell(held);
     return suppliesLow_ = ((dry && stats.gold >= 150) || broken || full) && hasFreePortal();
+}
+
+bool Bot::outOfMana() {
+    if (!build_.caster || me.level < 12 || count(BIK_MANA) + count(BIK_REJUV) > 0) return false;
+    int cheapest = 1000;
+    const std::map<int, int> levels = skillLevels();
+    for (const Attack& a : build_.attacks)
+        if (levels.count(a.skill)) cheapest = std::min(cheapest, a.mana);
+    return cheapest < 1000 && stats.mana < cheapest;
 }
 
 bool Bot::bossNear() const {
@@ -591,6 +610,9 @@ void Bot::townTrip(const char* why) {
     lastTripAt_ = frame;
     suppliesLow_ = false;
     say("town", "going to town (%s)", why);
+    say("town", "since the last trip: %d skill attacks, %d plain ones, %d kills; mana %d of %d", skillHits_, plainHits_, kills_ - killsAtTrip_,
+        stats.mana, stats.maxmana);
+    skillHits_ = plainHits_ = 0, killsAtTrip_ = kills_;
     bossWasNear_ = bossNear();
     if (!openPortalHome()) {
         say("town", "no way to town from here, going on");

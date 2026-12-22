@@ -1,6 +1,6 @@
 // Barbarian: a bot that plays Normal difficulty from level 1 to Baal.
 //
-// One axe and a shield: Bash, then Concentrate, which nothing interrupts, and Berserk for the monsters that shrug off
+// One axe, with a shield when it takes one hand: Bash, then Concentrate, which nothing interrupts, and Berserk for the monsters that shrug off
 // physical damage. The war cries double as armour and life for the whole party.
 #include "builds.h"
 
@@ -25,6 +25,7 @@ ClassBuild barbarianBuild() {
         {BattleOrders, 6}, {NaturalResistance, 2}, {Berserk, 3}, {Concentrate, 20}, {BattleOrders, 20}, {AxeMastery, 20}};
     b.attacks = {{Concentrate, PHYSICAL, 3, 2}, {Bash, PHYSICAL, 3, 2}, {Berserk, MAGIC, 3, 4}};
     b.buffs = {{BattleOrders, 40, 7}, {Shout, 25, 6}};
-    b.weapons = {"hax", "axe", "2ax", "mpi", "wax", "9ha", "9ax", "92a", "9mp", "9wa"};
+    b.weapons = {"hax", "axe", "2ax", "mpi", "wax", "9ha", "9ax", "92a", "9mp", "9wa",
+                 "lax", "bax", "btx", "gax", "gix", "9la", "9ba", "9bt", "9ga", "9gi"};
     return b;
 }

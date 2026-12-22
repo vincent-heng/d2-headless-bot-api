@@ -133,6 +133,7 @@ bool Bot::attack(const BotMonster& target) {
             return true;
         }
     }
+    (a ? skillHits_ : plainHits_)++;
     if (a)
         cast(a->skill, a->leftHand, a->onGround ? nullptr : &target, at);
     else

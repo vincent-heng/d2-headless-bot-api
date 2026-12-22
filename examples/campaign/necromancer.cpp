@@ -17,7 +17,7 @@ ClassBuild necromancerBuild() {
         BoneSpear = 84,
         BoneSpirit = 93
     };
-    b.stats = {{VIT, 25}, {ENE, 40}, {STR, 25}, {VIT, 60}, {ENE, 65}, {STR, 45}, {VIT, 300}};
+    b.stats = {{VIT, 25}, {ENE, 40}, {STR, 25}, {VIT, 60}, {ENE, 65}, {STR, 45}, {VIT, 110}, {ENE, 110}, {VIT, 300}};
     b.skills = {{RaiseSkeleton, 2},   {Teeth, 4},         {AmplifyDamage, 1},   {BoneArmor, 1},  {ClayGolem, 1},
                 {CorpseExplosion, 1}, {RaiseSkeleton, 3}, {SkeletonMastery, 1}, {BoneSpear, 13}, {BoneSpirit, 5},
                 {BoneSpear, 20},      {Teeth, 20},        {BoneSpirit, 20}};
