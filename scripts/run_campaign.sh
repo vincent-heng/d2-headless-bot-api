@@ -3,7 +3,7 @@
 #   Plays the whole of Normal difficulty with one class: Amazon, Sorceress, Necromancer, Paladin, Barbarian (default), Druid
 #   or Assassin; seed: map seed of the first game (default 12345). docs/CAMPAIGN.md explains the log.
 #   The character is kept in build/progress/<class>.d2s after every game: run the same command again to go on from there.
-#   RESTART=1 starts over from saves/ (the old progress is kept as <class>.d2s.old). SPEED=4|7|10 runs faster than real time.
+#   RESTART=1 starts over from saves/ (the old progress is kept as <class>.d2s.old). SPEED=4|7|10|max runs faster than real time.
 #   BOT_HOURS=<n> stops after n hours, BOT_UNTIL=<quest> once that quest is done (den, andariel, duriel, mephisto, ...).
 #   Exit code: 0 finished, 1 gave up, 2 configuration error, 3 BOT_HOURS is over.
 set -uo pipefail
@@ -21,7 +21,8 @@ case "${SPEED:-}" in
   4) export BOT_FPS=100 BOT_PUMP_MS=25 ;;
   7) export BOT_FPS=250 BOT_PUMP_MS=12 ;;
   10) export BOT_FPS=1000 BOT_PUMP_MS=25 ;;
-  *) echo "SPEED must be 4, 7 or 10" >&2; exit 2 ;;
+  max) export BOT_FPS=2500 BOT_PUMP_MS=250 ;;
+  *) echo "SPEED must be 4, 7, 10 or max" >&2; exit 2 ;;
 esac
 mkdir -p "$PROGRESS"
 export D2_MPQ_DIR BOT_SEED=$SEED BOT_D2S=$ROOT/saves/$CLASS.d2s BOT_PROGRESS=$PROGRESS/$CLASS.d2s
