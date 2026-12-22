@@ -126,9 +126,15 @@ typedef struct BotAffix {
     int allSkills, classSkills, tabSkills, fcr, ias, frw, fhr, fbr, life, mana;
     int resFire, resCold, resLight, resPois, mf, gf, str, dex, vit, ene;
     int lifeLeech, manaLeech, crushing, deadly, block;
+    int tab;                             /* skill tree of tabSkills (0 to 2), -1 if none */
+    int toHit, openWounds, hpRegen, manaRegen, damageReducePct, magicResist, damageReduce, magicReduce;
+    int cannotBeFrozen, ignoreDefence, replenishQty;
+    int eleDmg;                          /* elemental and magic damage: minimum plus maximum, poison per second */
     int nSkills;                         /* +N to one skill of the player's class (stat 107), at most BOT_AFFIX_SKILLS */
     int skillId[BOT_AFFIX_SKILLS], skillLvl[BOT_AFFIX_SKILLS];
 } BotAffix;
+
+typedef enum BotWeaponClass { BOT_WEAPON_MELEE = 0, BOT_WEAPON_BOW = 1, BOT_WEAPON_CROSSBOW = 2, BOT_WEAPON_THROWN = 3 } BotWeaponClass;
 
 typedef struct BotItem {
     uint32_t id;   /* unit GUID */
@@ -147,8 +153,9 @@ typedef struct BotItem {
     int slot;          /* body location the item goes to, 0 if none (potions, scrolls, charms); weapons 4, shields 5, rings 6 */
     int w, h;          /* inventory size in cells */
     int twoHanded;     /* 1 if two-handed */
-    int minDmg, maxDmg; /* weapon damage as held */
-    int edPct;         /* enhanced damage percent (stat 17) */
+    int wclass;        /* weapons: BotWeaponClass */
+    int minDmg, maxDmg; /* weapon damage as held, enhanced damage included */
+    int edPct;         /* enhanced damage percent (stat 17), already in minDmg and maxDmg */
     int defence;       /* armour class (stat 31) */
     int reqStr, reqDex, reqLvl; /* requirements */
     int reqOk;         /* 1 if this character meets the requirements (engine check) */
@@ -256,7 +263,7 @@ int bot_difficulty(const char* gameName, const char* charName);
 /* Raw resistances of the player (ItemStatCost rows 39 fire, 43 cold, 41 lightning, 45 poison), items included, without the
  * difficulty penalty (the game applies it in the damage formula). out[4] = {fire, cold, lightning, poison}. 1, 0 on error. */
 int bot_self_resists(const char* gameName, const char* charName, int out[4]);
-/* Player stat totals (GetUnitStat layer 0, the value the character screen reads, items included) for each eD2UnitStat id in
+/* Player stat totals (StatsGetCurrentStat layer 0, the value the character screen reads, items included) for each eD2UnitStat id in
  * ids[0..n): out[i] gets the value of ids[i]. Returns n, 0 on error. */
 int bot_self_stats(const char* gameName, const char* charName, const int* ids, int n, int* out);
 /* Warp units (unit type 5: tiles and stairs, the targets of packet 0x13) in the rooms around the player. */

@@ -4,6 +4,8 @@
 
 First public version.
 
+- Fixed: stat reads returned the unit's own points only. Magic properties of every item read as zero, and life, mana and resists left the equipment out. They now include every attached stat list; the properties of an unidentified item stay unknown.
+- `BotItem.slot` is 4 for bows, crossbows, javelins and thrown weapons too, told apart by the new `BotItem.wclass`. More magic properties in `BotAffix`.
 - Replay viewer rebuilt (`viewer/`): parchment map in the style of a Diablo II automap (ink walls, terrain wash, door, arrival, waypoint and stairs marks, area banner, legend), journal with filters, speed buttons, chapter marks, pan and zoom, keyboard shortcuts. A page that serves it can pass `?src=` (same origin), `live=1` (poll and follow the end without ever moving the playhead), `at=` and `token=`. `replay_core.js` (clock, live refresh, map discovery, wording) is tested in node.
 - Actions: one wrapper for every client packet the 1.14d engine handles, 87 functions for 84 packets (joining and leaving, movement, every skill packet, stat and skill points, hotkeys, NPC dialogue and quests, trade, repair, gambling, mercenary, cursor, bags, equipment, belt, cube, stash, waypoints, respawn, chat, party). Each returns 0 when an argument cannot be encoded. `docs/PACKETS.md` gives the layout, the engine handler, what was verified in a run, and the nine handlers left without a wrapper with the reason.
 - `bot_drop_item_code`: drop an item of a given code and quality at the player's feet (engine `DropItemByCode`), for tests and scenarios.

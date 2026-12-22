@@ -95,7 +95,9 @@ enum {
 // Item animation modes (D2Headers/d2_enums.h:3100-3108).
 enum { kItemInContainer = 0, kItemEquipped = 1, kItemInBelt = 2, kItemOnGround = 3 };
 
-int stat(D2UnitStrc* u, uint32_t s) { return D2Common::Stats::StatsEx::GetUnitStat(u, s, 0); }
+// The unit's full value of a stat: its own points plus every attached stat list (worn items, an item's magic properties, auras).
+// StatsEx::GetUnitStat reads the unit's own list only: life without the equipment, and no magic property on any item.
+int stat(D2UnitStrc* u, uint32_t s) { return u ? D2Common::Stats::StatsEx::StatsGetCurrentStat(u, (eD2UnitStat)s, 0) : 0; }
 // Life and mana stats are fixed point with 8 fractional bits.
 int wholePoints(int raw) { return raw >> 8; }
 auto tables() -> decltype(D2Common::ITEMS::Items::sgptDataTable) { return D2Common::ITEMS::Items::sgptDataTable; }

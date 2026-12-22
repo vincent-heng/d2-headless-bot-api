@@ -72,7 +72,9 @@ template <class F> int withPlayer(const char* gameName, const char* charName, F 
     GS::Unlock(pGame);
     return r;
 }
-int stat(D2UnitStrc* u, uint32_t s) { return D2Common::Stats::StatsEx::GetUnitStat(u, s, 0); }
+// Full value of a stat, attached stat lists included (see bot_api.cpp); baseStat: the unit's own list only.
+int stat(D2UnitStrc* u, uint32_t s) { return u ? D2Common::Stats::StatsEx::StatsGetCurrentStat(u, (eD2UnitStat)s, 0) : 0; }
+int baseStat(D2UnitStrc* u, uint32_t s) { return D2Common::Stats::StatsEx::GetUnitStat(u, (eD2UnitStat)s, 0); }
 }  // namespace
 namespace D2Common::INVENTORY::Inventory { struct D2UnitStrc* __stdcall GetNextItem(struct D2UnitStrc* pUnit); struct D2UnitStrc* __stdcall GetFirstItem(struct D2InventoryStrc* pInventory); }
 namespace D2Common::ITEMS::Items { uint32_t __stdcall GetItemsTxtCode(struct D2UnitStrc* pUnit); }
@@ -125,19 +127,29 @@ BOOL __stdcall CheckEquipRequirements(struct D2UnitStrc* pUnit, struct D2UnitStr
 int __stdcall GetItemDataD2ItemFlag(struct D2UnitStrc* pUnit);
 }
 namespace {
-int statL(D2UnitStrc* u, uint32_t s, uint32_t layer) { return D2Common::Stats::StatsEx::GetUnitStat(u, s, layer); }
+int statL(D2UnitStrc* u, uint32_t s, uint32_t layer) { return D2Common::Stats::StatsEx::StatsGetCurrentStat(u, (eD2UnitStat)s, (uint16_t)layer); }
 // magic properties (stat ids in bot_api.h). Class skills use the class id as layer, skill trees tab + 8 * class (D2Skills.cpp GetSkillLevel in D2MOO).
 void affixInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b) {
     const uint32_t cls = (uint32_t)p->nClassId;
     BotAffix& a = b->af;
+    a.tab = -1;
+    // What the player cannot read yet: the properties of an unidentified item stay unknown.
+    if (!b->identified && b->quality >= 4) return;
     a.allSkills = stat(it, 127); a.classSkills = statL(it, 83, cls);
-    for (uint32_t t = 0; t < 3; t++) { const int v = statL(it, 188, t + 8 * cls); if (v > a.tabSkills) a.tabSkills = v; }
+    for (uint32_t t = 0; t < 3; t++) { const int v = statL(it, 188, t + 8 * cls); if (v > a.tabSkills) { a.tabSkills = v; a.tab = (int)t; } }
     a.fcr = stat(it, 105); a.ias = stat(it, 93); a.frw = stat(it, 96); a.fhr = stat(it, 99); a.fbr = stat(it, 102);
     a.life = stat(it, 7) >> 8; a.mana = stat(it, 9) >> 8;   // maxhp, maxmana on items are stored scaled like the unit stats
     a.resFire = stat(it, 39); a.resLight = stat(it, 41); a.resCold = stat(it, 43); a.resPois = stat(it, 45);
     a.mf = stat(it, 80); a.gf = stat(it, 79);
     a.str = stat(it, 0); a.ene = stat(it, 1); a.dex = stat(it, 2); a.vit = stat(it, 3);
     a.lifeLeech = stat(it, 60); a.manaLeech = stat(it, 62); a.crushing = stat(it, 136); a.deadly = stat(it, 141); a.block = stat(it, 20);
+    const int level = stat(p, 12);
+    a.life += stat(it, 216) * level / 2048; a.mana += stat(it, 217) * level / 2048;   // item_hp_perlevel, item_mana_perlevel
+    a.toHit = stat(it, 19); a.openWounds = stat(it, 135); a.hpRegen = stat(it, 74); a.manaRegen = stat(it, 27);
+    a.damageReducePct = stat(it, 36); a.magicResist = stat(it, 37); a.damageReduce = stat(it, 34); a.magicReduce = stat(it, 35);
+    a.cannotBeFrozen = stat(it, 153); a.ignoreDefence = stat(it, 115); a.replenishQty = stat(it, 253);
+    a.eleDmg = stat(it, 48) + stat(it, 49) + stat(it, 50) + stat(it, 51) + stat(it, 52) + stat(it, 53) + stat(it, 54) + stat(it, 55)
+             + stat(it, 57) * 25 / 256;                       // fire, lightning, magic, cold minimum plus maximum; poison per second
     // Class skill ids (Skills.txt): Amazon 6..35, Sorceress 36..65, Necromancer 66..95, Paladin 96..125, Barbarian 126..155,
     // Druid 221..250, Assassin 251..280.
     static const uint32_t kFirst[7] = {6, 36, 66, 96, 126, 221, 251};
@@ -175,8 +187,10 @@ void equipInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b, D2UnitStrc* merc = nul
     b->mercOk = mercCanWear(merc, it, t);
     b->w = t->bInvWidth; b->h = t->bInvHeight;
     b->twoHanded = t->b2Handed ? 1 : 0;
-    b->defence = stat(it, 31);                                // armorclass
-    b->edPct = stat(it, 17);                                  // item_maxdamage_percent
+    const bool known = b->identified || b->quality < 4;
+    auto seen = [&](uint32_t s) { return known ? stat(it, s) : baseStat(it, s); };
+    b->defence = seen(31);                                    // armorclass
+    b->edPct = known ? stat(it, 17) : 0;                                  // item_maxdamage_percent
     b->reqStr = t->nReqStr; b->reqDex = t->wReqDex;
     b->reqLvl = (int)I::GetRequiredLevel(it, p);
     b->reqOk = I::CheckEquipRequirements(it, p, 0, nullptr, nullptr, nullptr) ? 1 : 0;
@@ -188,7 +202,9 @@ void equipInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b, D2UnitStrc* merc = nul
     auto isA = [&](int type) { return I::ITEMSIsA(it, (eD2ItemTypes)type) != 0; };
     if ((int)l1 == 4 && (int)l2 == 5) {
         if (isA(2)) b->slot = 5;                                                                  // shield
-        else if (isA(46) && !isA(47) && !isA(48) && !t->nMaxMisDam) b->slot = 4;                  // melee weapon (bows, javelins, thrown weapons excluded)
+        else if (isA(27) || isA(35)) { b->slot = 4; b->wclass = isA(27) ? BOT_WEAPON_BOW : BOT_WEAPON_CROSSBOW; }
+        else if (isA(48) || t->nMaxMisDam) { b->slot = 4; b->wclass = BOT_WEAPON_THROWN; }          // javelins, throwing knives and axes
+        else if (isA(46) && !isA(47)) b->slot = 4;                                                // melee weapon
         else if (isA(68)) b->slot = 4;                                                            // orb
     } else if ((int)l1 == 6 && (int)l2 == 7) {
         b->slot = 6;                                                      // ring: right ring slot first, the policy picks the hand
@@ -197,7 +213,7 @@ void equipInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b, D2UnitStrc* merc = nul
     }
     if (b->slot == 4) {
         const bool two = t->b2Handed && t->n2HandMaxDam;
-        int mn = stat(it, two ? 23 : 21), mx = stat(it, two ? 24 : 22);   // (secondary_)mindamage, (secondary_)maxdamage
+        int mn = seen(two ? 23 : 21), mx = seen(two ? 24 : 22);   // (secondary_)mindamage, (secondary_)maxdamage
         if (mx <= 0) { mn = two ? t->n2HandMinDam : t->nMinDam; mx = two ? t->n2HandMaxDam : t->nMaxDam; }
         b->minDmg = mn; b->maxDmg = mx;
     }
