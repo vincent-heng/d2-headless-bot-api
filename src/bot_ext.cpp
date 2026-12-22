@@ -19,6 +19,7 @@
 #include "Source/D2Common/D2SkillsTxt.h"
 #include "Source/D2Common/Drlg/D2DrlgLevelStrc.h"
 #include "Source/D2Common/Drlg/D2DrlgCoordsStrc.h"
+#include "Source/D2Common/Drlg/DrlgRoom.h"
 #include "Source/D2Common/DataTbls/DataTbls.h"
 #include "Source/D2Common/Items/Items.h"
 #include "Source/D2Common/DataTbls/ItemTbls.h"
@@ -44,6 +45,7 @@ void __stdcall GetCoords(struct D2UnitStrc* pUnit, POINT* pPoint);
 struct D2RoomStrc* __stdcall UnitGetRoom(struct D2UnitStrc* pUnit);
 }
 namespace GS = D2Game::GAME::Server;
+void botItemName(D2UnitStrc* it, char out[64]);   // bot_api.cpp
 
 namespace {
 BotStatus g_status = BOT_OK;  // server thread only, like every perception call
@@ -231,6 +233,20 @@ extern "C" int bot_quest_state(const char* g, const char* c, int questId, int st
     return out;
 }
 
+// The true tomb of Tal Rasha, told to the client with the quest log (packet 0x50) once Horazon's journal was read (quest 12): same test as
+// QUESTS.cpp, which shows its symbol to the player. Level id 66 to 72, 0 while the player cannot know it, -1 on error.
+extern "C" int bot_true_tomb(const char* g, const char* c) {
+    int out = -1;
+    withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        D2UnitDataPlayerStrc* pd = D2Common::Units::GetPlayerData(p);
+        if (!pd || pGame->nDifficulty > 2 || !pd->pQuestRecord[pGame->nDifficulty]) return 0;
+        const auto quest = [&](int state) { return D2Common::QuestRecord::GetQuestState(pd->pQuestRecord[pGame->nDifficulty], QUEST_TheArcaneSanctuary, (eD2QuestState)state) != 0; };
+        out = (quest(0) || quest(13)) && pGame->pAct[1] ? (int)D2Common::DUNGEON::Dungeon::GetHoradricStaffTombLevelId(pGame->pAct[1]) : 0;
+        return 1;
+    });
+    return out;
+}
+
 // Waypoint number activated for the player in the current difficulty: D2Common::Waypoints::CheckWaypoint on pWaypoint[difficulty] (Unit.h:242, Waypoints.h:30); the server uses the same test when it handles 0x49. 0/1, -1 on error.
 extern "C" int bot_waypoint_active(const char* g, const char* c, int waypointNo) {
     int out = -1;
@@ -293,6 +309,29 @@ extern "C" int bot_warp_units(const char* g, const char* c, int maxDist, BotObje
     return ok ? n : -1;
 }
 
+
+// The link of the warp's own room tile, as DRLGWARP_GetWarpDestinationRoom follows it (DrlgRoom.cpp), without loading the far room.
+extern "C" int bot_warp_dest(const char* g, const char* c, uint32_t warpId) {
+    int out = 0;
+    const int ok = withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
+        if (!room) return 1;
+        for (uint32_t i = 0; i < room->nRoomListCount && room->ppRoomList; i++) {
+            D2RoomStrc* r = room->ppRoomList[i];
+            for (D2UnitStrc* u = r ? r->pUnitList : nullptr; u; u = u->pRoomNext) {
+                if (u->eUnitType != 5 || u->nUnitGUID != warpId || !r->pRoomEx) continue;
+                for (D2DrlgRoomExRoomTileNodeStrc* t = r->pRoomEx->pRoomTileNodes; t; t = t->pRoomTileNext)
+                    if (t->pLvlWarpTxt && (int)t->pLvlWarpTxt->Id == (int)u->nClassId) {
+                        if (t->pRoomEx && t->pRoomEx->pLevel) out = (int)t->pRoomEx->pLevel->eD2LevelId;
+                        return 1;
+                    }
+                return 1;
+            }
+        }
+        return 1;
+    });
+    return ok ? out : -1;
+}
 
 extern "C" long long bot_interacted_npc(const char* g, const char* c) {
     long long r = -1;
@@ -405,6 +444,7 @@ extern "C" int bot_merc_items(const char* g, const char* c, BotItem* out, int ca
             b.loc = BIL_EQUIPPED; b.qty = 1;
             if (it->pUnitData.pUnitDataItem) b.bodyLoc = (int)it->pUnitData.pUnitDataItem->eBodyLoc;
             b.durPct = durPct(it);
+            botItemName(it, b.name);
             equipInfo(p, it, &b);
         }
         return 1;
@@ -543,20 +583,23 @@ extern "C" int bot_cube_recipes(BotCubeRecipe* out, int cap) {
     const int count = D2Common::Txt::Cube::GetRecipeCount();
     for (int i = 0; i < count && n < cap; i++) {
         const D2CubeMainTxt* r = D2Common::Txt::Cube::GetRecipeByIndex(i);
-        if (!r || !r->nEnabled || r->nOp != 0 || r->nNumInputs < 1 || r->nNumInputs > 3 || r->nClass != 0xFF) continue;
+        if (!r || !r->nEnabled || r->nOp != 0 || r->nNumInputs < 1 || r->nClass != 0xFF) continue;
         BotCubeRecipe b;
         memset(&b, 0, sizeof b);
         bool good = true;
-        for (int k = 0; k < r->nNumInputs && good; k++) {
-            const D2CubeInputStrc& in = r->pInputItem[k];
+        int items = 0;  // nNumInputs counts items ("r01,qty=3" is 3), not input fields
+        for (const D2CubeInputStrc& in : r->pInputItem) {
+            if (!in.wFlagsAndUpgrade) continue;  // unused field
+            if (b.nin == 3) { good = false; break; }
             const D2ItemsTxt* t = (in.wFlagsAndUpgrade & 0xFFFF) == 1 ? D2Common::DATATBLS::ItemTbls::ItemsGetLine(in.nItemClassId) : nullptr;  // useitem and nothing else (no quality, type or socket conditions)
             if (!t || in.nQuality) { good = false; break; }
             codeToStr(t->dwCode, b.in[b.nin]);
-            b.inQty[b.nin++] = in.nQuantity ? in.nQuantity : 1;
+            b.inQty[b.nin] = in.nQuantity ? in.nQuantity : 1;
+            items += b.inQty[b.nin++];
         }
         const D2CubeOutputStrc& o = r->pOutputItem[0];
         const D2ItemsTxt* ot = (o.wFlagsAndUpgrade & 0xFFFF) == 0 ? D2Common::DATATBLS::ItemTbls::ItemsGetLine(o.nItemClassId) : nullptr;  // plain output: no mods, quality or upgrade tier
-        if (!good || !ot || o.nQuality || r->pOutputItem[1].nItemClassId || r->pOutputItem[2].nItemClassId) continue;
+        if (!good || items != r->nNumInputs || !ot || o.nQuality || r->pOutputItem[1].nItemClassId || r->pOutputItem[2].nItemClassId) continue;
         codeToStr(ot->dwCode, b.out);
         b.outQty = o.nQuantity ? o.nQuantity : 1;
         out[n++] = b;

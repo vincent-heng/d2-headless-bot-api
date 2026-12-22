@@ -282,6 +282,9 @@ void itemName(D2UnitStrc* it, char out[64]) {
 
 }  // namespace
 
+// itemName for bot_ext.cpp (not part of the API).
+void botItemName(D2UnitStrc* it, char out[64]) { itemName(it, out); }
+
 // ---- Self ------------------------------------------------------------------------------------
 
 extern "C" int bot_self(const char* g, const char* c, BotSelf* out) {

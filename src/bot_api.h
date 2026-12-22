@@ -302,6 +302,8 @@ int bot_objects(const char* gameName, const char* charName, int maxDist, BotObje
 /* Quest record bit of the player: questId eD2Quests (1 = Den of Evil), state eD2QuestState (0 Completed, 1 RewardAwaits,
  * 13 JustCompleted). Returns 0 or 1, -1 on error. */
 int bot_quest_state(const char* gameName, const char* charName, int questId, int state);
+/* The true tomb of Tal Rasha (level id 66 to 72), whose symbol the quest log shows once the Summoner is dead: 0 before, -1 on error. */
+int bot_true_tomb(const char* gameName, const char* charName);
 /* Waypoint number (Levels.txt Waypoint column) activated for the player in the current difficulty: 0 or 1, -1 on error. */
 int bot_waypoint_active(const char* gameName, const char* charName, int waypointNo);
 /* Difficulty of the player's game: 0 Normal, 1 Nightmare, 2 Hell; -1 on error. */
@@ -314,6 +316,8 @@ int bot_self_resists(const char* gameName, const char* charName, int out[4]);
 int bot_self_stats(const char* gameName, const char* charName, const int* ids, int n, int* out);
 /* Warp units (unit type 5: tiles and stairs, the targets of packet 0x13) in the rooms around the player. */
 int bot_warp_units(const char* gameName, const char* charName, int maxDist, BotObject* out, int cap);
+/* The level a warp unit leads to, the name the game shows when the mouse is over the stairs. 0 when unknown, -1 on error. */
+int bot_warp_dest(const char* gameName, const char* charName, uint32_t warpId);
 
 /* ---- Town: vendors, gambling (server thread) ----------------------------------------------- */
 
