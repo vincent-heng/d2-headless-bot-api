@@ -205,8 +205,40 @@ void Bot::sellAndRepair() {
         bot_repair(npc.id, 0, 1);
         until([&] { return bot_stats(game, name, &stats) && stats.repairCost == 0; }, kSecond);
     }
-    closeNpc(npc.id);
     if (sold) say("town", "%d items sold, %d gold", sold, stats.gold);
+    const bool bought = buyGear(npc.id);
+    closeNpc(npc.id);
+    if (bought) wearBestGear();
+}
+
+// What the smith sells and is better than what is worn, once per game: with half of the gold, or all of it for a fighter
+// without a weapon.
+bool Bot::buyGear(uint32_t smith) {
+    if (shopped_) return false;
+    shopped_ = true;
+    const std::vector<BotItem> worn = items();
+    const bool unarmed =
+        !build_.caster && std::none_of(worn.begin(), worn.end(), [](const BotItem& i) { return i.loc == BIL_EQUIPPED && i.slot == 4; });
+    std::vector<BotStoreItem> store(256);
+    store.resize((size_t)std::max(0, bot_store_items(game, name, smith, store.data(), 256)));
+    std::set<int> slots;  // one item for each place
+    for (int guard = 0; guard < 6; guard++) {
+        const BotStoreItem* best = nullptr;
+        double gain = 3;
+        for (const BotStoreItem& s : store) {
+            const int share = unarmed && s.gear.slot == 4 ? 1 : 2;
+            if (!s.gear.slot || slots.count(s.gear.slot) || s.price <= 0 || s.price * share > stats.gold) continue;
+            const double score = gearScore(build_, s.gear), better = score - wornScore(s.gear, nullptr);
+            if (score > 0 && better > gain && backpackSpot(items(), s.gear.w, s.gear.h, nullptr, nullptr)) best = &s, gain = better;
+        }
+        if (!best) break;
+        const int gold = stats.gold;
+        bot_buy_item(smith, best->id, 0, 0, best->price);
+        const bool ok = until([&] { return bot_stats(game, name, &stats) && stats.gold < gold; }, kSecond);
+        say("town", "%s %s for %d gold", ok ? "bought" : "could not buy", best->code, best->price);
+        slots.insert(best->gear.slot);
+    }
+    return !slots.empty();
 }
 
 void Bot::hireOrReviveMercenary() {
@@ -327,7 +359,7 @@ void Bot::loot(int radius) {
         const BotGroundItem* pick = nullptr;
         for (int i = 0; i < n; i++) {
             const BotGroundItem& x = g[i];
-            if (refusedLoot_.count(x.id)) continue;
+            if (refusedLoot_.count(x.id) || !map(level).grid.at({x.x, x.y})) continue;  // or it lies across the border
             bool want = isQuestItem(x.code) || x.amount > 0;
             if (!want && backpackSpot(held, x.w, x.h, nullptr, nullptr)) {
                 if (x.kind == BIK_HEALTH || x.kind == BIK_MANA)
@@ -340,7 +372,7 @@ void Bot::loot(int radius) {
                     want = count(BIK_ID_SCROLL) < 3;
                 else if (x.kind == BIK_OTHER && x.gear.slot)
                     want =
-                        x.quality >= 5 || (x.quality == 4 && x.w * x.h <= 4) || gearScore(build_, x.gear) > wornScore(x.gear, nullptr) + 1;
+                        x.quality >= 5 || (x.quality == 4 && (x.w * x.h <= 4 || stats.gold < 5000)) || gearScore(build_, x.gear) > wornScore(x.gear, nullptr) + 1;
             }
             if (want && (!pick || distance(pos(), {x.x, x.y}) < distance(pos(), {pick->x, pick->y}))) pick = &x;
         }
@@ -402,7 +434,7 @@ void Bot::townChores() {
     const bool toSell = std::any_of(held.begin(), held.end(), [](const BotItem& i) {
         return i.loc == BIL_INVENTORY && i.page == 0 && i.sellValue > 0 && i.kind == BIK_OTHER && !isQuestItem(i.code);
     });
-    if (toSell || stats.repairCost > 0) chore("sell and repair", [&] { sellAndRepair(); });
+    if (toSell || stats.repairCost > 0 || (!shopped_ && stats.gold > 300)) chore("sell and repair", [&] { sellAndRepair(); });
     chore("supplies", [&] { buySupplies(); });
     chore("mercenary", [&] { hireOrReviveMercenary(); });
     lastTripAt_ = frame;

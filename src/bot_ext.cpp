@@ -325,6 +325,10 @@ extern "C" int bot_store_items(const char* g, const char* c, uint32_t npcGuid, B
                     memcpy(o.code, &code, 4);
                     for (int k = 3; k >= 0 && o.code[k] == ' '; k--) o.code[k] = 0;
                     classify(o.code, &o.kind, &o.tier);
+                    equipInfo(p, it, &o.gear);
+                    memcpy(o.gear.code, o.code, sizeof o.gear.code);
+                    o.gear.durPct = durPct(it);
+                    o.gear.qty = 1;
                     o.qty = stat(it, 70); if (o.qty < 1) o.qty = 1;
                     o.price = D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], (int)u->nClassId, 0);
                 }

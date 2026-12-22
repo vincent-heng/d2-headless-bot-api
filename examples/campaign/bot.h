@@ -180,6 +180,7 @@ private:
     BotMonster openNpc(int npc, int menu);
     void closeNpc(uint32_t npc);
     void sellAndRepair();
+    bool buyGear(uint32_t smith);
     void buySupplies();
     void identifyGear();
     void wearBestGear();
@@ -216,6 +217,8 @@ private:
     std::vector<int> refusedSkills_;
     std::set<uint32_t> refusedLoot_, refusedGear_;
     int lastTripAt_ = -100000, supplyCheckAt_ = -1000;
+    bool shopped_ = false;  // looked at the goods of the smith in this game
+    int setback_ = 0;  // character levels the hunting grounds are taken down by, after deaths
     bool suppliesLow_ = false;
     bool busyInTown_ = false;  // a town trip is running: no second one inside it
 };

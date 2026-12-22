@@ -43,6 +43,7 @@ void Bot::look() {
     if (now > 0 && now != level) {
         level = now;
         seenAt_ = -1000;
+        givenUp_.clear();  // what was out of reach from there may not be from here
         char title[64] = "";
         bot_level_name(level, title, sizeof title);
         say("travel", "entered %s", title);
@@ -74,7 +75,7 @@ void Bot::tick() {
     drink();
     spendPoints();
     if (me.level != lastLevel_) {
-        if (lastLevel_) say("level", "character level %d", me.level);
+        if (lastLevel_) say("level", "character level %d", me.level), setback_ = std::max(0, setback_ - 2);
         lastLevel_ = me.level;
         refusedSkills_.clear();  // a new level may be what was missing
     }
@@ -156,10 +157,12 @@ void Bot::spendPoints() {
 }
 
 void Bot::hunt(int wantedLevel) {
-    const int ground = huntingGround(act(), me.level);
+    // Each death sends the bot to an easier area, until it has gained levels again.
+    const auto groundNow = [&] { return huntingGround(act(), std::max(1, me.level - setback_)); };
+    const int ground = groundNow();
     say("plan", "hunting in level %d for character level %d", ground, wantedLevel);
     goTo(ground);
-    clearLevel([&] { return me.level >= wantedLevel || huntingGround(act(), me.level) != ground; });
+    clearLevel([&] { return me.level >= wantedLevel || groundNow() != ground; });
 }
 
 // ---- Games ------------------------------------------------------------------------------------------------------------
@@ -188,7 +191,7 @@ void Bot::beginGame() {
     refusedGear_.clear();
     levelsAt_ = statsAt_ = seenAt_ = healthDrunkAt_ = manaDrunkAt_ = mercDrunkAt_ = frame - 1000;
     leftSkill_ = rightSkill_ = -1;
-    busyInTown_ = suppliesLow_ = false;
+    busyInTown_ = suppliesLow_ = shopped_ = false;
     lastTripAt_ = frame - 100000;
     deadline_ = frame + kQuestSeconds * kSecond;
     look();
@@ -222,6 +225,11 @@ Bot::GameEnd Bot::playOneGame() {
         for (const Quest& x : questPlan())
             state += std::string(state.empty() ? "" : " ") + (questDone(x) ? "+" : skip(x) ? "x" : "-") + x.key;
         say("plan", "seed %u, quests %s", seed, state.c_str());
+        std::string gear;
+        for (const BotItem& i : items())
+            if (i.loc == BIL_EQUIPPED)
+                gear += std::string(" ") + i.code + (i.slot == 4 ? "(" + std::to_string(i.minDmg) + "-" + std::to_string(i.maxDmg) + ")" : "");
+        say("gear", "strength %d, dexterity %d, wearing%s", stats.str, stats.dex, gear.c_str());
         const std::vector<Quest>& plan = questPlan();
         const auto last = std::find_if(plan.begin(), plan.end(), [&](const Quest& x) { return until_ == x.key; });
         if (!q || (last != plan.end() && questDone(*last)))
@@ -246,6 +254,7 @@ Bot::GameEnd Bot::playOneGame() {
     if (end == FAILED) {
         if (key.empty()) key = "start";
         deaths_ += dead;
+        if (dead) setback_ = std::min(setback_ + 2, 8);
         say("FAILED", "%s: %s (failure %d)", key.c_str(), why.c_str(), ++failures_[key]);
     }
     leaveGame(dead);
