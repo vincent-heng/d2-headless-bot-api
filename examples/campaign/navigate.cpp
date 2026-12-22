@@ -310,6 +310,11 @@ void Bot::walkInto(int next) {
     for (int i = 0; i < n; i++)
         if (exits[i].toLevel == next && (!best || distance(pos(), {exits[i].x, exits[i].y}) < distance(pos(), {best->x, best->y})))
             best = &exits[i];
+    if (!best) {
+        std::string found;
+        for (int i = 0; i < n; i++) found += " " + std::to_string(exits[i].toLevel) + (exits[i].hasWarp ? "s" : "b");
+        say("travel", "%d exits of level %d:%s", n, level, found.c_str());
+    }
     if (best && best->hasWarp) return useStairs({best->x, best->y}, next);
     crossBorder(next);
 }

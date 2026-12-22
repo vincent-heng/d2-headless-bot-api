@@ -180,6 +180,7 @@ extern "C" int bot_level_exits(const char* g, const char* c, int levelId, BotLev
                         e.y = rx->sCoords.WorldPosition.y * kTile + u->nPosY;
                     }
                 out[n++] = e;
+                if (!e.hasWarp) break;  // a border flags most rooms of the level: once is enough, or they fill the list
             }
         }
         return 1;
