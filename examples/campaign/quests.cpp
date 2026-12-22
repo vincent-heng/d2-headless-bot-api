@@ -593,20 +593,27 @@ void Bot::surviveThrone() {
     seat = {baal.x, baal.y};
     map(level).seen = SeenMap(map(level).grid);
     int quietSince = frame, waves = 0;
-    bool fighting = false;
+    int foughtAt = -100000, killsBefore = kills_, killedAt = frame;  // a wave starts after a quiet moment
     // Out of view is not gone: after a trip to town the way back to the throne is long.
     const auto gone = [&] { return level == kThroneOfDestruction && distance(pos(), seat) < 30 && !findMonster(kBaalOnThrone, nullptr); };
     for (int walks = 0; !gone() && walks < 40;) {
         if (needsTown()) townTrip("between two waves");
         if (hostileWithin(45)) {
-            if (!fighting) say("quest", "wave %d", ++waves), walks = 0;
-            fighting = true;
+            if (frame - foughtAt > 8 * kSecond)
+                say("quest", "wave %d, class %d first, %.0f cells away", ++waves, hostiles[0].type, distance(pos(), {hostiles[0].x, hostiles[0].y})),
+                    walks = 0;
             clear(45);
             loot(15);
-            quietSince = frame;
-            continue;
+            foughtAt = frame;
+            if (kills_ != killsBefore) killsBefore = kills_, killedAt = frame;
+            if (frame - killedAt < 90 * kSecond) {
+                quietSince = frame;
+                continue;
+            }
+            // It comes and goes and nothing dies: look for it from another side, below.
+            say("quest", "nothing killed for a while, class %d still around", hostiles.empty() ? -1 : hostiles[0].type);
+            killedAt = frame, quietSince = -100000;
         }
-        fighting = false;
         if (distance(pos(), seat) > 22)
             walkTo(seat, 18), walks++;
         else
