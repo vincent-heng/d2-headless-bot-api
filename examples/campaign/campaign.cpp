@@ -192,7 +192,11 @@ void Bot::earnGold() {
 void Bot::train() {
     const int kSavings = 3000 + reviveDebt(), ground = huntingGround(act(), std::max(1, me.level - setback_));
     say("plan", "training in level %d up to character level %d and %d gold", ground, trainTo_, kSavings);
-    const auto ready = [&] { return me.level >= trainTo_ && stats.gold + stats.goldBank >= kSavings; };
+    // Scrolls and potions are what a long boss fight runs out of: a full purse does as well as a level.
+    const auto ready = [&] {
+        const int gold = stats.gold + stats.goldBank;
+        return gold >= kSavings && (me.level >= trainTo_ || gold >= kSavings + 12000);
+    };
     if (!ready()) {
         goTo(ground);
         clearLevel(ready);
@@ -304,7 +308,7 @@ Bot::GameEnd Bot::playOneGame() {
             }
             // The last boss of an act takes many trips to town, and each one costs a scroll and potions.
             const bool big = q->required && (q->act >= 4 || key == "mephisto");
-            const int debt = big ? reviveDebt() : 0;
+            const int debt = big && build_.caster ? reviveDebt() : 0;  // the others stand in front themselves
             if (big && (stats.gold + stats.goldBank < 5000 + debt || count(BIK_TP_TOME) + count(BIK_TP_SCROLL) < 4)) {
                 const int ground = huntingGround(act(), std::max(1, me.level - 1 - setback_));
                 say("plan", "saving up for %s in level %d", q->key, ground);

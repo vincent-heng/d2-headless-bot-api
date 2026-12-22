@@ -230,7 +230,7 @@ int huntingGround(int act, int charLevel) {
         {2, 1, kRockyWaste}, {2, 18, kDryHills}, {2, 20, kFarOasis}, {2, 22, kLostCity},
         {3, 1, kSpiderForest}, {3, 24, kFlayerJungle}, {3, 25, kKurastBazaar}, {3, 26, kDurance2},
         {4, 1, kOuterSteppes}, {4, 28, kPlainsOfDespair}, {4, 30, kCityOfTheDamned}, {4, 33, kRiverOfFlame},
-        {5, 1, kBloodyFoothills}, {5, 29, kFrigidHighlands}, {5, 31, kCrystallinePassage}, {5, 33, kWorldstoneKeep2},
+        {5, 1, kBloodyFoothills}, {5, 29, kFrigidHighlands}, {5, 31, kCrystallinePassage}, {5, 41, kWorldstoneKeep2},
     };
     int best = 0;
     for (const auto& g : grounds)
