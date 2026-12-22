@@ -202,7 +202,7 @@ const std::vector<Quest>& questPlan() {
         {"lamesen", 3, kQuestLamEsen, 22, false, true},
         {"gidbinn", 3, kQuestGidbinn, 23, false, true},
         {"khalim", 3, kQuestKhalim, 23, true, false},
-        {"mephisto", 3, kQuestMephisto, 24, true, false},
+        {"mephisto", 3, kQuestMephisto, 26, true, false},
         {"izual", 4, kQuestIzual, 25, false, true},
         {"hellforge", 4, kQuestHellforge, 25, false, true},
         {"diablo", 4, kQuestDiablo, 26, true, false},

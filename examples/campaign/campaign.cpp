@@ -104,7 +104,7 @@ void Bot::drink() {
     const int life = me.maxlife ? 100 * me.life / me.maxlife : 100, mana = stats.maxmana ? 100 * stats.mana / stats.maxmana : 100;
     if (life < 35 && frame - healthDrunkAt_ > kSecond) {
         if (drinkFromBelt(BIK_REJUV, BIK_HEALTH)) healthDrunkAt_ = frame;
-    } else if (life < 60 && frame - healthDrunkAt_ > 3 * kSecond) {
+    } else if (life < (bossNear() ? 75 : 60) && frame - healthDrunkAt_ > (bossNear() ? 1 : 3) * kSecond) {
         if (drinkFromBelt(BIK_HEALTH, BIK_REJUV)) healthDrunkAt_ = frame;
     }
     if (mana < 25 && frame - manaDrunkAt_ > 5 * kSecond && drinkFromBelt(BIK_MANA, BIK_MANA)) manaDrunkAt_ = frame;
@@ -252,13 +252,13 @@ Bot::GameEnd Bot::playOneGame() {
                 leaveGame(false);
                 return PROGRESS;
             }
-            if (count(BIK_HEALTH) < 4 && stats.gold + stats.goldBank < 500) {
+            if ((count(BIK_HEALTH) < 4 || !hasFreePortal()) && stats.gold + stats.goldBank < 500) {
                 earnGold();
                 leaveGame(false);
                 return PROGRESS;
             }
             // Beaten by a quest several times: come back stronger.
-            const int wanted = q->minLevel + (q->required ? failures_[key] / 3 : 0);
+            const int wanted = q->minLevel + (q->required ? failures_[key] / 2 : 0);
             if (me.level < wanted) hunt(wanted);
             if (me.level >= wanted) {
                 say("quest", "%s: attempt %d", q->key, failures_[key] + 1);

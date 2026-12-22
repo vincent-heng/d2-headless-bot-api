@@ -156,7 +156,8 @@ private:
     void openDoorways(Grid& grid);
     void see();  // merges the loaded rooms into the map of the level
     // Walks along the grid to the nearest cell that satisfies `goal`. Stops when the level changes, unless to `alsoIn`.
-    bool follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags, int alsoIn = 0);
+    bool follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags,
+                const std::set<int>& alsoIn = {});
     void stride(const Grid& grid, const std::vector<Cell>& path);  // one move order along the path
     void unstick(int stuckFrames);
     void walkInto(int next);  // through a border or stairs
@@ -193,7 +194,9 @@ private:
     void emptyCursor();
     void makeRoom(int w, int h);
     void refillBelt();
-    bool hasFreePortal();                                      // a scroll or a tome that is not empty
+    bool hasFreePortal();
+    bool bossNear() const;  // one of the five act bosses is in view
+    void readyPortal();                                      // a scroll or a tome that is not empty
     int count(int kind);                                       // potions of a BotItemKind, or scroll charges, carried
     double wornScore(const BotItem& candidate, int* bodyLoc);  // of what the candidate would replace, and where
     bool putInBackpack(uint32_t item);
@@ -227,6 +230,7 @@ private:
     bool shopped_ = false;  // looked at the goods of the smith in this game
     int setback_ = 0;  // character levels the hunting grounds are taken down by, after deaths
     bool suppliesLow_ = false;
+    int portalReadyAt_ = -1000;
     bool busyInTown_ = false;  // a town trip is running: no second one inside it
 };
 

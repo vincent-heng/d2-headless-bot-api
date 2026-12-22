@@ -160,9 +160,11 @@ void Bot::fight(uint32_t id) {
             cast(build_.curse, false, &target, {});
         first = false;
         if (needsTown()) {
+            if (bossNear()) say("fight", "class %d has %d of %d life left", target.type, target.life, target.maxlife);
             townTrip("in a fight");
             return;
         }
+        if (away < 14 && bossNear()) readyPortal();
         castBuffs();
         raiseSkeletons();
         if (!attack(target) || frame - hurtAt > kGiveUpSeconds * kSecond) {

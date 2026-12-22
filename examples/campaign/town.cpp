@@ -214,7 +214,7 @@ void Bot::buySupplies() {
     const std::vector<BotItem> held = items();
     if (std::none_of(held.begin(), held.end(), [](const BotItem& i) { return i.kind == BIK_TP_TOME; })) buy(BIK_TP_TOME, 3);
     while (count(BIK_HEALTH) < health && buy(BIK_HEALTH, 2)) {}
-    while (count(BIK_TP_TOME) + count(BIK_TP_SCROLL) < kScrolls && buy(BIK_TP_SCROLL, 3)) {}
+    while (count(BIK_TP_TOME) + count(BIK_TP_SCROLL) < (stats.gold > 2000 ? 2 * kScrolls : kScrolls) && buy(BIK_TP_SCROLL, 3)) {}
     while (count(BIK_MANA) < build_.manaPotions && buy(BIK_MANA, 3)) {}
     closeNpc(npc.id);
     refillBelt();
@@ -504,14 +504,32 @@ bool Bot::needsTown() {
     const bool dry = count(BIK_HEALTH) + count(BIK_REJUV) == 0;
     // The healer asks for nothing. With potions left the retreat starts later: they need a moment to work.
     // The big ones of each act hit harder than that.
-    const bool boss = std::any_of(hostiles.begin(), hostiles.end(), [](const BotMonster& m) {
-        return m.type == kAndariel || m.type == kDuriel || m.type == kMephisto || m.type == kDiablo || m.type == kBaal;
-    });
-    if (me.life * 100 < me.maxlife * (boss ? 50 : dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
+    if (me.life * 100 < me.maxlife * (bossNear() ? 55 : dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
     if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
     const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold;
     const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr) && hasLootToSell(held);
     return suppliesLow_ = ((dry && stats.gold >= 150) || broken || full) && hasFreePortal();
+}
+
+bool Bot::bossNear() const {
+    return std::any_of(hostiles.begin(), hostiles.end(), [](const BotMonster& m) {
+        return m.type == kAndariel || m.type == kDuriel || m.type == kMephisto || m.type == kDiablo || m.type == kBaal;
+    });
+}
+
+// Opens the way home before it is needed: next to a boss there is no time to read a scroll.
+void Bot::readyPortal() {
+    if (frame - portalReadyAt_ < 5 * kSecond || inTown() || count(BIK_TP_SCROLL) + count(BIK_TP_TOME) < 2) return;
+    portalReadyAt_ = frame;
+    BotObject o[64];
+    const int n = bot_objects(game, name, 12, o, 64);
+    if (std::any_of(o, o + std::max(n, 0), [](const BotObject& x) { return x.classId == kObjTownPortal; })) return;
+    for (const BotItem& i : items())
+        if (i.loc == BIL_INVENTORY && i.page == 0 && (i.kind == BIK_TP_SCROLL || (i.kind == BIK_TP_TOME && i.qty > 0))) {
+            bot_use_item_at(i.id, me.x, me.y);
+            wait(12);
+            return;
+        }
 }
 
 bool Bot::openPortalHome() {

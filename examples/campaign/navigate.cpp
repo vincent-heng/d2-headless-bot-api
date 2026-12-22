@@ -138,7 +138,8 @@ void Bot::unstick(int stuckFrames) {
     wait(kSecond / 2);
 }
 
-bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags, int alsoIn) {
+bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::function<bool()>& arrived, int flags,
+                 const std::set<int>& alsoIn) {
     std::vector<Cell> path;
     int plannedAt = -1000, movedAt = frame, noWay = 0;
     Cell last = pos();
@@ -148,7 +149,7 @@ bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::f
     int stuckTimes = 0;
     grid.forgive();
     while (!arrived()) {
-        if ((level != startedIn && level != alsoIn) || frame - home > 600 * kSecond) return false;
+        if ((level != startedIn && !alsoIn.count(level)) || frame - home > 600 * kSecond) return false;
         if (!inTown()) {
             if ((flags & FIGHT) && hostileWithin(kFightOnTheWay)) {
                 clear(kFightOnTheWay + 4);
@@ -427,10 +428,32 @@ void Bot::crossBorder(int next) {
                 if (!enteredAt) enteredAt = frame;
                 return inside(pos()) || frame - enteredAt > 3 * kSecond;
             };
-            if (follow(both, inside, across, FIGHT, next) || level != from) return;
-            if (there.whole)
+            if (follow(both, inside, across, FIGHT, {next}) || level != from) return;
+            if (there.whole) {
+                // Stopped on the way, by monsters most of the time: the next try goes on from here.
+                if (!both.path(pos(), inside, true).empty()) return;
+                // In the jungle a pocket of this level can open to the rest of it only through the level before.
+                std::set<int> through{next};
+                int x0 = both.x0(), y0 = both.y0(), x1 = x0 + both.width(), y1 = y0 + both.height();
+                for (const auto& known : maps_) {
+                    const Grid& g = known.second.grid;
+                    if (known.first == next || known.first == from || !known.second.whole || g.x0() > ax + aw || ax > g.x0() + g.width() ||
+                        g.y0() > ay + ah || ay > g.y0() + g.height())
+                        continue;
+                    through.insert(known.first);
+                    x0 = std::min(x0, g.x0()), y0 = std::min(y0, g.y0());
+                    x1 = std::max(x1, g.x0() + g.width()), y1 = std::max(y1, g.y0() + g.height());
+                }
+                Grid wide(x0, y0, x1 - x0, y1 - y0);
+                for (const int l : through) wide.merge(maps_[l].grid);
+                wide.merge(map(from).grid);
+                if (!wide.path(pos(), inside, true).empty()) {
+                    say("travel", "from here the way from level %d to %d leads through another level", from, next);
+                    follow(wide, inside, across, FIGHT, through);
+                    return;
+                }
                 say("travel", "no way over the border from level %d to %d on the map", from, next);
-            else {  // not seen yet: look around here, the border shows up
+            } else {  // not seen yet: look around here, the border shows up
                 int lookedAt = frame;
                 explore([&] {
                     if (level != from) return true;
