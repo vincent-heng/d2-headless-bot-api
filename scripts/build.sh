@@ -13,7 +13,7 @@ OUT=$ROOT/build
 mkdir -p "$OUT"
 cd "$OUT"
 
-# bot_api.cpp and bot_ext.cpp include engine headers, so they are compiled with the exact command of the engine's own
+# bot_api.cpp, bot_ext.cpp and bot_map.cpp include engine headers, so they are compiled with the exact command of the engine's own
 # ServerApi.cpp rule (compiler, defines, include paths), minus its input, output and dependency flags.
 COMMANDS=$(cd "$RB" && ninja -t commands redivivus_server_objs)
 RULE=$(grep -m1 'ServerApi\.cpp' <<< "$COMMANDS" || true)
@@ -23,7 +23,7 @@ if [ -z "$RULE" ]; then
 fi
 ENGINE_CXX=$(echo "$RULE" | sed -E 's# -MD -MT [^ ]+ -MF [^ ]+##; s# -o [^ ]+##; s# -c [^ ]+##')
 # The engine headers use offsetof on non-standard-layout types; those warnings are expected.
-for src in bot_api bot_ext; do
+for src in bot_api bot_ext bot_map; do
   eval "$ENGINE_CXX -Wno-invalid-offsetof -I\"$RV\" -I\"$ROOT/src\" -c \"$ROOT/src/$src.cpp\" -o $src.o"
 done
 
@@ -33,7 +33,7 @@ for src in src/bot_actions.cpp src/bot_item_kind.cpp src/bot_levels.cpp src/bot_
            recorder/replay.cpp recorder/recorder.cpp; do
   "$CXX" "${FLAGS[@]}" -c "$ROOT/$src" -o "$(basename "${src%.cpp}").o"
 done
-API=(bot_api.o bot_ext.o bot_actions.o bot_item_kind.o bot_levels.o bot_status.o)
+API=(bot_api.o bot_ext.o bot_map.o bot_actions.o bot_item_kind.o bot_levels.o bot_status.o)
 LINK=("$LIB" -lstdc++ -lm -lpthread -ldl)
 "$CXX" simple_bot_main.o simple_bot.o pathing.o "${API[@]}" "${LINK[@]}" -o simple_bot
 "$CXX" recorder.o replay.o simple_bot.o pathing.o "${API[@]}" "${LINK[@]}" -o recorder_bot

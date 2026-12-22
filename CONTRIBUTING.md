@@ -21,7 +21,7 @@ CI runs the first two and shellcheck (`.github/workflows/ci.yml`). The smoke tes
 | Path | Contents |
 | :-- | :-- |
 | `src/bot_api.h` | The public C header |
-| `src/bot_api.cpp`, `src/bot_ext.cpp` | State reads and world changes; the only files that include engine headers, compiled with the engine's own flags |
+| `src/bot_api.cpp`, `src/bot_ext.cpp`, `src/bot_map.cpp` | State reads and world changes; the only files that include engine headers, compiled with the engine's own flags |
 | `src/bot_actions.cpp`, `src/bot_item_kind.cpp`, `src/bot_levels.cpp` | Packet actions (one wrapper per client packet, see `docs/PACKETS.md`) and pure helpers, plain C++17 |
 | `examples/` | The example bot (`simple_bot.cpp`), its path planner (`pathing.cpp`) and its entry point; the scenario harness (`scenario.h`, `scenario.cpp`) and the example bots of `examples/scenarios/` |
 | `recorder/` | The replay recorder (`recorder.cpp`), the replay writer (`replay.cpp`), the replay checker (`check_replay.py`) |

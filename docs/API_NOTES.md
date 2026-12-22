@@ -82,6 +82,22 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 | Objects | Unit type 2 in the same room walk; class id = Objects.txt row | Seen: Town Portal (class 59) after reading a scroll |
 | Map seed | `GAME_SetForcedGameSeed` (`D2Game/Game/Server.cpp:434`); seed of a game `SGAMEDATA::pInitSeed` | Verified: the same seed gives the same level layout |
 
+## Whole-level map
+
+`src/bot_map.cpp`. Written from the engine source and compiled; **no row below has been exercised in a run yet**. The campaign bots (`docs/CAMPAIGN.md`) use these reads and log what they return, and `BOT_MAP=0` makes them do without `bot_level_map`.
+
+| Read | Engine source | Status |
+| :-- | :-- | :-- |
+| `bot_level_info` | `D2LevelsTxt::Waypoint`, `MonLvlEx[0]` (`D2Common/Skills/Skills.h`), row from `LevelsGetLine` (`D2Common/DataTbls/LvlTbls.cpp:320`) | Layout read. That 255 means "no waypoint" is a Guess |
+| Level layout before a visit | A level in the act's list (`D2DrlgStrc::pLevel`) without rooms is laid out with `InitLevel` (`D2Common/Drlg/Drlg.cpp:572`), as the engine does for the far side of a warp (`D2Common/Drlg/DrlgRoom.cpp:1220`) | Layout read |
+| `bot_level_rect` | `D2DrlgLevelStrc::sCoordinatesAndSize`, tiles, times 5 | Layout read (`bot_level_point`, same field, is Verified) |
+| `bot_level_map` | A room with no `D2RoomStrc` is built with `InitRoomEx` (`D2Common/Drlg/Activate.cpp:417`), read like `bot_collision`, then freed with `DrlgRoomRemoveRoomFromAct` when `DrlgRoomTestRoomCanUntile` allows it, as `FreeIdleRooms` does (`D2Game/Game/Server.cpp:1057`). Freed before `sInitNewRooms` (`Server.cpp:1013`) it stays unpopulated: `FreeDrlgRoomEx` keeps `eFlags & 1` (`D2Common/Drlg/DrlgRoom.cpp:455`), which is what decides whether the room still has to be populated | Layout read |
+| `bot_level_exits` | Room flag bit `4 + slot` marks the room of a Vis slot (`FindRoomExWithWarpSlotInline`, `D2Common/Drlg/DrlgWarp.cpp:139`); destination from `GetVisArrayFromLevelId` (`DrlgRoom.cpp:1098`); warp id -1 = walk through (`GetWarpDestinationFromArray`, `DrlgWarp.cpp:80`) | Layout read |
+| `bot_level_waypoint` | Room flags `0x30000` (`HasWaypoint`, `DrlgRoom.cpp:862`). `sInitLevelWarpCoordinates` (`Drlg.cpp:525`) records waypoint rooms too, so `bot_level_warps` can list a point that is a waypoint and not a warp | Layout read |
+| `bot_level_presets` | `D2RoomExStrc::pPresetUnit`, `D2PresetUnitStrc` (`D2Common/Drlg/Preset.h:316`), positions relative to the room. Read without `GetPresetUnits` (`DrlgRoom.cpp:1065`), which marks the units as taken | Layout read |
+| `bot_staff_tomb` | `GetHoradricStaffTombLevelId(pGame->pAct[1])` (`D2Common/Dungeon/Dungeon.cpp:1454`) | Layout read |
+| `bot_object_is_waypoint`, `bot_object_is_door` | `D2ObjectsTxt::OperateFn` 23, `IsDoor` (`D2Common/DataTbls/ObjectTbls.h:79,141`) | Layout read |
+
 ## Actions (client packets)
 
 Every client packet has its row in [`PACKETS.md`](PACKETS.md): the wrapper, the layout read in `D2Game/Player/PlayerMsg.cpp`, the handler, what was verified in a run, and the example bots that send it. Two facts from the runs that are not about one packet:

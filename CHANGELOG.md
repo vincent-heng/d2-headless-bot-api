@@ -4,6 +4,7 @@
 
 First public version.
 
+- Whole-level map reads (`src/bot_map.cpp`): `bot_level_info`, `bot_level_rect`, `bot_level_map`, `bot_level_exits`, `bot_level_waypoint`, `bot_level_presets`, `bot_staff_tomb`, `bot_object_is_waypoint`, `bot_object_is_door`. They read the layout of a level before the player has walked it. Read from the engine source, not exercised in a run yet (`docs/API_NOTES.md`).
 - Fixed: stat reads returned the unit's own points only. Magic properties of every item read as zero, and life, mana and resists left the equipment out. They now include every attached stat list; the properties of an unidentified item stay unknown.
 - `BotItem.slot` is 4 for bows, crossbows, javelins and thrown weapons too, told apart by the new `BotItem.wclass`. More magic properties in `BotAffix`.
 - Replay viewer rebuilt (`viewer/`): parchment map in the style of a Diablo II automap (ink walls, terrain wash, door, arrival, waypoint and stairs marks, area banner, legend), journal with filters, speed buttons, chapter marks, pan and zoom, keyboard shortcuts. A page that serves it can pass `?src=` (same origin), `live=1` (poll and follow the end without ever moving the playhead), `at=` and `token=`. `replay_core.js` (clock, live refresh, map discovery, wording) is tested in node.
