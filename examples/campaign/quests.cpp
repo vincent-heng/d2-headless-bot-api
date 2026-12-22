@@ -525,6 +525,11 @@ bool Bot::actFour(const std::string& quest) {
         BotMonster diablo;
         const auto here = [&] { return findMonster(kDiablo, &diablo); };
         for (int i = 0; i < 30 && !here(); i++) clear(35), wait(kSecond);
+        if (!here()) {  // a guardian is left somewhere
+            givenUp_.clear();
+            map(level).seen = SeenMap(map(level).grid);
+            clearLevel(here);
+        }
         kill(kDiablo);
         needGoal(kQuestDiablo);
         loot(25);
@@ -556,7 +561,7 @@ void Bot::breakPrisons() {
         walkTo({door.x, door.y}, 4);
         const uint32_t id = door.id;
         useLeft(0);
-        until(
+        const bool down = until(
             [&] {
                 static BotMonster m[256];
                 const int n = bot_monsters(game, name, 60, m, 256);
@@ -564,8 +569,9 @@ void Bot::breakPrisons() {
                                     [&](const BotMonster& x) { return x.id == id && x.life > 0 && x.mode != 0 && x.mode != 12; });
             },
             60 * kSecond, [&] { bot_attack_unit(id); }, 15);
+        if (down) wait(2 * kSecond), say("quest", "the prison door at (%d,%d) is down", door.x, door.y);
+        else say("quest", "the prison door at (%d,%d) holds, life %d, I stand at (%d,%d)", door.x, door.y, door.life, me.x, me.y);
         broken.insert(id);
-        say("quest", "a prison door is down");
     }
 }
 

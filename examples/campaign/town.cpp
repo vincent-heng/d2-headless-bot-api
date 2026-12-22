@@ -581,19 +581,19 @@ void Bot::townTrip(const char* why) {
     lastTripAt_ = frame;
     suppliesLow_ = false;
     say("town", "going to town (%s)", why);
+    bossWasNear_ = bossNear();
     if (!openPortalHome()) {
         say("town", "no way to town from here, going on");
         return;
     }
     trips_++;
+    const bool fromBoss = bossWasNear_;
     const Cell arrival = pos();
     townChores();
     // A death costs gold, going home does not: without a way back out of the next fight this attempt is over.
     if (!hasFreePortal() && !homeBelow_) throw Failed{"out of town portals"};
-    // Right back into a pack that just won: walk there from the waypoint instead.
-    const bool again = std::string(why) == "in a fight" && frame - lastRetreatAt_ < 60 * kSecond && inDangerAt(from);
-    lastRetreatAt_ = frame;
-    if (again) return goTo(from);
+    // Not right back into the pack that just won: it waits at the portal. The waypoint is a walk away from it.
+    if (std::string(why) == "in a fight" && inDangerAt(from) && !fromBoss) return goTo(from);
     walkTo(arrival, 12);  // the portal is near there
     const BotObject back = reachObject(kObjTownPortal, 4);
     if (!until([&] { return level == from; }, 10 * kSecond, [&] { bot_interact(BOT_UNIT_OBJECT, back.id); }))

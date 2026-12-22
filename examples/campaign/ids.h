@@ -205,6 +205,7 @@ enum MonsterId {
     kBarricade1 = 432,
     kBarricade2 = 433,
     kPrisonDoor = 434,
+    kBarricadeTower = 435,
     kBarricade3 = 524,
     kBarricade4 = 525,
     kGidbinnChief = 407,

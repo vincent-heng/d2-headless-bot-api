@@ -22,7 +22,7 @@ bool Bot::isHostile(const BotMonster& m) {
     if (known != hostileCache_.end()) return known->second;
     BotMonsterInfo info;
     if (!bot_monster_info(game, name, m.id, &info)) return false;
-    const bool scenery = m.type == kBarricade1 || m.type == kBarricade2 || m.type == kBarricade3 || m.type == kBarricade4 ||
+    const bool scenery = m.type == kBarricade1 || m.type == kBarricade2 || m.type == kBarricade3 || m.type == kBarricadeTower || m.type == kBarricade4 ||
                          m.type == kPrisonDoor || m.type == kBaalOnThrone;
     return hostileCache_[m.id] = info.alignment == 0 && !info.npc && !scenery;
 }

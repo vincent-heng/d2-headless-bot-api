@@ -235,7 +235,8 @@ private:
     int setback_ = 0;  // character levels the hunting grounds are taken down by, after deaths
     std::map<int, int> unhurt_;  // monster classes nothing did any harm to, although they stood next to the character
     bool suppliesLow_ = false;
-    int portalReadyAt_ = -1000, lastRetreatAt_ = -100000;
+    int portalReadyAt_ = -1000;
+    bool bossWasNear_ = false;
     int homeBelow_ = 0;    // percent of life under which a fight is broken off for a walk home, 0 when not
     bool avoidFights_ = false;  // on that walk
     int trainTo_ = 0;  // back in an earlier act until this level, 0 when not

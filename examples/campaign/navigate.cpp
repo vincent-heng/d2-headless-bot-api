@@ -122,7 +122,7 @@ void Bot::unstick(int stuckFrames) {
     const int k = bot_monsters(game, name, 7, m, 64);
     for (int i = 0; i < k; i++)
         if (m[i].life > 0 &&
-            (m[i].type == kBarricade1 || m[i].type == kBarricade2 || m[i].type == kBarricade3 || m[i].type == kBarricade4)) {
+            (m[i].type == kBarricade1 || m[i].type == kBarricade2 || m[i].type == kBarricade3 || m[i].type == kBarricadeTower || m[i].type == kBarricade4)) {
             useLeft(0);
             bot_attack_unit(m[i].id);
             wait(kSecond);
@@ -147,7 +147,7 @@ bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::f
     const int startedIn = level;
     const long long home = frame;
     Cell stuckAt = pos();
-    int stuckTimes = 0;
+    int stuckTimes = 0, detours = 0;
     grid.forgive();
     while (!arrived()) {
         if ((level != startedIn && !alsoIn.count(level)) || frame - home > 600 * kSecond) return false;
@@ -195,8 +195,14 @@ bool Bot::follow(Grid& grid, const std::function<bool(Cell)>& goal, const std::f
             if (++stuckTimes > 30) break;
             if (stuckTimes % 4 == 0 && path.size() > 3) {
                 const Cell ahead = path[std::min(path.size() - 1, (size_t)(3 + stuckTimes / 8))];
-                say("walk", "the way from (%d,%d) through (%d,%d) is blocked", me.x, me.y, ahead.x, ahead.y);
+                std::string units;  // what stands around: object classes, monster classes
+                static BotObject o[32];
+                static BotMonster m[32];
+                for (int i = 0, n = bot_objects(game, name, 7, o, 32); i < n; i++) units += " o" + std::to_string(o[i].classId);
+                for (int i = 0, n = bot_monsters(game, name, 7, m, 32); i < n; i++) units += " m" + std::to_string(m[i].type);
+                say("walk", "the way from (%d,%d) through (%d,%d) is blocked%s%s", me.x, me.y, ahead.x, ahead.y, units.empty() ? "" : ", near", units.c_str());
                 grid.avoid(ahead);
+                if (++detours > 12) break;  // from one dead end to the next and back
                 plannedAt = -1000;
             }
         }
