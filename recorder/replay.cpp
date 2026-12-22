@@ -40,6 +40,38 @@ void appendf(std::string& out, const char* fmt, ...) {
 
 std::string quoted(const std::string& s) { return "\"" + jsonEscape(s) + "\""; }
 
+// One frame and one event, relative to the origin (ox, oy) of area `a`.
+void writeFrame(std::string& out, const ReplayFrame& f, int a, int ox, int oy) {
+    appendf(out, "{\"a\":%d,\"t\":%.2f,\"x\":%d,\"y\":%d,\"hp\":%d,\"mhp\":%d,\"mp\":%d,\"mmp\":%d,\"xp\":%d,\"lvl\":%d,\"mon\":[",
+            a, f.t, f.x - ox, f.y - oy, f.hp, f.mhp, f.mp, f.mmp, f.xp, f.lvl);
+    for (size_t i = 0; i < f.mon.size(); i++) {
+        const ReplayMonster& m = f.mon[i];
+        appendf(out, "%s[%u,", i ? "," : "", m.id);
+        out += quoted(m.name);
+        appendf(out, ",%d,%d,%d,%d]", m.x - ox, m.y - oy, m.hp, m.mhp);
+    }
+    out += "]}";
+}
+
+void writeEvent(std::string& out, const ReplayEvent& e, int a, int ox, int oy) {
+    appendf(out, "{\"t\":%.2f,\"a\":%d,\"k\":", e.t, a);
+    out += quoted(e.kind);
+    if (e.kind == "kill") {
+        out += ",\"type\":" + quoted(e.type);
+        appendf(out, ",\"xp\":%d,\"x\":%.1f,\"y\":%.1f", e.xp, e.x - ox, e.y - oy);
+    } else if (e.kind == "level") {
+        appendf(out, ",\"lvl\":%d", e.lvl);
+    } else if (e.kind == "gold") {
+        appendf(out, ",\"amount\":%d", e.amount);
+    } else if (e.kind == "loot") {
+        out += ",\"item\":" + quoted(e.item);
+        appendf(out, ",\"q\":%d", e.quality);
+    } else {
+        out += ",\"name\":" + quoted(e.name);
+    }
+    out += "}";
+}
+
 }  // namespace
 
 std::string jsonEscape(const std::string& s) {
@@ -77,6 +109,12 @@ void Replay::addCollision(int levelId, int x0, int y0, int w, int h, const uint8
             std::vector<uint8_t>& chunk = l.chunks[{cx, cy}];
             if (chunk.empty()) chunk.assign((size_t)kChunk * kChunk, 0);
             uint8_t& c = chunk[(size_t)(y - cy * kChunk) * kChunk + (x - cx * kChunk)];
+            if (trackTail_ && v == 2 && c != 2) {
+                std::vector<int>& f = l.fresh;
+                const size_t n = f.size();
+                if (n && f[n - 3] == y && f[n - 2] + f[n - 1] == x) f[n - 1]++;
+                else f.insert(f.end(), {y, x, 1});
+            }
             if (v > c) c = v;
         }
 }
@@ -103,7 +141,7 @@ void Replay::setWarps(int levelId, const std::vector<std::pair<int, int>>& warps
 }
 
 void Replay::attributeKillXp() {
-    for (size_t i = 1; i < frames_.size(); i++) {
+    for (size_t i = std::max<size_t>(1, attributed_); i < frames_.size(); i++) {
         const int gain = frames_[i].xp - frames_[i - 1].xp;
         if (gain <= 0 || frames_[i].lvl != frames_[i - 1].lvl) continue;
         for (size_t k = events_.size(); k-- > 0;) {
@@ -114,6 +152,7 @@ void Replay::attributeKillXp() {
             }
         }
     }
+    attributed_ = frames_.size();
 }
 
 // Corridor drawn around the path of the character in a schematic replay, in cells.
@@ -253,16 +292,9 @@ std::string Replay::toJson(const std::string& title, double fps, bool schematic)
         auto it = index.find(f.levelId);
         if (it == index.end()) continue;
         const Cut& c = cuts.at(f.levelId);
-        appendf(out, "%s{\"a\":%d,\"t\":%.2f,\"x\":%d,\"y\":%d,\"hp\":%d,\"mhp\":%d,\"mp\":%d,\"mmp\":%d,\"xp\":%d,\"lvl\":%d,\"mon\":[",
-                first ? "" : ",\n", it->second, f.t, f.x - c.ox, f.y - c.oy, f.hp, f.mhp, f.mp, f.mmp, f.xp, f.lvl);
+        out += first ? "" : ",\n";
         first = false;
-        for (size_t i = 0; i < f.mon.size(); i++) {
-            const ReplayMonster& m = f.mon[i];
-            appendf(out, "%s[%u,", i ? "," : "", m.id);
-            out += quoted(m.name);
-            appendf(out, ",%d,%d,%d,%d]", m.x - c.ox, m.y - c.oy, m.hp, m.mhp);
-        }
-        out += "]}";
+        writeFrame(out, f, it->second, c.ox, c.oy);
     }
     out += "],\n\"events\":[\n";
     first = true;
@@ -270,24 +302,69 @@ std::string Replay::toJson(const std::string& title, double fps, bool schematic)
         auto it = index.find(e.levelId);
         if (it == index.end()) continue;
         const Cut& c = cuts.at(e.levelId);
-        appendf(out, "%s{\"t\":%.2f,\"a\":%d,\"k\":", first ? "" : ",\n", e.t, it->second);
-        out += quoted(e.kind);
+        out += first ? "" : ",\n";
         first = false;
-        if (e.kind == "kill") {
-            out += ",\"type\":" + quoted(e.type);
-            appendf(out, ",\"xp\":%d,\"x\":%.1f,\"y\":%.1f", e.xp, e.x - c.ox, e.y - c.oy);
-        } else if (e.kind == "level") {
-            appendf(out, ",\"lvl\":%d", e.lvl);
-        } else if (e.kind == "gold") {
-            appendf(out, ",\"amount\":%d", e.amount);
-        } else if (e.kind == "loot") {
-            out += ",\"item\":" + quoted(e.item);
-            appendf(out, ",\"q\":%d", e.quality);
-        } else {
-            out += ",\"name\":" + quoted(e.name);
-        }
-        out += "}";
+        writeEvent(out, e, it->second, c.ox, c.oy);
     }
     out += "]}\n";
+    return out;
+}
+
+std::string Replay::takeTail(double fps) {
+    if (tailFrames_ >= frames_.size() && tailEvents_ >= events_.size()) return "";
+    attributeKillXp();
+    // Where the character left an area: the last position before a frame in another one.
+    for (size_t i = tailFrames_; i < frames_.size(); i++) {
+        const ReplayFrame& f = frames_[i];
+        if (!firstLevel_) firstLevel_ = f.levelId;
+        if (lastTailLevel_ && f.levelId != lastTailLevel_ && levels_[lastTailLevel_].exits.empty()) levels_[lastTailLevel_].exits.push_back({f.levelId, {lastTailX_, lastTailY_}});
+        lastTailLevel_ = f.levelId;
+        lastTailX_ = f.x;
+        lastTailY_ = f.y;
+    }
+    std::vector<int> order;
+    std::map<int, int> index;
+    auto use = [&](int id) { if (index.emplace(id, (int)order.size()).second) order.push_back(id); };
+    for (size_t i = tailFrames_; i < frames_.size(); i++) use(frames_[i].levelId);
+    for (size_t i = tailEvents_; i < events_.size(); i++) use(events_[i].levelId);
+    for (const auto& kv : levels_) if (!kv.second.fresh.empty()) use(kv.first);
+    auto levelName = [&](int id) {
+        auto it = levels_.find(id);
+        return it != levels_.end() && !it->second.name.empty() ? it->second.name : "Level " + std::to_string(id);
+    };
+
+    std::string out;
+    appendf(out, "{\"v\":2,\"tail\":1,\"meta\":{\"fps\":%g},\"areas\":[", fps);
+    for (size_t ai = 0; ai < order.size(); ai++) {
+        Level& l = levels_[order[ai]];
+        appendf(out, "%s{\"id\":%d,\"area\":", ai ? "," : "", order[ai]);
+        out += quoted(levelName(order[ai])) + ",\"origin\":[0,0],\"free\":[";
+        for (size_t i = 0; i < l.fresh.size(); i++) appendf(out, "%s%d", i ? "," : "", l.fresh[i]);
+        std::vector<int>().swap(l.fresh);
+        out += "],\"marks\":[";
+        bool first = true;
+        auto mark = [&](int x, int y, const std::string& label, const char* kind) {
+            appendf(out, "%s{\"x\":%d,\"y\":%d,\"k\":\"%s\",\"label\":", first ? "" : ",", x, y, kind);
+            out += quoted(label) + "}";
+            first = false;
+        };
+        if (l.hasArrival) mark(l.arrivalX, l.arrivalY, order[ai] == firstLevel_ ? "Spawn" : "Arrival", "spawn");
+        if (!l.exits.empty()) mark(l.exits[0].second.first, l.exits[0].second.second, "To " + levelName(l.exits[0].first), "exit");
+        for (size_t q = 0; q < l.warps.size(); q++) mark(l.warps[q].first, l.warps[q].second, "Warp " + std::to_string(q), "exit");
+        out += "]}";
+    }
+    out += "],\"frames\":[";
+    for (size_t i = tailFrames_; i < frames_.size(); i++) {
+        if (i > tailFrames_) out += ",";
+        writeFrame(out, frames_[i], index.at(frames_[i].levelId), 0, 0);
+    }
+    out += "],\"events\":[";
+    for (size_t i = tailEvents_; i < events_.size(); i++) {
+        if (i > tailEvents_) out += ",";
+        writeEvent(out, events_[i], index.at(events_[i].levelId), 0, 0);
+    }
+    out += "]}";
+    tailFrames_ = frames_.size();
+    tailEvents_ = events_.size();
     return out;
 }

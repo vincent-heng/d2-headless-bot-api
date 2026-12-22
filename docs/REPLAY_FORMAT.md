@@ -36,7 +36,31 @@ One JSON file, written by the recorder ([`recorder/`](../recorder)) and read by 
 
 ## Loading a replay from a server
 
-A host page can serve `viewer/replay_viewer.html` and its four files (`replay_viewer.css`, `replay_core.js`, `replay_demo.js`, `replay_viewer.js`) and open it with `?src=<URL>`; the URL must be on the same origin. Other parameters: `live=1` polls the source every 5 s (10 s when it contains `all=1`) and keeps following the end; a refresh extends the timeline and never moves the playhead, except that a viewer at the live edge follows the new end. `at=<episode>` opens at the chapter of that `episode`. `token=` is appended to the request as a query parameter. A host can add a stylesheet after `replay_viewer.css` to restyle the page (fonts, colours: the CSS variables of `:root`).
+A host page can serve `viewer/replay_viewer.html` and its four files (`replay_viewer.css`, `replay_core.js`, `replay_demo.js`, `replay_viewer.js`) and open it with `?src=<URL>`; the URL must be on the same origin. Other parameters: `live=1` polls the source every 5 s (10 s when it contains `all=1`) and follows the end at normal speed, late enough to have no holes; a refresh extends the timeline and never moves the playhead. `at=<episode>` opens at the chapter of that `episode`. `token=` is appended to the request as a query parameter. A host can add a stylesheet after `replay_viewer.css` to restyle the page (fonts, colours: the CSS variables of `:root`).
+
+A host that sends a game while it is played uses `?feed=<URL>` instead of `src` (next section); `at=` and `token=` work the same.
+
+## Live tail
+
+A recorder can hand out what it recorded since the last call (`Replay::trackTail`, `Replay::takeTail`): a small part in the same format, with these differences.
+
+- `"tail": 1`, and every `origin` is `[0, 0]`: positions are engine coordinates.
+- An area has no `rows`, `w` and `h`. `free` lists the cells that became walkable since the last part, as runs: `[y, x, length, y, x, length, ...]`. Cells never become blocked again, so the map is the union of the parts.
+- `marks` lists the marks known so far; a later part can give a better label to the same place (`Warp 0`, then `To Den of Evil`).
+
+The viewer asks the feed for `GET <feed>` first, then `GET <feed>?after=<last>&id=<id>&rev=<rev>`, one request at a time. The server holds the request until there is something new (20 s or so, less than 35 s). The answer:
+
+```
+{ "id": "<feed>", "last": 57, "rev": 3, "fresh": false,
+  "title": "...", "running": true,
+  "games": [ { "episode": 12, "title": "Game 12", "state": "running", "stored": true, "duration": 340.5, "src": "<URL of its replay>" } ],
+  "parts": [ { "n": 57, "episode": 12, "t_end": 342.1, "age": 0.1, "replay": { a tail, or a whole replay } } ] }
+```
+
+- `title`, `running` and `games` come with the first answer and whenever `rev` changed. `fresh` says that the parts do not continue what the viewer has (first visit, `id` unknown, away for too long): the viewer then reads the game again from its `src`.
+- `age`: seconds since the server got the part. `stored` false: nothing at `src` yet. Older games are loaded from their `src` when the person goes there.
+
+The page plays at normal speed a few seconds behind the newest part: 8 s, more when parts come rarely or the network has holes (`LiveClock` in `replay_core.js`).
 
 ## Time and sampling
 
