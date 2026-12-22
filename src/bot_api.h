@@ -276,7 +276,9 @@ int bot_warp_dest(const char* gameName, const char* charName, uint32_t warpId);
 /* ---- Town: vendors, gambling (server thread) ----------------------------------------------- */
 
 /* One item an NPC offers. price = gold the server charges for one purchase (buy, or gamble for bot_gamble_items). */
-typedef struct BotStoreItem { uint32_t id; char code[5]; int kind; int tier; int price; int qty; } BotStoreItem;
+typedef struct BotStoreItem { uint32_t id; char code[5]; int kind; int tier; int price; int qty;
+    BotItem gear;        /* equipment facts, as for an item on the ground */
+} BotStoreItem;
 /* Items of the NPC whose trade window is open (filled after the trade menu, packet 0x38 action 1). Count, -1 if the NPC is not near. */
 int bot_store_items(const char* gameName, const char* charName, uint32_t npcGuid, BotStoreItem* out, int cap);
 /* GUID of the NPC the player is interacting with (the server's own record, SUnit::GetInteractedNpc), 0 if none, -1 if not in game.
