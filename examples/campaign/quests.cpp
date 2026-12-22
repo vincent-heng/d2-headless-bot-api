@@ -513,10 +513,17 @@ bool Bot::actFour(const std::string& quest) {
     } else if (quest == "diablo") {
         goTo(kChaosSanctuary);
         for (int seal = kObjSealFirst; seal <= kObjSealLast; seal++) {
+            // Its guardians are the hardest packs of the act, and some appear right at the seal: the fight is some way
+            // back from it, next to an open portal.
+            Cell spot;
+            const bool known = presetSpot(BOT_UNIT_OBJECT, seal, &spot);
+            if (known) walkTo(spot, 24);
+            const Cell back = pos();
             reachObject(seal);
             clear(20);
-            readyPortal();  // its guardians are the hardest packs of the act
+            if (known) walkTo(back, 4), readyPortal();
             useObject(seal);
+            if (known) walkTo(back, 4, QUIET);
             say("quest", "seal %d is open", seal);
             wait(3 * kSecond);  // its guardians appear
             clear(35);

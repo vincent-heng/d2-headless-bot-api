@@ -331,6 +331,7 @@ Bot::GameEnd Bot::playOneGame() {
         if (key.empty()) key = "start";
         deaths_ += dead;
         if (dead) setback_ = std::min(setback_ + 2, 8);
+        if (why == kNoPortals) setback_ = std::min(setback_ + 1, 8);
         say("FAILED", "%s: %s (failure %d)", key.c_str(), why.c_str(), ++failures_[key]);
     }
     leaveGame(dead);

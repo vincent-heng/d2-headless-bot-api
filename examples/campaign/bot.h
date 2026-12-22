@@ -27,6 +27,7 @@ struct Died {
     int level;
 };  // the character lies dead
 
+const char kNoPortals[] = "out of town portals";
 const int kSecond = 25;  // game frames: every duration below is in game time, whatever the speed
 
 // host.cpp: the in-process server, the connection and the bot's own stack.
