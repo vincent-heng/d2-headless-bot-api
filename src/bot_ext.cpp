@@ -231,6 +231,20 @@ extern "C" int bot_quest_state(const char* g, const char* c, int questId, int st
     return out;
 }
 
+// The true tomb of Tal Rasha, told to the client with the quest log (packet 0x50) once Horazon's journal was read (quest 12): same test as
+// QUESTS.cpp, which shows its symbol to the player. Level id 66 to 72, 0 while the player cannot know it, -1 on error.
+extern "C" int bot_true_tomb(const char* g, const char* c) {
+    int out = -1;
+    withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        D2UnitDataPlayerStrc* pd = D2Common::Units::GetPlayerData(p);
+        if (!pd || pGame->nDifficulty > 2 || !pd->pQuestRecord[pGame->nDifficulty]) return 0;
+        const auto quest = [&](int state) { return D2Common::QuestRecord::GetQuestState(pd->pQuestRecord[pGame->nDifficulty], QUEST_TheArcaneSanctuary, (eD2QuestState)state) != 0; };
+        out = (quest(0) || quest(13)) && pGame->pAct[1] ? (int)D2Common::DUNGEON::Dungeon::GetHoradricStaffTombLevelId(pGame->pAct[1]) : 0;
+        return 1;
+    });
+    return out;
+}
+
 // Waypoint number activated for the player in the current difficulty: D2Common::Waypoints::CheckWaypoint on pWaypoint[difficulty] (Unit.h:242, Waypoints.h:30); the server uses the same test when it handles 0x49. 0/1, -1 on error.
 extern "C" int bot_waypoint_active(const char* g, const char* c, int waypointNo) {
     int out = -1;
