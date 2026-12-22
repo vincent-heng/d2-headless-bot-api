@@ -2,26 +2,38 @@
 
 Seven bots, one per class, that are written to play the whole of Normal difficulty: from the level 1 save of `saves/` through the five acts to Baal. They are the long example of this repository: read [`FIRST_BOT.md`](FIRST_BOT.md) and `examples/scenarios/` first.
 
-> **Status: run against the real game on 2026-12-22, at about 25 times real time. Three of the seven classes finished Normal (Amazon, Paladin, Druid); the other four stopped in acts 4 and 5.** The runs were made while the bots were being corrected, so each character went through several versions of the code: no bot has played the campaign from level 1 to Baal with the final version in one go. What each fact rests on is in [`API_NOTES.md`](API_NOTES.md#campaign-bots).
+> **Status (2026-12-22): all seven classes went from level 1 to Baal on the same, unchanged code, commit `b353ddb`.** Five did it in one go. The Druid and the Necromancer needed one restart each: the engine crashed in act 5 and the bot went on from its last save. The commits after `b353ddb` change how the bots fight Diablo, and they have not had a full run of seven classes.
 
-| Class | Level | Quests of the plan done | Left |
-| :-- | :-- | :-- | :-- |
-| Amazon | 37 | 23 of 23 | nothing: Baal is dead |
-| Paladin | 39 | 23 of 23 | nothing: Baal is dead |
-| Druid | 39 | 23 of 23 | nothing: Baal is dead |
-| Barbarian | 43 | 22 of 23 | Baal: reached him, best attempt known left him 21707 of 26484 life |
-| Assassin | 38 | 22 of 23 | Baal |
-| Sorceress | 39 | 21 of 23 | the Ancients, Baal |
-| Necromancer | 36 | 16 of 23 | Diablo, then all of act 5 |
+Series of 2026-12-22, commit `b353ddb`, one run per class from the saves in `saves/`, seven bots side by side with the settings of `SPEED=max`:
 
-The four that are left fail with `out of town portals`: they earn less than their potions, repairs and mercenary cost, and go back and forth between hunting and the boss. Weak gear is a likely reason (the Barbarian still carries a 17-33 weapon at level 43), not a proven one. A better gear and gold policy (`town.cpp`) is the next thing to work on.
+| Class | Level at the end | Quests done | Games | Deaths | Game time | Engine crashes |
+| :-- | --: | :-- | --: | --: | --: | --: |
+| Paladin | 36 | 23 of 23 | 94 | 3 | 26 h | 0 |
+| Barbarian | 36 | 23 of 23 | 95 | 10 | 32 h | 0 |
+| Amazon | 37 | 22 of 23 | 100 | 7 | 38 h | 0 |
+| Sorceress | 37 | 22 of 23 | 107 | 10 | 38 h | 0 |
+| Assassin | 37 | 23 of 23 | 104 | 0 | 55 h | 0 |
+| Necromancer | 42 | 22 of 23 | 172 | 18 | 106 h | 1 |
+| Druid | 41 | 22 of 23 | 188 | 4 | 113 h | 1 |
+
+The quest that is missing in four rows is `barbarians`, the rescue of the prisoners in act 5. The game does not need it, and an engine bug makes it fragile (see [Known limits](#known-limits)). One run per class says little about luck: another run of the same class can take twice as long.
+
+A second series started on `42c2d65`. When this was written its Paladin had finished (level 37, 22 of 23 quests, 98 games, 6 deaths, 30 h) and the other six were still playing.
+
+## Known limits
+
+- **Time.** 46 to 71 % of the game time goes into hunting for gold and levels, 13 to 29 % into town. The quests themselves take 5 to 21 %.
+- **Diablo is the wall.** He took the Druid 80 hours and 12 failed attempts, five of them out of time, and the Necromancer 13 failed attempts, eight of them deaths. The Necromancer is also slow at Mephisto (31 hours, 6 deaths).
+- **The Ancients** killed five of the seven classes at least once: leaving the summit starts the fight over, so the bot cannot go to town to heal.
+- **The prisoners of act 5.** Each cage has two doors on the same spot. When both fall, the engine counts the prisoners twice: the quest can no longer be finished in that game, and the server can crash ([`API_NOTES.md`](API_NOTES.md#campaign-bots)). The bot breaks one door per cage, but a minion or an area skill can still break the other. The Necromancer leaves this quest out, because its skeletons break both.
+- **After a crash of the engine**, start the same command again: the bot goes on from the save of its last finished game.
 
 ## Running one
 
 ```sh
 scripts/build_redivivus.sh && scripts/build.sh
 export D2_MPQ_DIR=/path/to/your/diablo2-1.14d
-SPEED=10 scripts/run_campaign.sh Sorceress          # Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid, Assassin
+SPEED=max scripts/run_campaign.sh Sorceress         # Amazon, Sorceress, Necromancer, Paladin, Barbarian, Druid, Assassin
 SPEED=10 BOT_UNTIL=den scripts/run_campaign.sh Druid # a first try: stop after the Den of Evil
 ```
 
@@ -29,7 +41,7 @@ The character is saved to `build/progress/<class>.d2s` after every game. Run the
 
 | Variable | Meaning | Default |
 | :-- | :-- | :-- |
-| `SPEED` | 4, 7 or 10 times real time ([`SPEED.md`](SPEED.md)) | real time |
+| `SPEED` | 4, 7 or 10 times real time, or `max`: no frame limit, one processor core per bot, 120 to 195 times real time with seven bots side by side ([`SPEED.md`](SPEED.md#the-campaign-bots-at-full-speed)) | real time |
 | `BOT_UNTIL` | stop (exit 0) once this quest is done; a wrong name prints the list | the whole campaign |
 | `BOT_HOURS` | stop (exit 3) after the first game that ends past this many hours | no limit |
 | `BOT_PORT` | port of the in-process server | 4123 |
@@ -49,7 +61,10 @@ What keeps a character alive, learned from the runs:
 - **Broken gear is worse than none**: a weapon at 0 durability blocks the skills that need it. The weapon is repaired first when the gold does not cover everything.
 - **Step back when beaten.** Several deaths in a row send the bot to easier grounds, then to the act before (by waypoint) until it has a level and some gold more. Without any gold it fights next to a town and walks home to heal.
 - **Do not leave a half-won fight.** A boss keeps its wounds, and seals and waves stay done, as long as the game lasts: out of scrolls or potions, the bot earns the next ones near town in the same game.
-- **Keep the mercenary alive.** Reviving one costs 6000 to 10000 gold at these levels, so the casters save for it.
+- **Do not pour gold into the mercenary.** Reviving one costs 6000 to 10000 gold at these levels, and one that dies again at once ate the money of repairs and potions (84,000 gold for one Amazon). The bot revives it at most once in 20 minutes of game time, unless it has eight times the price.
+- **No ethereal gear.** It cannot be repaired, so it ends up broken in the middle of a fight.
+- **Object ids change.** A level left and entered again can give its objects new ids: read the id of a seal again after every trip to town.
+- **Forget what failed, at the next game.** A kind of monster that could not be hurt once is tried again in the next game; ignoring it for good left bots walking past everything they could have fought.
 
 | File in `examples/campaign/` | Contents |
 | :-- | :-- |
@@ -85,9 +100,11 @@ The verbs block, so a quest reads like a walkthrough. That works because the bot
 | `line N of NPC M had no effect` | a wrong dialogue line, or a quest state that is not what the step expects |
 | `quest item xyz did not drop` | the step before it did not count |
 | `died in level N`, many times | too weak: raise the quest's level in `plan.cpp`, or change the class file |
-| `out of time for this attempt` | 75 minutes of game time went by (more at the throne of Baal and while a boss waits): usually walking back and forth, see the `walk` lines |
+| `out of time for this attempt` | 120 minutes of game time went by (more at the throne of Baal, with seals open and while a boss waits): usually walking back and forth, see the `walk` lines |
 | `the way from A through B is blocked, near o419 m435` | something the map does not show stands there: object (`o`) and monster (`m`) classes within 7 cells |
 | `out of town portals` | the fight took more trips to town than there were scrolls: more gold, or a higher level, before that quest |
+| `both doors of a cage fell` | the engine bug of the prisoners' quest, see [Known limits](#known-limits); the next game starts it afresh |
+| `no save from the engine` | the character did not change in this game, so the engine sent no save; nothing is lost |
 | `the server refuses a point in skill N` | a prerequisite is missing before it in the class file |
 
 ## Tests

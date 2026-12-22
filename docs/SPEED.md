@@ -8,7 +8,7 @@ The Redivivus server loop runs at most one game frame per pass and sleeps about 
 
 ## Recipe (see `onTick` in `examples/simple_bot.cpp`)
 
-1. Call `bot_set_frame_rate(fps)` once. The period is 1000 / fps whole milliseconds, so 1000 fps (1 ms) is the useful maximum.
+1. Call `bot_set_frame_rate(fps)` once. The period is 1000 / fps whole milliseconds: 1000 fps is one frame per millisecond, and anything above it is a period of 0, no frame limit at all.
 2. Start pumping only once the character is in the game (the example bot waits until it walks). With 2 ms frames, the join sometimes never completes.
 3. In `on_tick`, loop for `pumpMs` of wall time: `bot_pump_pass()`, read the frame counter with `bot_game_frame`, and run the bot step when it advanced. Real time runs about two server passes per 25 fps frame, so step twice per game frame to keep the same rhythm.
 4. Count bot timers in bot steps or game frames, never in wall time or server passes. If one bot step spans many frames, swing resends and potion timing come too late.
@@ -29,6 +29,17 @@ Measured on 2026-12-09 with the example bot's explore task (`BOT_STAGE=B`: walk 
 At `SPEED=10`, the first sweep had 2 timeouts in 19 runs. They came from the example bot, not from the speed-up: the character sometimes stops short of a far target (the engine's walk to attack stalls), and the bot kept resending the attack until its time budget ran out. The bot now gives up on a target when it is out of melee range and neither moves nor swings for about 4 seconds, and picks another one. After that change, 160 runs at `SPEED=10` (seeds 12345, 2026, 99 and 777, with and without the recorder, from a fresh clone) all passed; 26 of them gave up on one target on the way. Above x10 the gain is bounded by the 1 ms minimum frame period and by the time the engine needs per frame.
 
 Runs are not deterministic: the same seed gives the same map, but monster movement and fights can differ from one run to the next, even at real time.
+
+## The campaign bots at full speed
+
+`SPEED=max scripts/run_campaign.sh` sets `BOT_FPS=2500` and `BOT_PUMP_MS=250`: no frame limit, and 250 ms of computing for each sleep of the server loop. Each bot then keeps one processor core busy. Measured on 2026-12-22 on the same machine, seven campaign bots side by side:
+
+| `BOT_FPS` | `BOT_PUMP_MS` | Speed of each bot |
+| --: | --: | :-- |
+| 1000 | 25 | about x35 |
+| 2500 | 250 | x120 to x195 |
+
+What held the first setting back was the sleep between two passes, not the processor. The example bot and the scenarios have no such preset: they were not tried with it.
 
 ## The recorder at speed
 

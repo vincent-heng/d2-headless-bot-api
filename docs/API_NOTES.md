@@ -128,6 +128,11 @@ What `examples/campaign/` knows about the game beyond the API. "Seen" means that
 | Town folk of an act do not answer in the game that travelled to it; they do in the next one | runs | Seen, cause unknown |
 | In Act 3 a pocket of a jungle level can open to the rest of it only through the level before | runs | Seen |
 | A weapon at 0 durability blocks the skills that need it (`BotSkill.weaponBlocked`) | runs | Seen |
+| Diablo comes when all five seals are open and the three seal bosses are dead | `A4Q2.cpp` (`nSealBossKillCount`) | Seen |
+| Objects can have new ids after the player left the level and came back | runs | Seen with the seals of the Chaos Sanctuary |
+| Prisoners of act 5: each cage has two door monsters (class 434) on one spot. The death of a door records every prisoner within 15 cells, without looking whether he is recorded already, in a list of 15 without a bounds check | `A5Q2.cpp:437-447`, `D2QuestDataStrc.h:690` | The two doors, and a quest that cannot be finished once both fell: Seen. The unchecked list: Layout read. That it causes the crashes seen in this level: Guess |
+| The prisoners count as free once their portal is open, and they open it only with a player nearby | runs | Seen |
+| `save_character` is not called on leaving when the character did not change | runs | Seen |
 
 ## Actions (client packets)
 

@@ -4,7 +4,8 @@
 
 First public version.
 
-- Campaign bots (`examples/campaign/`, `scripts/run_campaign.sh`, `docs/CAMPAIGN.md`): one bot per class, written to play the whole of Normal difficulty from the level 1 saves, resumable after every game. In the runs made so far the Amazon, the Paladin and the Druid finished Normal; the Barbarian and the Assassin have only Baal left, the Sorceress the Ancients and Baal, the Necromancer Diablo and act 5.
+- Campaign bots (`examples/campaign/`, `scripts/run_campaign.sh`, `docs/CAMPAIGN.md`): one bot per class, written to play the whole of Normal difficulty from the level 1 saves, resumable after every game. All seven classes went from level 1 to Baal on commit `b353ddb`, the Druid and the Necromancer with one restart from their save after an engine crash. Later commits have not had a full run of seven classes.
+- `SPEED=max` in `scripts/run_campaign.sh`: no frame limit and 250 ms of computing at a stretch, 120 to 195 times real time with seven bots side by side (`docs/SPEED.md`).
 - Whole-level map reads (`src/bot_map.cpp`): `bot_level_info`, `bot_level_rect`, `bot_level_map`, `bot_level_exits`, `bot_level_waypoint`, `bot_level_presets`, `bot_staff_tomb`, `bot_object_is_waypoint`, `bot_object_is_door`. They read the layout of a level before the player has walked it. Exercised by the campaign bots (`docs/API_NOTES.md`). `BotStoreItem.gear` gives the equipment reads of what a vendor sells.
 - Fixed: `bot_cube_recipes` returned no recipe on the real tables. It took the number of input items ("r01,qty=3" is 3) for the number of input fields. Rune and gem upgrades, with their gem, are now listed.
 - Fixed: stat reads returned the unit's own points only. Magic properties of every item read as zero, and life, mana and resists left the equipment out. They now include every attached stat list; the properties of an unidentified item stay unknown.
