@@ -264,6 +264,7 @@ void Bot::beginGame() {
     leftSkill_ = rightSkill_ = -1;
     busyInTown_ = suppliesLow_ = shopped_ = avoidFights_ = false;
     homeBelow_ = 0;
+    lastRetreatAt_ = -100000;
     lastTripAt_ = frame - 100000;
     deadline_ = frame + kQuestSeconds * kSecond;
     look();

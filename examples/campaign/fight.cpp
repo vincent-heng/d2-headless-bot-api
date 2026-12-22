@@ -89,7 +89,8 @@ void Bot::raiseSkeletons() {
     static BotMonster m[128];
     const int n = bot_monsters(game, name, 20, m, 128);
     const int alive = (int)std::count_if(m, m + std::max(n, 0), [](const BotMonster& x) { return x.type == kNecroSkeleton && !dead(x); });
-    if (alive >= build_.skeletons || castsWithin(build_.raiseSkeleton, 2)) return;
+    const int points = skillLevels().at(build_.raiseSkeleton), most = points <= 3 ? points : 2 + points / 3;
+    if (alive >= std::max(build_.skeletons, most) || castsWithin(build_.raiseSkeleton, 1)) return;
     for (int i = 0; i < n; i++)
         if (dead(m[i]) && m[i].type != kNecroSkeleton && isHostile(m[i])) return cast(build_.raiseSkeleton, false, &m[i], {});
 }
@@ -101,6 +102,8 @@ bool Bot::attack(const BotMonster& target) {
     s.mana = stats.mana;
     s.distance = distance(pos(), {target.x, target.y});
     s.res = target.res;
+    if (!bossNear())
+        s.pack = (int)std::count_if(hostiles.begin(), hostiles.end(), [&](const BotMonster& m) { return distance({target.x, target.y}, {m.x, m.y}) < 14; });
     s.castsWithin = [&](int skill, int seconds) { return castsWithin(skill, seconds); };
     const Attack* a = chooseAttack(build_.attacks, s);
     if (!a && target.res[0] >= 100) return false;  // nothing left but the weapon, and that does not hurt it
@@ -162,6 +165,9 @@ void Bot::fight(uint32_t id) {
             stats.mana > 10)
             cast(build_.curse, false, &target, {});
         first = false;
+        // An army hits much harder on a cursed pack.
+        if (build_.curse && build_.raiseSkeleton && skillLevels().count(build_.curse) && away < 20 && !castsWithin(build_.curse, 8) && stats.mana > 15)
+            cast(build_.curse, false, &target, {});
         if (homeBelow_ && me.life * 100 < me.maxlife * homeBelow_) throw Failed{"badly hurt"};
         if (needsTown()) {
             if (bossNear()) say("fight", "class %d has %d of %d life left", target.type, target.life, target.maxlife);
@@ -201,6 +207,13 @@ void Bot::clear(int radius) {
             }
         }
         fight(pick->id);
+        // The army grows from what just fell, before the next pack comes.
+        for (int i = 0; build_.raiseSkeleton && i < 8 && !hostileWithin(12); i++) {
+            const int casts = castsWithin(build_.raiseSkeleton, 1);
+            raiseSkeletons();
+            if (castsWithin(build_.raiseSkeleton, 1) == casts) break;
+            wait(kSecond + 2);
+        }
         if (homeBelow_) loot(12);  // the fight may be broken off any time
     }
 }

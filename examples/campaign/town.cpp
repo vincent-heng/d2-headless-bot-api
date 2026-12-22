@@ -628,7 +628,9 @@ void Bot::townTrip(const char* why) {
     if (halfWay && (poor || !hasFreePortal())) earnForBoss();
     if (!hasFreePortal() && !homeBelow_) throw Failed{kNoPortals};
     // Not right back into the pack that just won: it waits at the portal. The waypoint is a walk away from it.
-    if (std::string(why) == "in a fight" && inDangerAt(from) && !fromBoss) return goTo(from);
+    const bool again = frame - lastRetreatAt_ < 90 * kSecond && hasWaypoint(from);
+    lastRetreatAt_ = frame;
+    if (std::string(why) == "in a fight" && (inDangerAt(from) || again) && !fromBoss) return goTo(from);
     walkTo(arrival, 12);  // the portal is near there
     const BotObject back = reachObject(kObjTownPortal, 4);
     if (!until([&] { return level == from; }, 10 * kSecond, [&] { bot_interact(BOT_UNIT_OBJECT, back.id); }))

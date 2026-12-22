@@ -30,7 +30,8 @@ const Attack* chooseAttack(const std::vector<Attack>& attacks, const AttackSitua
         for (int i = 0; i < 6 && immune; i++)
             if ((a.damage & (1 << i)) && s.res[i] < 100) immune = false;
         if (immune) continue;
-        if (a.burst && s.castsWithin && s.castsWithin(a.skill, a.burstSeconds) >= a.burst) continue;
+        const int casts = a.byPack ? std::min(a.burst, 1 + s.pack / 2) : a.burst;
+        if (a.burst && s.castsWithin && s.castsWithin(a.skill, a.burstSeconds) >= casts) continue;
         return &a;
     }
     return nullptr;
