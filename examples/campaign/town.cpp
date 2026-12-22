@@ -128,18 +128,38 @@ void Bot::makeRoom(int w, int h) {
         if (backpackSpot(held, w, h, nullptr, nullptr)) return;
         const auto spare = [](const BotItem& i) {
             const bool potion = i.kind == BIK_HEALTH || i.kind == BIK_MANA || i.kind == BIK_REJUV;
-            return i.loc == BIL_INVENTORY && i.page == 0 && (potion || i.kind == BIK_OTHER) && !isQuestItem(i.code);
+            return i.loc == BIL_INVENTORY && i.page == 0 && (potion || i.kind == BIK_OTHER || i.slot) && !isQuestItem(i.code);
         };
         const BotItem* least = nullptr;
         for (const BotItem& i : held)
             if (spare(i) && (!least || i.sellValue / std::max(1, i.w * i.h) < least->sellValue / std::max(1, least->w * least->h))) least = &i;
-        if (!least) return;
+        if (!least) return tidyBackpack(w, h);
         say("gear", "dropping %s to make room", least->name[0] ? least->name : least->code);
         const uint32_t id = least->id;
         refusedLoot_.insert(id);
         moveToCursor(id);
         bot_drop_cursor_item(id);
         wait(10);
+    }
+}
+
+// Quest items lie where they were dropped into the bag, with holes too small between them: moves them to the left until a
+// w x h item fits.
+void Bot::tidyBackpack(int w, int h) {
+    say("gear", "tidying the backpack");
+    for (int pass = 0; pass < 3; pass++) {
+        std::vector<BotItem> order = items();
+        order.erase(std::remove_if(order.begin(), order.end(), [](const BotItem& i) { return i.loc != BIL_INVENTORY || i.page != 0; }), order.end());
+        std::sort(order.begin(), order.end(), [](const BotItem& a, const BotItem& b) { return a.w * a.h > b.w * b.h; });
+        for (const BotItem& i : order) {
+            if (backpackSpot(items(), w, h, nullptr, nullptr)) return;
+            std::vector<BotItem> others = items();
+            others.erase(std::remove_if(others.begin(), others.end(), [&](const BotItem& x) { return x.id == i.id; }), others.end());
+            int x = 0, y = 0;
+            if (!backpackSpot(others, i.w, i.h, &x, &y) || x * 4 + y >= i.x * 4 + i.y) continue;
+            moveToCursor(i.id);
+            emptyCursor();  // into the first free cells
+        }
     }
 }
 

@@ -201,6 +201,7 @@ private:
     void moveToCursor(uint32_t item);
     void emptyCursor();
     void makeRoom(int w, int h);
+    void tidyBackpack(int w, int h);
     void refillBelt();
     bool hasFreePortal();
     bool bossNear() const;  // one of the five act bosses is in view
