@@ -242,6 +242,7 @@ extern "C" {
 BotStatus bot_last_error(void) { return BOT_OK; }
 int bot_game_frame(const char*) { return W.frame; }
 int bot_level_id(const char*, const char*) { return levelNow(); }
+int bot_self_resists(const char*, const char*, int out[4]) { return out[0] = out[1] = out[2] = out[3] = 0, 1; }
 int bot_self_mode(const char*, const char*) { return W.mode; }
 int bot_self(const char*, const char*, BotSelf* o) {
     *o = {9, (int)W.x, (int)W.y, W.life, maxLife(), (uint32_t)W.xp, charLevel()};

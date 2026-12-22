@@ -13,7 +13,7 @@
 #include "bot.h"
 
 namespace {
-const int kQuestSeconds = 75 * 60;  // game time one attempt may take
+const int kQuestSeconds = 120 * 60;  // game time one attempt may take
 const int kOptionalTries = 3;       // failures after which a quest the next act does not need is skipped
 const int kGiveUpAfter = 40;        // failures of one required quest that end the program
 
@@ -70,7 +70,15 @@ void Bot::tick() {
     frame += now - before;
     look();
     const int mode = bot_self_mode(game, name);
-    if (me.life <= 0 || mode == 0 || mode == 17) throw Died{level};
+    if (hostiles.empty()) trail_.clear();
+    else if (frame % 12 == 0 || me.life <= 0) {
+        trail_.push_back("life " + std::to_string(me.life) + " mode " + std::to_string(mode) + " health " + std::to_string(count(BIK_HEALTH)) + ", " + around());
+        if (trail_.size() > 10) trail_.pop_front();
+    }
+    if (me.life <= 0 || mode == 0 || mode == 17) {
+        for (const std::string& t : trail_) say("death", "%s", t.c_str());
+        throw Died{level};
+    }
     if (deadline_ && frame > deadline_) throw Failed{"out of time for this attempt"};
     see();
     drink();
@@ -80,6 +88,19 @@ void Bot::tick() {
         lastLevel_ = me.level;
         refusedSkills_.clear();  // a new level may be what was missing
     }
+}
+
+std::string Bot::around() const {
+    std::map<int, int> kinds;
+    int close = 0;
+    for (const BotMonster& m : hostiles) {
+        const double away = distance({me.x, me.y}, {m.x, m.y});
+        if (away < 30) kinds[m.type]++;
+        close += away < 5;
+    }
+    std::string s = std::to_string(close) + " within reach; in view";
+    for (const auto& [type, n] : kinds) s += " " + std::to_string(n) + "x" + std::to_string(type);
+    return s;
 }
 
 void Bot::wait(int frames) {
@@ -108,7 +129,7 @@ void Bot::drink() {
     } else if (life < (inDanger() ? 75 : 60) && frame - healthDrunkAt_ > (inDanger() ? 1 : 3) * kSecond) {
         if (drinkFromBelt(BIK_HEALTH, BIK_REJUV)) healthDrunkAt_ = frame;
     }
-    if (mana < 25 && frame - manaDrunkAt_ > 5 * kSecond && drinkFromBelt(BIK_MANA, BIK_MANA)) manaDrunkAt_ = frame;
+    if (mana < 25 && hostileWithin(25) && frame - manaDrunkAt_ > 5 * kSecond && drinkFromBelt(BIK_MANA, BIK_MANA)) manaDrunkAt_ = frame;
     if (frame - mercDrunkAt_ < 8 * kSecond) return;
     mercDrunkAt_ = frame - 7 * kSecond;  // look again in a second
     BotMerc merc;
@@ -192,8 +213,17 @@ void Bot::earnGold() {
 // the next ones outside the town gate, on foot, instead of starting over in a new game.
 bool Bot::earnForBoss() {
     if (++bossBreaks_ > 12) return false;
-    const int wanted = 5000, ground = huntingGround(act(), 1);
-    say("plan", "a wounded boss, open seals or waves wait: earning %d gold in level %d", wanted, ground);
+    const int wanted = 5000;
+    int ground = 0;
+    // The easiest place that still has monsters.
+    const auto nextGround = [&] {
+        ground = 0;
+        for (int l = 1; l < 60 && !ground; l++)
+            if (const int g = huntingGround(act(), l); !emptied_.count(g) && (l == 1 || hasWaypoint(g))) ground = g;
+        if (ground) say("plan", "a wounded boss, open seals or waves wait: earning %d gold in level %d", wanted, ground);
+        return ground != 0;
+    };
+    if (!nextGround()) return false;
     deadline_ = std::max(deadline_, frame + 60 * 60 * kSecond);
     for (int trip = 0; trip < 8; trip++) {
         std::string why;
@@ -210,8 +240,10 @@ bool Bot::earnForBoss() {
         const bool rich = stats.gold >= wanted;
         townChores();
         const int scrolls = count(BIK_TP_TOME) + count(BIK_TP_SCROLL);
-        if (scrolls >= 8 || ((rich || cleared) && scrolls >= 2)) return true;
-        if (cleared) return false;  // nothing left to earn there
+        if (scrolls >= 8 || (rich && scrolls >= 2)) return true;
+        if (!cleared) continue;
+        emptied_.insert(ground);
+        if (!nextGround()) return scrolls >= 2;
     }
     return hasFreePortal();
 }
@@ -252,9 +284,12 @@ void Bot::beginGame() {
     skippedWaypoints_.clear();
     givenUp_.clear();
     hostileCache_.clear();
+    uniques_.clear();
     killedClasses_.clear();
     casts_.clear();
+    hunting_ = false;
     bossBreaks_ = 0;
+    emptied_.clear();
     barricadeBlows_.clear();
     buffAt_.clear();
     cursed_.clear();
@@ -302,14 +337,17 @@ Bot::GameEnd Bot::playOneGame() {
         for (const BotItem& i : items())
             if (i.loc == BIL_EQUIPPED)
                 gear += std::string(" ") + i.code + (i.slot == 4 ? "(" + std::to_string(i.minDmg) + "-" + std::to_string(i.maxDmg) + ")" : "");
-        say("gear", "strength %d, dexterity %d, worst durability %d%%, repair %d gold, wearing%s", stats.str, stats.dex, stats.minDurPct,
-            stats.repairCost, gear.c_str());
+        int res[4] = {};
+        bot_self_resists(game, name, res);
+        say("gear", "strength %d, dexterity %d, resist fire %d cold %d lightning %d, worst durability %d%%, repair %d gold, wearing%s", stats.str,
+            stats.dex, res[0], res[1], res[2], stats.minDurPct, stats.repairCost, gear.c_str());
         const std::vector<Quest>& plan = questPlan();
         const auto last = std::find_if(plan.begin(), plan.end(), [&](const Quest& x) { return until_ == x.key; });
         if (!q || (last != plan.end() && questDone(*last)))
             end = WON;
         else {
             townChores();
+            hunting_ = true;
             const bool broke = (count(BIK_HEALTH) < 4 || !hasFreePortal()) && stats.gold + stats.goldBank < 500;
             if (setback_ >= 4 && (broke || (act() >= 4 && !trainTo_)) && act() > 1) {
                 const int back = townOf(act() - 1);
@@ -352,6 +390,7 @@ Bot::GameEnd Bot::playOneGame() {
             const int wanted = q->minLevel + (q->required ? failures_[key] / 2 : 0);
             if (me.level < wanted) hunt(wanted);
             if (me.level >= wanted) {
+                hunting_ = false;
                 say("quest", "%s: attempt %d", q->key, failures_[key] + 1);
                 runQuest(*q);
                 if (!questDone(*q)) throw Failed{"every step was played but the quest record does not show it done"};
@@ -365,6 +404,12 @@ Bot::GameEnd Bot::playOneGame() {
     if (end == FAILED) {
         if (key.empty()) key = "start";
         deaths_ += dead;
+        if (hunting_ && !dead) {  // says nothing about the quest: the next game goes on with what was earned
+            say("plan", "hunting is over: %s", why.c_str());
+            if (why == kNoPortals && ++poorHunts_ % 4 == 0) setback_ = std::min(setback_ + 2, 8);
+            leaveGame(false);
+            return PROGRESS;
+        }
         if (dead) setback_ = std::min(setback_ + 2, 8);
         if (why == kNoPortals) setback_ = std::min(setback_ + 1, 8);
         say("FAILED", "%s: %s (failure %d)", key.c_str(), why.c_str(), ++failures_[key]);

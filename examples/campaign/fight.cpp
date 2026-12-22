@@ -17,13 +17,14 @@ bool swinging(int mode) { return mode >= 7 && mode <= 18 && mode != 17; }  // pl
 // Monsters worth fighting: hostile ones, no town folk, no scenery. The answer never changes for a unit, so it is kept.
 bool Bot::isHostile(const BotMonster& m) {
     const auto unhurt = unhurt_.find(m.type);
-    if (unhurt != unhurt_.end() && unhurt->second >= 2) return false;
+    if (unhurt != unhurt_.end() && unhurt->second >= 2 && !uniques_.count(m.id)) return false;
     const auto known = hostileCache_.find(m.id);
     if (known != hostileCache_.end()) return known->second;
     BotMonsterInfo info;
     if (!bot_monster_info(game, name, m.id, &info)) return false;
     const bool scenery = m.type == kBarricade1 || m.type == kBarricade2 || m.type == kBarricade3 || m.type == kBarricadeTower || m.type == kBarricade4 ||
                          m.type == kPrisonDoor || m.type == kBaalOnThrone;
+    if (info.special) uniques_.insert(m.id);
     return hostileCache_[m.id] = info.alignment == 0 && !info.npc && !scenery;
 }
 
@@ -128,7 +129,8 @@ bool Bot::attack(const BotMonster& target) {
         return true;
     }
     // A caster with a monster in its face steps back first, when there is room, one time in three.
-    if (build_.caster && away < 4 && me.life * 2 < me.maxlife && rand() % 3 == 0) {
+    // A boss next to it takes a caster's life in two seconds: away from there first.
+    if (build_.caster && ((away < 4 && me.life * 2 < me.maxlife && rand() % 3 == 0) || (away < 9 && bossNear() && rand() % 2 == 0))) {
         const Cell back{me.x + (me.x - target.x) * 3, me.y + (me.y - target.y) * 3};
         if (grid.roomy(back) && grid.clearLine(pos(), back)) {
             bot_move_to(back.x, back.y);
@@ -174,7 +176,8 @@ void Bot::fight(uint32_t id) {
             townTrip("in a fight");
             return;
         }
-        if (away < 14 && bossNear()) readyPortal();
+        const int scrolls = count(BIK_TP_SCROLL) + count(BIK_TP_TOME);
+        if ((away < 14 && bossNear()) || (away < 25 && inDangerAt(level) && !busyInTown_ && scrolls > 4)) readyPortal();
         castBuffs();
         raiseSkeletons();
         if (!attack(target) || frame - hurtAt > kGiveUpSeconds * kSecond) {
@@ -194,8 +197,17 @@ void Bot::fight(uint32_t id) {
     }
 }
 
+// Mana comes back by itself, and potions or a scroll cost gold: no new pack is met with an empty bulb.
+void Bot::restForMana() {
+    const int from = build_.caster ? 35 : 20, to = build_.caster ? 85 : 60;
+    if (inTown() || me.level < 12 || stats.mana * 100 >= stats.maxmana * from) return;
+    for (const int since = frame; frame - since < 150 * kSecond && stats.mana * 100 < stats.maxmana * to && !hostileWithin(20);) wait(10);
+}
+
 void Bot::clear(int radius) {
     while (hostileWithin(radius)) {
+        restForMana();
+        if (!hostileWithin(radius)) return;
         // The nearest one, but a shaman within reach first: it raises what was killed.
         const BotMonster* pick = &hostiles[0];
         for (const BotMonster& m : hostiles) {
@@ -262,6 +274,7 @@ void Bot::clearLevel(const std::function<bool()>& done) {
             if (done()) return;
             clear(kInView);
             loot(20);
+            restForMana();
         }
         if (level != here) throw Failed{"left the level that was to be cleared"};
         givenUp_.clear();

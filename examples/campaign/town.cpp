@@ -323,8 +323,10 @@ void Bot::hireOrReviveMercenary() {
     // Kashya lends rogues after Blood Raven; the other acts, and an expansion character of level 8, just pay.
     if (!has && me.level < 8 && !questState(kQuestBloodRaven, kStateCompleted)) return;
     const int price = has ? merc.reviveCost : 500;
-    if (stats.gold < price && stats.gold + stats.goldBank >= price + 1000) bankGold(true);
-    if (stats.gold < price) {
+    // Never with the last gold: a broken weapon or no scroll home costs more than fighting alone for a while.
+    const int reserve = has && me.level >= 15 ? 2000 + stats.repairCost : 0;
+    if (stats.gold < price && stats.gold + stats.goldBank >= price + reserve) bankGold(true);
+    if (stats.gold < price || stats.gold + stats.goldBank < price + reserve) {
         if (has) say("town", "mercenary: dead, %d gold to revive, %d carried and %d stored", price, stats.gold, stats.goldBank);
         return;
     }
@@ -547,18 +549,20 @@ void Bot::townChores() {
 
 bool Bot::needsTown() {
     if (busyInTown_ || inTown() || frame - lastTripAt_ < kTripPause / 40) return false;
-    if (frame - supplyCheckAt_ < kSecond / 3) return suppliesLow_;
+    if (frame - supplyCheckAt_ < (inDanger() ? 4 : kSecond / 3)) return suppliesLow_;
     supplyCheckAt_ = frame;
     const std::vector<BotItem> held = items();
     const bool dry = count(BIK_HEALTH) + count(BIK_REJUV) == 0;
     // The healer asks for nothing. With potions left the retreat starts later: they need a moment to work.
     // The big ones of each act hit harder than that.
-    if (me.life * 100 < me.maxlife * (bossNear() && act() >= 4 ? 65 : inDanger() ? 55 : dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
+    if (me.life * 100 < me.maxlife * ((bossNear() && act() >= 4) || inDangerAt(level) ? 65 : inDanger() ? 55 : dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
     // At this rate the next two seconds are the last ones: opening the portal takes one of them.
     const int losing = std::max(lifeLost_, lifeBefore_ - me.life);
     if (me.life * 100 < me.maxlife * 65 && me.life < 2 * losing && hasFreePortal()) return suppliesLow_ = true;
+    // The last waves take a whole life in four seconds: there the speed counts, not what is left.
+    if (inDangerAt(level) && me.life * 100 < me.maxlife * 85 && me.life < 4 * losing && hasFreePortal()) return suppliesLow_ = true;
     // The healer fills up the mana too: a scroll costs less than the potions, and a caster without mana only hits with a staff.
-    if (outOfMana() && frame - lastTripAt_ > 10 * kSecond && count(BIK_TP_TOME) + count(BIK_TP_SCROLL) > 1) return suppliesLow_ = true;
+    if (outOfMana() && frame - lastTripAt_ > 10 * kSecond && count(BIK_TP_TOME) + count(BIK_TP_SCROLL) > 3 && hostileWithin(20)) return suppliesLow_ = true;
     if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
     const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold + stats.goldBank;
     const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr) && hasLootToSell(held);
@@ -584,7 +588,7 @@ bool Bot::inDanger() const {
     return bossNear() || inDangerAt(level);
 }
 
-// Opens the way home before it is needed: next to a boss there is no time to read a scroll.
+// Opens the way home before it is needed: next to a boss, or in the hardest places, there is no time to read a scroll.
 void Bot::readyPortal() {
     if (frame - portalReadyAt_ < 5 * kSecond || inTown() || count(BIK_TP_SCROLL) + count(BIK_TP_TOME) < 2) return;
     portalReadyAt_ = frame;
@@ -652,7 +656,13 @@ void Bot::townTrip(const char* why) {
     lastRetreatAt_ = frame;
     if (std::string(why) == "in a fight" && (inDangerAt(from) || again) && !fromBoss) return goTo(from);
     walkTo(arrival, 12);  // the portal is near there
-    const BotObject back = reachObject(kObjTownPortal, 4);
+    BotObject back;
+    try {
+        back = reachObject(kObjTownPortal, 4);
+    } catch (const Failed& f) {
+        say("travel", "%s: back the long way", f.why.c_str());
+        return goTo(from);
+    }
     if (!until([&] { return level == from; }, 10 * kSecond, [&] { bot_interact(BOT_UNIT_OBJECT, back.id); }))
         throw Failed{"the town portal does not lead back to level " + std::to_string(from)};
 }

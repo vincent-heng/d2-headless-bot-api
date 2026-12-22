@@ -8,6 +8,7 @@
 // one: the quest record, the items and the experience are in the save, so nothing done before is lost.
 #pragma once
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <set>
@@ -61,6 +62,9 @@ public:
     bool inTown() const { return bot_level_is_town(level) != 0; }
 
     // ---- Time (campaign.cpp) ----
+    std::string around() const;  // the monsters nearby, for the log
+    std::string lastSeconds() const;
+    std::deque<std::string> trail_;  // one line per half second of a fight: what came before a death
     void tick();  // one game frame: refreshes the world, drinks potions; throws Died and Failed
     void wait(int frames);
     // Repeats `action` every `every` frames until `done` holds, at most `timeout` frames. Whether it held.
@@ -151,9 +155,12 @@ private:
     void look();  // refreshes the world
     void hunt(int wantedLevel);
     bool outOfMana();
+    void restForMana();
+    bool hunting_ = false;  // for gold or levels, not for a quest
     void earnGold();
     bool earnForBoss();  // gold for more scrolls while a wounded boss waits; false when it did not work out
-    int bossBreaks_ = 0;
+    int bossBreaks_ = 0, poorHunts_ = 0;
+    std::set<int> emptied_;  // hunting grounds without monsters left: none come back in the same game
     int skillHits_ = 0, plainHits_ = 0, killsAtTrip_ = 0;  // since the last trip to town
     int reviveDebt();  // what a dead mercenary costs to bring back, 0 when alive or never hired
     void train();
@@ -225,6 +232,7 @@ private:
     std::map<int, Cell> lastSeenAt_;  // town folk of the current game and act, by class
     std::set<uint32_t> givenUp_;  // monsters out of reach, until the next game
     std::map<uint32_t, bool> hostileCache_;
+    std::set<uint32_t> uniques_;  // quests wait for some of these: their kind is never left alone
     std::map<int, int> killedClasses_;       // kills of the current game, by monster class
     std::map<int, std::vector<int>> casts_;  // frames of the last casts, by skill
     std::map<int, int> buffAt_;

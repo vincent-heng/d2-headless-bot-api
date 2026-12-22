@@ -62,11 +62,13 @@ void Bot::useObject(int classId, const std::function<bool()>& done, int tries) {
     const BotObject o = reachObject(classId);
     const auto changed = [&] {
         BotObject now;
-        return !findObject(classId, &now) || now.mode != o.mode;
+        // Out of view is not gone: a trip to town may lie in between.
+        return findObject(classId, &now) ? now.mode != o.mode : distance(pos(), {o.x, o.y}) < 15;
     };
     if (!done && o.mode != 0) return;  // used before
     for (int i = 0; i < tries; i++) {
         if (hostileWithin(12)) clear(15), reachObject(classId);
+        if (distance(pos(), {o.x, o.y}) > 12) reachObject(classId);
         bot_interact(BOT_UNIT_OBJECT, o.id);
         if (until(done ? done : changed, 2 * kSecond)) return;
         if (i % 3 == 2) reachObject(classId, 2);
@@ -525,8 +527,15 @@ bool Bot::actFour(const std::string& quest) {
             useObject(seal);
             if (known) walkTo(back, 4, QUIET);
             say("quest", "seal %d is open", seal);
-            wait(3 * kSecond);  // its guardians appear
-            clear(35);
+            // Diablo comes only when the guardians of all the seals are dead: a trip to town in between must not leave one alive.
+            for (int i = 0; i < 12; i++) {
+                const int tripsBefore = trips_;
+                wait(3 * kSecond);  // they appear
+                givenUp_.clear();
+                clear(35);
+                if (!known || (trips_ == tripsBefore && distance(pos(), back) < 20)) break;
+                walkTo(back, 6);
+            }
         }
         // Diablo appears at the star in the middle a while after the last seal guardian is dead.
         BotMonster diablo;
@@ -576,7 +585,23 @@ void Bot::breakPrisons() {
                                     [&](const BotMonster& x) { return x.id == id && x.life > 0 && x.mode != 0 && x.mode != 12; });
             },
             60 * kSecond, [&] { bot_attack_unit(id); }, 15);
-        if (down) wait(2 * kSecond), say("quest", "the prison door at (%d,%d) is down", door.x, door.y);
+        if (down) {
+            say("quest", "the prison door at (%d,%d) is down", door.x, door.y);
+            // The freed count once their portal is open, and they open it only with a player nearby.
+            const Cell cage{door.x, door.y};
+            const auto portal = [&] {
+                BotObject o[64];
+                const int n = bot_objects(game, name, 30, o, 64);
+                return std::any_of(o, o + std::max(n, 0), [&](const BotObject& x) { return x.classId == kObjPrisonersPortal && distance(cage, {x.x, x.y}) < 20; });
+            };
+            for (int i = 0; i < 6 && !freed() && !portal(); i++) {
+                clear(15);
+                if (level != kFrigidHighlands && level != kArreatPlateau) break;
+                walkTo(cage, 4);
+                until([&] { return freed() || portal(); }, 5 * kSecond);
+            }
+            if (!freed() && !portal()) say("quest", "no portal for the prisoners there");
+        }
         else say("quest", "the prison door at (%d,%d) holds, life %d, I stand at (%d,%d)", door.x, door.y, door.life, me.x, me.y);
         broken.insert(id);
     }
@@ -694,6 +719,14 @@ bool Bot::actFive(const std::string& quest) {
     } else if (quest == "baal") {
         goTo(kThroneOfDestruction);
         surviveThrone();
+        // The longest fight of the game costs a scroll every few seconds: not with the few that the waves left.
+        if (const auto scrolls = [&] { return count(BIK_TP_TOME) + count(BIK_TP_SCROLL); }; scrolls() < 12) {
+            goHome();
+            townChores();
+            if (scrolls() < 12) earnForBoss();
+            deadline_ = std::max(deadline_, frame + 40 * 60 * kSecond);
+            goTo(kThroneOfDestruction);
+        }
         deadline_ = std::max(deadline_, frame + 40 * 60 * kSecond);
         takePortal(kObjWorldstonePortal, kWorldstoneChamber);
         kill(kBaal);
