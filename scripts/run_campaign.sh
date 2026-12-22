@@ -15,7 +15,7 @@ BOT=$ROOT/build/campaign/${CLASS,,}
 PROGRESS=$ROOT/build/progress
 [ -f "$ROOT/saves/$CLASS.d2s" ] || { echo "no save for class $CLASS in saves/" >&2; exit 2; }
 [ -x "$BOT" ] || { echo "missing $BOT: run scripts/build.sh first" >&2; exit 2; }
-[ -n "$(find "$D2_MPQ_DIR" -maxdepth 1 -iname d2data.mpq 2>/dev/null)" ] || { echo "no d2data.mpq in $D2_MPQ_DIR" >&2; exit 2; }
+[ -n "$(find "$D2_MPQ_DIR" -maxdepth 1 -iname d2data.mpq 2>/dev/null || true)" ] || { echo "no d2data.mpq in $D2_MPQ_DIR" >&2; exit 2; }
 case "${SPEED:-}" in
   "") ;;
   4) export BOT_FPS=100 BOT_PUMP_MS=25 ;;

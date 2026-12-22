@@ -139,7 +139,8 @@ bool Bot::attack(const BotMonster& target) {
 }
 
 void Bot::fight(uint32_t id) {
-    int lowest = 1 << 30, hurtAt = frame;
+    int lowest = 1 << 30, hurtAt = frame;  // the last time it was hurt, or came closer
+    double closest = 1e9;
     bool first = true;
     for (;;) {
         const auto it = std::find_if(hostiles.begin(), hostiles.end(), [&](const BotMonster& m) { return m.id == id; });
@@ -152,6 +153,8 @@ void Bot::fight(uint32_t id) {
         }
         const BotMonster target = *it;
         if (target.life < lowest) lowest = target.life, hurtAt = frame;
+        const double away = distance(pos(), {target.x, target.y});
+        if (away < closest - 1) closest = away, hurtAt = frame;
         if (first && build_.curse && target.typeFlags & 0x0e && skillLevels().count(build_.curse) && cursed_.insert(id).second &&
             stats.mana > 10)
             cast(build_.curse, false, &target, {});
@@ -231,10 +234,15 @@ void Bot::kill(int classId, bool uniqueOnly) {
 }
 
 void Bot::clearLevel(const std::function<bool()>& done) {
+    const int here = level, kInView = 35;
     for (int pass = 0; pass < 2; pass++) {
-        if (explore([&] { return done && done(); })) return;
+        while (explore([&] { return done() || hostileWithin(kInView); })) {
+            if (done()) return;
+            clear(kInView);
+            loot(20);
+        }
+        if (level != here) throw Failed{"left the level that was to be cleared"};
         givenUp_.clear();
         map(level).seen = SeenMap(map(level).grid);  // the second pass looks for what the first one left
-        if (!done) return;
     }
 }

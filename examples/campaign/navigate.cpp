@@ -58,7 +58,11 @@ void Bot::see() {
     LevelMap& m = map(level);
     enum { N = 100 };
     static uint8_t cells[N * N];
-    if (bot_collision(game, name, me.x - N / 2, me.y - N / 2, N, N, cells)) m.grid.merge(me.x - N / 2, me.y - N / 2, N, N, cells);
+    if (bot_collision(game, name, me.x - N / 2, me.y - N / 2, N, N, cells)) {
+        m.grid.merge(me.x - N / 2, me.y - N / 2, N, N, cells);
+        for (auto& other : maps_)  // the edge of the next level shows up before the character is in it
+            if (!other.second.whole && other.first != level) other.second.grid.merge(me.x - N / 2, me.y - N / 2, N, N, cells);
+    }
     m.seen.look(pos(), kSight);
 }
 
@@ -355,7 +359,15 @@ void Bot::crossBorder(int next) {
             if (there.whole)
                 say("travel", "no way over the border from level %d to %d on the map", from, next);
             else {  // not seen yet: look around here, the border shows up
-                explore([&] { return level != from || !both.path(pos(), inside, true).empty(); });
+                int lookedAt = frame;
+                explore([&] {
+                    if (level != from) return true;
+                    if (frame - lookedAt < 2 * kSecond) return false;
+                    lookedAt = frame;
+                    both.merge(map(from).grid);
+                    both.merge(there.grid);
+                    return !both.path(pos(), inside, true).empty();
+                });
                 return;
             }
         }
