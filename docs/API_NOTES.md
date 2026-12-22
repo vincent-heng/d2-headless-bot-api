@@ -84,43 +84,50 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 
 ## Whole-level map
 
-`src/bot_map.cpp`. Written from the engine source and compiled; **no row below has been exercised in a run yet**. The campaign bots ([`CAMPAIGN.md`](CAMPAIGN.md)) use these reads and log what they return, and `BOT_MAP=0` makes them do without `bot_level_map`.
+`src/bot_map.cpp`. Written from the engine source, then used in every game of the campaign bots (hundreds of games, all five acts). They ([`CAMPAIGN.md`](CAMPAIGN.md)) walk on what these reads return and log it, and `BOT_MAP=0` makes them do without `bot_level_map`.
 
 | Read | Engine source | Status |
 | :-- | :-- | :-- |
-| `bot_level_info` | `D2LevelsTxt::Waypoint`, `MonLvlEx[0]` (`D2Common/Skills/Skills.h`), row from `LevelsGetLine` (`D2Common/DataTbls/LvlTbls.cpp:320`) | Layout read. That 255 means "no waypoint" is a Guess |
-| Level layout before a visit | A level in the act's list (`D2DrlgStrc::pLevel`) without rooms is laid out with `InitLevel` (`D2Common/Drlg/Drlg.cpp:572`), as the engine does for the far side of a warp (`D2Common/Drlg/DrlgRoom.cpp:1220`) | Layout read |
-| `bot_level_rect` | `D2DrlgLevelStrc::sCoordinatesAndSize`, tiles, times 5 | Layout read (`bot_level_point`, same field, is Verified) |
-| `bot_level_map` | A room with no `D2RoomStrc` is built with `InitRoomEx` (`D2Common/Drlg/Activate.cpp:417`), read like `bot_collision`, then freed with `DrlgRoomRemoveRoomFromAct` when `DrlgRoomTestRoomCanUntile` allows it, as `FreeIdleRooms` does (`D2Game/Game/Server.cpp:1057`). Freed before `sInitNewRooms` (`Server.cpp:1013`) it stays unpopulated: `FreeDrlgRoomEx` keeps `eFlags & 1` (`D2Common/Drlg/DrlgRoom.cpp:455`), which is what decides whether the room still has to be populated | Layout read |
-| `bot_level_exits` | Room flag bit `4 + slot` marks the room of a Vis slot (`FindRoomExWithWarpSlotInline`, `D2Common/Drlg/DrlgWarp.cpp:139`); destination from `GetVisArrayFromLevelId` (`DrlgRoom.cpp:1098`); warp id -1 = walk through (`GetWarpDestinationFromArray`, `DrlgWarp.cpp:80`) | Layout read |
-| `bot_level_waypoint` | Room flags `0x30000` (`HasWaypoint`, `DrlgRoom.cpp:862`). `sInitLevelWarpCoordinates` (`Drlg.cpp:525`) records waypoint rooms too, so `bot_level_warps` can list a point that is a waypoint and not a warp | Layout read |
-| `bot_level_presets` | `D2RoomExStrc::pPresetUnit`, `D2PresetUnitStrc` (`D2Common/Drlg/Preset.h:316`), positions relative to the room. Read without `GetPresetUnits` (`DrlgRoom.cpp:1065`), which marks the units as taken | Layout read |
-| `bot_staff_tomb` | `GetHoradricStaffTombLevelId(pGame->pAct[1])` (`D2Common/Dungeon/Dungeon.cpp:1454`) | Layout read |
-| `bot_object_is_waypoint`, `bot_object_is_door` | `D2ObjectsTxt::OperateFn` 23, `IsDoor` (`D2Common/DataTbls/ObjectTbls.h:79,141`) | Layout read |
+| `bot_level_info` | `D2LevelsTxt::Waypoint`, `MonLvlEx[0]` (`D2Common/Skills/Skills.h`), row from `LevelsGetLine` (`D2Common/DataTbls/LvlTbls.cpp:320`) | Seen: waypoints found and used in all five acts. That 255 means "no waypoint" is still a Guess |
+| Level layout before a visit | A level in the act's list (`D2DrlgStrc::pLevel`) without rooms is laid out with `InitLevel` (`D2Common/Drlg/Drlg.cpp:572`), as the engine does for the far side of a warp (`D2Common/Drlg/DrlgRoom.cpp:1220`) | Seen in the campaign runs |
+| `bot_level_rect` | `D2DrlgLevelStrc::sCoordinatesAndSize`, tiles, times 5 | Seen in the campaign runs |
+| `bot_level_map` | A room with no `D2RoomStrc` is built with `InitRoomEx` (`D2Common/Drlg/Activate.cpp:417`), read like `bot_collision`, then freed with `DrlgRoomRemoveRoomFromAct` when `DrlgRoomTestRoomCanUntile` allows it, as `FreeIdleRooms` does (`D2Game/Game/Server.cpp:1057`). Freed before `sInitNewRooms` (`Server.cpp:1013`) it stays unpopulated: `FreeDrlgRoomEx` keeps `eFlags & 1` (`D2Common/Drlg/DrlgRoom.cpp:455`), which is what decides whether the room still has to be populated | Seen: the bots walk on these maps. That a room freed this way stays unpopulated is a Layout read, not checked in the runs |
+| `bot_level_exits` | Room flag bit `4 + slot` marks the room of a Vis slot (`FindRoomExWithWarpSlotInline`, `D2Common/Drlg/DrlgWarp.cpp:139`); destination from `GetVisArrayFromLevelId` (`DrlgRoom.cpp:1098`); warp id -1 = walk through (`GetWarpDestinationFromArray`, `DrlgWarp.cpp:80`). A border flags most rooms of the level, so it is listed once | Seen in the campaign runs |
+| `bot_level_waypoint` | Room flags `0x30000` (`HasWaypoint`, `DrlgRoom.cpp:862`). `sInitLevelWarpCoordinates` (`Drlg.cpp:525`) records waypoint rooms too, so `bot_level_warps` can list a point that is a waypoint and not a warp | Seen in the campaign runs |
+| `bot_level_presets` | `D2RoomExStrc::pPresetUnit`, `D2PresetUnitStrc` (`D2Common/Drlg/Preset.h:316`), positions relative to the room. Read without `GetPresetUnits` (`DrlgRoom.cpp:1065`), which marks the units as taken | Seen in the campaign runs |
+| `bot_staff_tomb` | `GetHoradricStaffTombLevelId(pGame->pAct[1])` (`D2Common/Dungeon/Dungeon.cpp:1454`) | Seen in the campaign runs |
+| `bot_object_is_waypoint`, `bot_object_is_door` | `D2ObjectsTxt::OperateFn` 23, `IsDoor` (`D2Common/DataTbls/ObjectTbls.h:79,141`) | Seen in the campaign runs |
 
 ## Campaign bots
 
-What `examples/campaign/` knows about the game beyond the API. **None of it has been exercised by a run of this repository.** Quest files are in `D2Game/Quests/`.
+What `examples/campaign/` knows about the game beyond the API. "Seen" means that a quest or a trip that depends on it worked in the campaign runs. Quest files are in `D2Game/Quests/`.
 
 | Fact | Source | Status |
 | :-- | :-- | :-- |
-| NPC class ids, boss class ids (`ids.h`) | `eD2MonsterClassId` (`D2Headers/d2_enums.h`) | Layout read, except Hephasto (409), the barricades and prison door (432 to 434, 524, 525) and the Ancients (540 to 542), which the enum does not name: Seen |
-| Level ids, skill ids of the class files | the engine's level enum, `eD2Skills` (`D2Headers/d2_enums.h`) | Layout read |
+| NPC class ids, boss class ids (`ids.h`) | `eD2MonsterClassId` (`D2Headers/d2_enums.h`) | Seen for the ones the quests need; Layout read for the others |
+| Level ids, skill ids of the class files | the engine's level enum, `eD2Skills` (`D2Headers/d2_enums.h`) | Seen |
 | Links between levels (`plan.cpp`), object class ids, quest item codes | an earlier bot | Seen |
-| Prerequisites and rows of the skills | general game knowledge; the row is read at run time (`bot_skill_desc`) | Guess |
-| Dialogue lines, Act 1: Akara 76, 97, 112, 118; Kashya 81, 92; Charsi 163; Warriv 183 | `A1Q1.cpp:159`, `A1Q4.cpp:193-220`, `A1Q2.cpp:145-152`, `A1Q3.cpp:127`, `A1Q6.cpp:169` | Layout read |
-| Act 2: Atma 304, 334; Drognan 373 and Jerhyn 377 (palace); Tyrael 302, Jerhyn 442, Meshif 450 after Duriel | `A2Q1.cpp:153-160`, `A2Q4.cpp:254-260`, `A2Q6.cpp:442-508` | Layout read |
-| Act 3: Alkor 549, 564; Hratli 571, Ormus 587 and 593, Asheara 589 | `A3Q1.cpp:469-477`, `A3Q3.cpp:455-557` | Layout read |
-| Act 4: Tyrael 676; Cain 679, 680 | `A4Q1.cpp:157`, `A4Q3.cpp:434-447` | Layout read |
-| Act 5: Larzuk 20090; Qual-Kehk 20096, 20110; Malah 20116, 20127, 20132; Anya 20136, 20137, 20148 | `A5Q1.cpp:170`, `A5Q2.cpp:138-145`, `A5Q3.cpp:526-605`, `A5Q4.cpp:230-237` | Layout read |
-| Horazon's Journal: line 396 reported next to the journal opens the portal to the Canyon | `A2Q4.cpp:235` | Layout read |
-| Ancients: line 20002 reported at the altar wakes them | `A5Q5.cpp:363` | Layout read |
-| Changing act: entry 0 of the NPC's menu, once the quest is Completed (Warriv, Meshif, Tyrael); the portal behind Mephisto for Act 4 | `SUNITNPC.cpp` (`UseMenu`), `A2Q6.cpp:428-545` | Layout read; Seen |
-| Orifice: operate it, then packet `0x44` with the staff on the cursor; the staff quest is then Completed and a later game rebuilds the portal | `A2Q6.cpp:897-900,1215` | Layout read |
-| Compelling Orb: hit with Khalim's Will (`qf2`) in hand | `A3Q5.cpp:785` | Layout read |
-| Hellforge: soulstone first, then blows with the hammer | `A4Q3.cpp:168` | Layout read |
+| Prerequisites and rows of the skills | general game knowledge; the row is read at run time (`bot_skill_desc`) | Seen for the skills the bots put points in; Guess for the others |
+| Dialogue lines, Act 1: Akara 76, 97, 112, 118; Kashya 81, 92; Charsi 163; Warriv 183 | `A1Q1.cpp:159`, `A1Q4.cpp:193-220`, `A1Q2.cpp:145-152`, `A1Q3.cpp:127`, `A1Q6.cpp:169` | Layout read; the quests of the act were completed with these lines, but no line was checked on its own |
+| Act 2: Atma 304, 334; Drognan 373 and Jerhyn 377 (palace); Tyrael 302, Jerhyn 442, Meshif 450 after Duriel | `A2Q1.cpp:153-160`, `A2Q4.cpp:254-260`, `A2Q6.cpp:442-508` | Layout read; the quests of the act were completed with these lines, but no line was checked on its own |
+| Act 3: Alkor 549, 564; Hratli 571, Ormus 587 and 593, Asheara 589 | `A3Q1.cpp:469-477`, `A3Q3.cpp:455-557` | Layout read; the quests of the act were completed with these lines, but no line was checked on its own |
+| Act 4: Tyrael 676; Cain 679, 680 | `A4Q1.cpp:157`, `A4Q3.cpp:434-447` | Layout read; the quests of the act were completed with these lines, but no line was checked on its own |
+| Act 5: Larzuk 20090; Qual-Kehk 20096, 20110; Malah 20116, 20127, 20132; Anya 20136, 20137, 20148 | `A5Q1.cpp:170`, `A5Q2.cpp:138-145`, `A5Q3.cpp:526-605`, `A5Q4.cpp:230-237` | Layout read; the quests of the act were completed with these lines, but no line was checked on its own |
+| Horazon's Journal: line 396 reported next to the journal opens the portal to the Canyon | `A2Q4.cpp:235` | Seen |
+| Ancients: line 20002 reported at the altar wakes them | `A5Q5.cpp:363` | Seen |
+| Changing act: entry 0 of the NPC's menu, once the quest is Completed (Warriv, Meshif, Tyrael); the portal behind Mephisto for Act 4 | `SUNITNPC.cpp` (`UseMenu`), `A2Q6.cpp:428-545` | Seen |
+| Orifice: operate it, then packet `0x44` with the staff on the cursor; the staff quest is then Completed and a later game rebuilds the portal | `A2Q6.cpp:897-900,1215` | Seen |
+| Compelling Orb: hit with Khalim's Will (`qf2`) in hand | `A3Q5.cpp:785` | Seen |
+| Hellforge: soulstone first, then blows with the hammer | `A4Q3.cpp:168` | Seen |
 | Five Cairn Stones in an order drawn per game; a wrong one changes nothing | an earlier bot | Seen |
 | Baal's waves start when nothing hostile is left near the throne | an earlier bot | Seen |
+| Lever of the Kurast Sewers: object class 367, opens the stairs to level 2 | `OperateFuncPullSewerLever`, `Objects.txt` OperateFn 45 | Seen |
+| Gidbinn: operating the altar brings a unique pack some seconds later; the blade drops from its chief, monster class 407 | `A3Q3.cpp` | Seen |
+| Mephisto's red portal stands only in the game he died in: the bot takes it at once | runs | Seen |
+| Harrogath's gate: object class 449, shut in every new game, opened with `0x13`; `Objects.txt` does not mark it as a door | runs | Seen |
+| Town folk of an act do not answer in the game that travelled to it; they do in the next one | runs | Seen, cause unknown |
+| In Act 3 a pocket of a jungle level can open to the rest of it only through the level before | runs | Seen |
+| A weapon at 0 durability blocks the skills that need it (`BotSkill.weaponBlocked`) | runs | Seen |
 
 ## Actions (client packets)
 

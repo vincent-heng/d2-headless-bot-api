@@ -2,7 +2,19 @@
 
 Seven bots, one per class, that are written to play the whole of Normal difficulty: from the level 1 save of `saves/` through the five acts to Baal. They are the long example of this repository: read [`FIRST_BOT.md`](FIRST_BOT.md) and `examples/scenarios/` first.
 
-> **Status: not run against the game yet.** The bots compile, their pure parts are unit tested, and the runtime plays its first quest in a toy world (`tests/campaign_sim.cpp`), but no run with real game files has been made. Expect quest steps that need corrections. What each fact rests on is in [`API_NOTES.md`](API_NOTES.md#campaign-bots).
+> **Status: run against the real game on 2026-12-22, at about 25 times real time. Three of the seven classes finished Normal (Amazon, Paladin, Druid); the other four stopped in acts 4 and 5.** The runs were made while the bots were being corrected, so each character went through several versions of the code: no bot has played the campaign from level 1 to Baal with the final version in one go. What each fact rests on is in [`API_NOTES.md`](API_NOTES.md#campaign-bots).
+
+| Class | Level | Quests of the plan done | Left |
+| :-- | :-- | :-- | :-- |
+| Amazon | 37 | 23 of 23 | nothing: Baal is dead |
+| Paladin | 39 | 23 of 23 | nothing: Baal is dead |
+| Druid | 39 | 23 of 23 | nothing: Baal is dead |
+| Barbarian | 43 | 22 of 23 | Baal: reached him, best attempt known left him 21707 of 26484 life |
+| Assassin | 38 | 22 of 23 | Baal |
+| Sorceress | 39 | 21 of 23 | the Ancients, Baal |
+| Necromancer | 36 | 16 of 23 | Diablo, then all of act 5 |
+
+The four that are left fail with `out of town portals`: they earn less than their potions, repairs and mercenary cost, and go back and forth between hunting and the boss. Weak gear is a likely reason (the Barbarian still carries a 17-33 weapon at level 43), not a proven one. A better gear and gold policy (`town.cpp`) is the next thing to work on.
 
 ## Running one
 
@@ -36,6 +48,8 @@ What keeps a character alive, learned from the runs:
 - **Gold goes in the stash**, with only pocket money and the price of a repair kept in the purse.
 - **Broken gear is worse than none**: a weapon at 0 durability blocks the skills that need it. The weapon is repaired first when the gold does not cover everything.
 - **Step back when beaten.** Several deaths in a row send the bot to easier grounds, then to the act before (by waypoint) until it has a level and some gold more. Without any gold it fights next to a town and walks home to heal.
+- **Do not leave a half-won fight.** A boss keeps its wounds, and seals and waves stay done, as long as the game lasts: out of scrolls or potions, the bot earns the next ones near town in the same game.
+- **Keep the mercenary alive.** Reviving one costs 6000 to 10000 gold at these levels, so the casters save for it.
 
 | File in `examples/campaign/` | Contents |
 | :-- | :-- |
@@ -65,13 +79,15 @@ The verbs block, so a quest reads like a walkthrough. That works because the bot
 
 | Message | Likely cause |
 | :-- | :-- |
-| `no rectangle for level N`, `whole layout read` missing from the `map` lines | the whole-level reads (`src/bot_map.cpp`) do not work as written; try `BOT_MAP=0` |
+| `no rectangle for level N`, `whole layout read` missing from the `map` lines | the whole-level reads (`src/bot_map.cpp`) failed; `BOT_MAP=0` does without them |
 | `level N cannot be reached from level M`, `no route` | an exit was not found: compare with the `map` and `stairs` lines before it |
 | `object class N not found`, `does not react` | a wrong class id, or an object that needs an earlier step |
 | `line N of NPC M had no effect` | a wrong dialogue line, or a quest state that is not what the step expects |
 | `quest item xyz did not drop` | the step before it did not count |
 | `died in level N`, many times | too weak: raise the quest's level in `plan.cpp`, or change the class file |
-| `out of time for this attempt` | 75 minutes of game time went by: usually walking back and forth, see the `walk` lines |
+| `out of time for this attempt` | 75 minutes of game time went by (more at the throne of Baal and while a boss waits): usually walking back and forth, see the `walk` lines |
+| `the way from A through B is blocked, near o419 m435` | something the map does not show stands there: object (`o`) and monster (`m`) classes within 7 cells |
+| `out of town portals` | the fight took more trips to town than there were scrolls: more gold, or a higher level, before that quest |
 | `the server refuses a point in skill N` | a prerequisite is missing before it in the class file |
 
 ## Tests

@@ -10,7 +10,7 @@ A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 
 - **Real loot run and item names**: `BOT_STAGE=K` kills monsters, picks up gold and items they drop, and stops after 2 items; items carry their name (`BotItem.name`).
 - **World changes for mods and scenarios**: teleport, warp to another level of the act, spawn and remove chests and monsters, set life, mana and gold. They call the engine directly, not through packets, and each one is covered by the smoke test (`BOT_STAGE=M`).
 - **Reproducible maps**: `bot_set_seed` forces the map seed of the next games.
-- **Campaign bots** ([`examples/campaign/`](examples/campaign)), one per class, written to play the whole of Normal difficulty from a level 1 save. Not run against the game yet: [`docs/CAMPAIGN.md`](docs/CAMPAIGN.md).
+- **Campaign bots** ([`examples/campaign/`](examples/campaign)), one per class, written to play the whole of Normal difficulty from a level 1 save. How far each class got: [`docs/CAMPAIGN.md`](docs/CAMPAIGN.md).
 - **Faster than real time**: `bot_set_frame_rate` and `bot_pump_pass` run a game several times faster than the game clock ([`docs/SPEED.md`](docs/SPEED.md)).
 - **Example bot** ([`examples/simple_bot.cpp`](examples/simple_bot.cpp)): walks from town to Blood Moor and kills a monster, or drinks a potion, loots, runs several games.
 - **Recorder, viewer and replay bank**: [`recorder/`](recorder) turns a run into a JSON replay ([`docs/REPLAY_FORMAT.md`](docs/REPLAY_FORMAT.md)) and [`viewer/replay_viewer.html`](viewer/replay_viewer.html) plays it in a browser, offline: a parchment map in the style of a Diablo II automap, a journal, speed control and seek bar. [`replays/`](replays) holds one ready-made replay per class (Barbarian, Necromancer, Sorceress) and three demos (runs, loot, a loot run). Their area, monster and item names and their maps come from the game, as in an online game guide: see [Replays](#replays-and-game-content).
@@ -124,7 +124,7 @@ Each run prints `[check] <what>: ok`, `FAILED` or `no effect (soft)`, then the c
 
 ### Campaign bots
 
-Seven bots, one per class, that share a runtime (travel, fights, town, gear, the 23 quests of the plan) and differ by one small file with the build. They compile and pass the tests that need no game files, but have not been run against the game yet.
+Seven bots, one per class, that share a runtime (travel, fights, town, gear, the 23 quests of the plan) and differ by one small file with the build. Run against the real game, the Amazon, the Paladin and the Druid finished Normal; the other four stopped between Diablo and Baal ([results](docs/CAMPAIGN.md)).
 
 ```sh
 SPEED=10 BOT_UNTIL=den scripts/run_campaign.sh Paladin   # the first quest only
