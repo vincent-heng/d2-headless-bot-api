@@ -19,6 +19,7 @@
 #include "Source/D2Common/D2SkillsTxt.h"
 #include "Source/D2Common/Drlg/D2DrlgLevelStrc.h"
 #include "Source/D2Common/Drlg/D2DrlgCoordsStrc.h"
+#include "Source/D2Common/Drlg/DrlgRoom.h"
 #include "Source/D2Common/DataTbls/DataTbls.h"
 #include "Source/D2Common/Items/Items.h"
 #include "Source/D2Common/DataTbls/ItemTbls.h"
@@ -307,6 +308,29 @@ extern "C" int bot_warp_units(const char* g, const char* c, int maxDist, BotObje
     return ok ? n : -1;
 }
 
+
+// The link of the warp's own room tile, as DRLGWARP_GetWarpDestinationRoom follows it (DrlgRoom.cpp), without loading the far room.
+extern "C" int bot_warp_dest(const char* g, const char* c, uint32_t warpId) {
+    int out = 0;
+    const int ok = withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
+        if (!room) return 1;
+        for (uint32_t i = 0; i < room->nRoomListCount && room->ppRoomList; i++) {
+            D2RoomStrc* r = room->ppRoomList[i];
+            for (D2UnitStrc* u = r ? r->pUnitList : nullptr; u; u = u->pRoomNext) {
+                if (u->eUnitType != 5 || u->nUnitGUID != warpId || !r->pRoomEx) continue;
+                for (D2DrlgRoomExRoomTileNodeStrc* t = r->pRoomEx->pRoomTileNodes; t; t = t->pRoomTileNext)
+                    if (t->pLvlWarpTxt && (int)t->pLvlWarpTxt->Id == (int)u->nClassId) {
+                        if (t->pRoomEx && t->pRoomEx->pLevel) out = (int)t->pRoomEx->pLevel->eD2LevelId;
+                        return 1;
+                    }
+                return 1;
+            }
+        }
+        return 1;
+    });
+    return ok ? out : -1;
+}
 
 extern "C" long long bot_interacted_npc(const char* g, const char* c) {
     long long r = -1;

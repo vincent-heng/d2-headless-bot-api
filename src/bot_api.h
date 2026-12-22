@@ -270,6 +270,8 @@ int bot_self_resists(const char* gameName, const char* charName, int out[4]);
 int bot_self_stats(const char* gameName, const char* charName, const int* ids, int n, int* out);
 /* Warp units (unit type 5: tiles and stairs, the targets of packet 0x13) in the rooms around the player. */
 int bot_warp_units(const char* gameName, const char* charName, int maxDist, BotObject* out, int cap);
+/* The level a warp unit leads to, the name the game shows when the mouse is over the stairs. 0 when unknown, -1 on error. */
+int bot_warp_dest(const char* gameName, const char* charName, uint32_t warpId);
 
 /* ---- Town: vendors, gambling (server thread) ----------------------------------------------- */
 
