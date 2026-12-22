@@ -4,6 +4,7 @@
 
 First public version.
 
+- `bot_unlock_server_runewords`: the runewords reserved to online games form in single player games too.
 - Fixed: `bot_cube_recipes` returned no recipe on the real tables. It took the number of input items ("r01,qty=3" is 3) for the number of input fields. Rune and gem upgrades, with their gem, are now listed.
 - Fixed: stat reads returned the unit's own points only. Magic properties of every item read as zero, and life, mana and resists left the equipment out. They now include every attached stat list; the properties of an unidentified item stay unknown.
 - `BotItem.slot` is 4 for bows, crossbows, javelins and thrown weapons too, told apart by the new `BotItem.wclass`. More magic properties in `BotAffix`.

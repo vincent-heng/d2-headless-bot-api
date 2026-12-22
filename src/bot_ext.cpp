@@ -550,6 +550,20 @@ extern "C" int bot_item_extras(const char* g, const char* c, BotItemExtra* out, 
     return ok ? n : -1;
 }
 
+extern "C" int bot_unlock_server_runewords(void) {
+    // The engine checks the mark when the last rune goes in (D2Game/Items/ItemMode.cpp, eGameType != GAMETYPE_SINGLEPLAYER).
+    const D2RunesTxtTableStrc* tbl = D2Common::DATATBLS::ItemTbls::GetRuneTableSize();
+    if (!tbl || !tbl->pTable) return -1;
+    int n = 0;
+    for (int i = 0; i < tbl->nSize; i++) {
+        D2RunesTxt& r = tbl->pTable[i];
+        if (!r.complete || !r.server) continue;
+        r.server = 0;
+        n++;
+    }
+    return n;
+}
+
 extern "C" int bot_runeword_defs(BotRuneword* out, int cap) {
     int n = 0;
     for (int i = 0; i < 512 && n < cap; i++) {

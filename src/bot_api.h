@@ -348,6 +348,9 @@ typedef struct BotRuneword {
 } BotRuneword;
 /* Runes.txt rows. Count, -1 on error. */
 int bot_runeword_defs(BotRuneword* out, int cap);
+/* Let the runewords marked `server` in Runes.txt (Insight, Spirit, Grief...) form in single player games too: clears the mark in the
+ * loaded table, no game file is changed. Call once after the server loaded its data. Number of runewords unlocked, -1 without a table. */
+int bot_unlock_server_runewords(void);
 
 typedef struct BotCubeRecipe { int nin; char in[3][5]; int inQty[3]; char out[5]; int outQty; } BotCubeRecipe;
 /* CubeMain.txt recipes whose inputs and first output are named items (rune and gem upgrades). Count, -1 on error. */
