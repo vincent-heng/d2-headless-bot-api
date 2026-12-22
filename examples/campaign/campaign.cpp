@@ -287,6 +287,7 @@ void Bot::beginGame() {
     hostileCache_.clear();
     uniques_.clear();
     killedClasses_.clear();
+    unhurt_.clear();  // a few misses must not make the bot ignore that kind for good
     casts_.clear();
     hunting_ = false;
     bossBreaks_ = 0;
