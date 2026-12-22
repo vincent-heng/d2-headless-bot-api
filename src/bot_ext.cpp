@@ -45,6 +45,7 @@ void __stdcall GetCoords(struct D2UnitStrc* pUnit, POINT* pPoint);
 struct D2RoomStrc* __stdcall UnitGetRoom(struct D2UnitStrc* pUnit);
 }
 namespace GS = D2Game::GAME::Server;
+void botItemName(D2UnitStrc* it, char out[64]);   // bot_api.cpp
 
 namespace {
 BotStatus g_status = BOT_OK;  // server thread only, like every perception call
@@ -439,6 +440,7 @@ extern "C" int bot_merc_items(const char* g, const char* c, BotItem* out, int ca
             b.loc = BIL_EQUIPPED; b.qty = 1;
             if (it->pUnitData.pUnitDataItem) b.bodyLoc = (int)it->pUnitData.pUnitDataItem->eBodyLoc;
             b.durPct = durPct(it);
+            botItemName(it, b.name);
             equipInfo(p, it, &b);
         }
         return 1;

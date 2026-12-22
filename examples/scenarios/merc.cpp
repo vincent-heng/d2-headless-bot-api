@@ -76,6 +76,13 @@ int main() {
         bot_merc_item(kBodyHead);
     }, 1));
     s.push_back(mercUntil("0x61 the mercenary wears the helm", [](Ctx& c) { return mercItemCount(c) > (int)c.v["mercItems"]; }, kTicksPerSecond * 3));
+    s.push_back(mercUntil("bot_merc_items names the helm", [](Ctx& c) {
+        BotItem is[16];
+        const int n = bot_merc_items(c.game, c.name, is, 16);
+        for (int i = 0; i < n; i++)
+            if (strcmp(is[i].code, "cap") == 0) return strstr(is[i].name, "Cap") != nullptr;
+        return false;
+    }, kTicksPerSecond));
     s.push_back(act("0x61 take the helm back to the cursor", [](Ctx&) { bot_merc_item(kBodyHead); }, 1));
     // The engine gives the item a new GUID when it leaves the mercenary: look for the code.
     s.push_back(mercUntil("0x61 the helm is on the cursor", [](Ctx& c) {
