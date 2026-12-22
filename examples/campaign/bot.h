@@ -155,10 +155,11 @@ private:
     void look();  // refreshes the world
     void hunt(int wantedLevel);
     bool outOfMana();
-    void restForMana();
+    void restForMana(int from = 0);  // from: below this percentage, 0 for the usual one
     bool hunting_ = false;  // for gold or levels, not for a quest
     void earnGold();
     bool earnForBoss();  // gold for more scrolls while a wounded boss waits; false when it did not work out
+    int mostLife_ = 0;  // since the buffs were cast: when it falls, the one that raised it is gone
     int bossBreaks_ = 0, poorHunts_ = 0;
     std::set<int> emptied_;  // hunting grounds without monsters left: none come back in the same game
     int skillHits_ = 0, plainHits_ = 0, killsAtTrip_ = 0;  // since the last trip to town

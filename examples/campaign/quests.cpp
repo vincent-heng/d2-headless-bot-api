@@ -523,7 +523,7 @@ bool Bot::actFour(const std::string& quest) {
             const Cell back = pos();
             reachObject(seal);
             clear(20);
-            if (known) walkTo(back, 4), readyPortal();
+            if (known) walkTo(back, 4), restForMana(75), castBuffs(), readyPortal();
             useObject(seal);
             if (known) walkTo(back, 4, QUIET);
             say("quest", "seal %d is open", seal);

@@ -70,6 +70,8 @@ void Bot::cast(int skill, bool left, const BotMonster* target, Cell at) {
 
 void Bot::castBuffs() {
     if (inTown()) return;
+    mostLife_ = std::max(mostLife_, me.maxlife);
+    if (me.maxlife * 100 < mostLife_ * 85) mostLife_ = me.maxlife, buffAt_.clear();
     const auto& levels = skillLevels();
     for (const Buff& b : build_.buffs) {
         const auto l = levels.find(b.skill);
@@ -198,8 +200,9 @@ void Bot::fight(uint32_t id) {
 }
 
 // Mana comes back by itself, and potions or a scroll cost gold: no new pack is met with an empty bulb.
-void Bot::restForMana() {
-    const int from = build_.caster ? 35 : 20, to = build_.caster ? 85 : 60;
+void Bot::restForMana(int from) {
+    const int to = build_.caster ? 85 : 60;
+    if (!from) from = build_.caster ? 35 : 20;
     if (inTown() || me.level < 12 || stats.mana * 100 >= stats.maxmana * from) return;
     for (const int since = frame; frame - since < 150 * kSecond && stats.mana * 100 < stats.maxmana * to && !hostileWithin(20);) wait(10);
 }

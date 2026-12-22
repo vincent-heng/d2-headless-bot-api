@@ -620,8 +620,8 @@ bool Bot::openPortalHome() {
             if (o[i].classId == kObjTownPortal) return portal = o[i], true;
         return false;
     };
-    if (!inView()) bot_use_item_at(scroll->id, me.x, me.y);
-    if (!until(inView, 3 * kSecond)) {
+    // Hit while reading, the scroll does nothing: again, soon.
+    if (!until(inView, 4 * kSecond, [&] { if (!inView()) bot_use_item_at(scroll->id, me.x, me.y); }, 15)) {
         say("travel", "no town portal appeared");
         return false;
     }
