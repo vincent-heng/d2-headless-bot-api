@@ -44,8 +44,11 @@
       const n = document.createElement("canvas"); n.width = n.height = cells + 1;
       const ng = n.getContext("2d"), img = ng.createImageData(cells + 1, cells + 1);
       for (let i = 0; i < img.data.length; i += 4) { const v = r() < 0.5 ? 255 : 90; img.data[i] = v * 0.62 + 70; img.data[i + 1] = v * 0.5 + 50; img.data[i + 2] = v * 0.3 + 30; img.data[i + 3] = 255; }
+      // The last row and column repeat the first ones and the sheet spans their centres, so the tile has no visible seam.
+      for (let k = 0; k <= cells; k++) for (let c4 = 0; c4 < 4; c4++) img.data[(k * (cells + 1) + cells) * 4 + c4] = img.data[k * (cells + 1) * 4 + c4];
+      for (let k = 0; k <= cells; k++) for (let c4 = 0; c4 < 4; c4++) img.data[(cells * (cells + 1) + k) * 4 + c4] = img.data[k * 4 + c4];
       ng.putImageData(img, 0, 0);
-      g.globalAlpha = alpha * 0.5; g.imageSmoothingEnabled = true; g.drawImage(n, 0, 0, S, S);
+      g.globalAlpha = alpha * 0.5; g.imageSmoothingEnabled = true; g.drawImage(n, 0.5, 0.5, cells, cells, 0, 0, S, S);
     }
     g.globalAlpha = 1;
     // Stains and sun spots.
