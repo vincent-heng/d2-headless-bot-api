@@ -358,8 +358,8 @@ int bot_player_corpse(const char*, const char*, BotCorpse*) { return 0; }
 long long bot_interacted_npc(const char*, const char*) { return W.npc; }
 int bot_store_items(const char*, const char*, uint32_t npc, BotStoreItem* out, int) {
     if (npc != AkaraId || W.npc != AkaraId) return 0;
-    out[0] = {900, "hp1", BIK_HEALTH, 1, 30, 1};
-    out[1] = {901, "tsc", BIK_TP_SCROLL, 0, 30, 1};
+    out[0] = {900, "hp1", BIK_HEALTH, 1, 30, 1, {}};
+    out[1] = {901, "tsc", BIK_TP_SCROLL, 0, 30, 1, {}};
     return 2;
 }
 }

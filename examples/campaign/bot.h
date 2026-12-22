@@ -232,6 +232,7 @@ private:
     std::map<int, int> unhurt_;  // monster classes nothing did any harm to, although they stood next to the character
     bool suppliesLow_ = false;
     int portalReadyAt_ = -1000;
+    int lifeBefore_ = 0, lifeLost_ = 0, lifeReadAt_ = -1000;  // what the last second cost
     bool busyInTown_ = false;  // a town trip is running: no second one inside it
 };
 

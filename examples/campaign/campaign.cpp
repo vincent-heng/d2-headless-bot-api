@@ -48,6 +48,7 @@ void Bot::look() {
         bot_level_name(level, title, sizeof title);
         say("travel", "entered %s", title);
     }
+    if (frame - lifeReadAt_ >= kSecond) lifeLost_ = std::max(0, lifeBefore_ - me.life), lifeBefore_ = me.life, lifeReadAt_ = frame;
     if (frame - statsAt_ >= 5) statsAt_ = frame, bot_stats(game, name, &stats);
     static BotMonster m[256];
     const int n = inTown() ? 0 : bot_monsters(game, name, 45, m, 256);

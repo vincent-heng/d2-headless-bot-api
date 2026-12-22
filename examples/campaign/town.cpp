@@ -505,6 +505,9 @@ bool Bot::needsTown() {
     // The healer asks for nothing. With potions left the retreat starts later: they need a moment to work.
     // The big ones of each act hit harder than that.
     if (me.life * 100 < me.maxlife * (bossNear() ? 55 : dry ? 45 : 28) && hasFreePortal()) return suppliesLow_ = true;
+    // At this rate the next two seconds are the last ones: opening the portal takes one of them.
+    const int losing = std::max(lifeLost_, lifeBefore_ - me.life);
+    if (me.life * 100 < me.maxlife * 65 && me.life < 2 * losing && hasFreePortal()) return suppliesLow_ = true;
     if (frame - lastTripAt_ < kTripPause) return suppliesLow_ = false;
     const bool broken = stats.minDurPct <= 5 && stats.repairCost > 0 && stats.repairCost <= stats.gold;
     const bool full = !backpackSpot(held, 2, 3, nullptr, nullptr) && hasLootToSell(held);
