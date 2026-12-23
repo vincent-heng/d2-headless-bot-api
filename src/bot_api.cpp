@@ -637,6 +637,16 @@ extern "C" int bot_collision(const char* g, const char* c, int x0, int y0, int w
     });
 }
 
+// Skills::HasLineOfSight (D2Common/Skills/Skills.cpp:1998) with the mask of targeted skills, which holds the walls that stop missiles
+// (gaMissileSrvDoFuncTable, D2Game/Missiles/MissilesMode.cpp:170).
+extern "C" int bot_shot_clear(const char* g, const char* c, int x0, int y0, int x1, int y1) {
+    return withPlayer(g, c, -1, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
+        if (!room) return -1;
+        return D2Common::Skills::HasLineOfSight(x0, y0, x1, y1, room, COLLIDE_WALL | COLLIDE_DOOR) ? 1 : 0;
+    });
+}
+
 // ---- Objects ---------------------------------------------------------------------------------
 
 extern "C" int bot_objects(const char* g, const char* c, int maxDist, BotObject* out, int cap) {
