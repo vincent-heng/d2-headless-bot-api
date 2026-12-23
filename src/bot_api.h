@@ -239,6 +239,10 @@ int bot_level_warps(const char* gameName, const char* charName, int levelId, int
  * player are loaded. w and h must be > 0. */
 int bot_collision(const char* gameName, const char* charName, int x0, int y0, int w, int h, uint8_t* out);
 
+/* 1 while the player waits for the delay of a spell such as Blizzard or Fissure (the skill icons are red): the engine refuses every
+ * spell that has a delay of its own. 0 otherwise, -1 on error. */
+int bot_skill_delayed(const char* gameName, const char* charName);
+
 /* 1 when a missile flies from (x0, y0) to (x1, y1) without meeting a wall or a closed door, 0 when it does not, -1 when it cannot be
  * told. Water, lava and low obstacles stop a player, not a missile: they are blocked in bot_collision and clear here. */
 int bot_shot_clear(const char* gameName, const char* charName, int x0, int y0, int x1, int y1);

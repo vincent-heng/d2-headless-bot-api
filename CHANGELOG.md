@@ -4,6 +4,7 @@
 
 First public version.
 
+- `bot_skill_delayed`: whether the delay of the last spell still runs.
 - `bot_shot_clear`: whether a missile flies between two points. Water and lava stop a player but not a missile.
 - `bot_unlock_server_runewords`: the runewords reserved to online games form in single player games too.
 - Replay viewer, live games: normal speed a few seconds behind the game instead of a fast forward and a stop at every refresh. New `?feed=`: the game comes in small parts as it is played, older games are loaded when needed. `Replay::takeTail` makes the parts (`docs/REPLAY_FORMAT.md`, "Live tail").

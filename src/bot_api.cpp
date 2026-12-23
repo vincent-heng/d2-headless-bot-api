@@ -637,6 +637,13 @@ extern "C" int bot_collision(const char* g, const char* c, int x0, int y0, int w
     });
 }
 
+// The state sSetTimeoutEffect sets (D2Game/Skills/SkillsServer.cpp:3500).
+extern "C" int bot_skill_delayed(const char* g, const char* c) {
+    return withPlayer(g, c, -1, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        return D2Common::DATATBLS::ItemStats::StatsGetState(p, STATE_skilldelay) ? 1 : 0;
+    });
+}
+
 // Skills::HasLineOfSight (D2Common/Skills/Skills.cpp:1998) with the mask of targeted skills, which holds the walls that stop missiles
 // (gaMissileSrvDoFuncTable, D2Game/Missiles/MissilesMode.cpp:170).
 extern "C" int bot_shot_clear(const char* g, const char* c, int x0, int y0, int x1, int y1) {
