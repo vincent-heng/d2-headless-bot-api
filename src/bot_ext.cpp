@@ -676,6 +676,12 @@ void bot_ext_monster_info(D2UnitStrc* u, BotMonsterInfo* o) {
     for (int k = 0; k < 6; k++) o->res[k] = stat(u, kResStat[k]);
 }
 
+static int sellPrice(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* it) {
+    D2UnitDataPlayerStrc* pd = D2Common::Units::GetPlayerData(p);
+    if (!pd || pGame->nDifficulty > 2) return 0;
+    return D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 148, 1);   // type 1 = sell
+}
+
 void bot_ext_item(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* it, BotItem* b) {
     D2UnitStrc* merc = D2Game::PLAYER::PlayerPets::GetUnitPetByTypeId(pGame, p, PETTYPE_hireable, 1);
     if (merc && (merc->eUnitFlags & UNITFLAG_ISDEAD)) merc = nullptr;   // a dead mercenary wears nothing new
@@ -693,13 +699,12 @@ void bot_ext_item(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* it, BotItem* b)
     if (b->loc == BIL_INVENTORY || b->loc == BIL_EQUIPPED || b->loc == BIL_CURSOR || b->loc == BIL_STASH) equipInfo(p, it, b, merc);
     else itemSize(it, &b->w, &b->h);
     D2UnitDataPlayerStrc* pd = D2Common::Units::GetPlayerData(p);
-    if ((b->loc == BIL_INVENTORY || b->loc == BIL_STASH) && pd && pGame->nDifficulty <= 2 && b->kind == BIK_OTHER)
-        b->sellValue = D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 148, 1);   // type 1 = sell
+    if ((b->loc == BIL_INVENTORY || b->loc == BIL_STASH) && b->kind == BIK_OTHER) b->sellValue = sellPrice(pGame, p, it);
     if ((b->loc == BIL_EQUIPPED || b->loc == BIL_INVENTORY || b->loc == BIL_STASH) && pd && pGame->nDifficulty <= 2 && b->durPct >= 0 && b->durPct < 100 && !b->ethereal)
         b->repairCost = D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 154, 3);   // type 3 = repair
 }
 
-void bot_ext_ground(D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o) {
+void bot_ext_ground(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o) {
     classify(o->code, &o->kind, &o->tier);
     o->amount = !strcmp(o->code, "gld") ? stat(u, 14) : 0;   // STAT_GOLD
     itemSize(u, &o->w, &o->h);
@@ -709,5 +714,6 @@ void bot_ext_ground(D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o) {
         memcpy(o->gear.code, o->code, sizeof o->gear.code);
         o->gear.durPct = durPct(u);
         o->gear.qty = 1;
+        o->gear.sellValue = sellPrice(pGame, p, u);
     }
 }

@@ -164,7 +164,7 @@ typedef struct BotItem {
     BotAffix af;       /* magic properties */
     int unid;          /* 1 if the item is not identified */
     int page;          /* inventory page of a stored item: 0 backpack, 3 cube, 4 stash */
-    int sellValue;     /* gold a vendor pays now (backpack and stash items, 0 for potions and scrolls) */
+    int sellValue;     /* gold a vendor pays now (backpack, stash and ground items, 0 for potions and scrolls) */
     int socketed, starter; /* item flags: has sockets, start item */
     int repairCost;    /* gold a smith asks to repair this item now (worn, in the backpack or the stash), 0 when it needs none */
 } BotItem;

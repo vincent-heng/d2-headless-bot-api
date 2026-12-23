@@ -7,6 +7,7 @@ First public version.
 - `bot_skill_delayed`: whether the delay of the last spell still runs.
 - `bot_shot_clear`: whether a missile flies between two points. Water and lava stop a player but not a missile.
 - `bot_unlock_server_runewords`: the runewords reserved to online games form in single player games too.
+- `BotGroundItem.gear.sellValue`: the vendor's price of an item on the ground, to pick up what is worth selling.
 - Replay viewer, live games: normal speed a few seconds behind the game instead of a fast forward and a stop at every refresh. New `?feed=`: the game comes in small parts as it is played, older games are loaded when needed. `Replay::takeTail` makes the parts (`docs/REPLAY_FORMAT.md`, "Live tail").
 - Campaign bots (`examples/campaign/`, `scripts/run_campaign.sh`, `docs/CAMPAIGN.md`): one bot per class, written to play the whole of Normal difficulty from the level 1 saves, resumable after every game. All seven classes went from level 1 to Baal on commit `b353ddb`, the Druid and the Necromancer with one restart from their save after an engine crash. On `42c2d65` six of the seven did, without a crash.
 - `SPEED=max` in `scripts/run_campaign.sh`: no frame limit and 250 ms of computing at a stretch, 120 to 195 times real time with seven bots side by side (`docs/SPEED.md`).

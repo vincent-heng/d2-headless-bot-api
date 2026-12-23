@@ -35,7 +35,7 @@ void bot_ext_stats(::SGAMEDATA* pGame, D2UnitStrc* p, BotStats* o);
 void bot_ext_monster(D2UnitStrc* u, BotMonster* bm);
 void bot_ext_monster_info(D2UnitStrc* u, BotMonsterInfo* o);
 void bot_ext_item(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* it, BotItem* b);
-void bot_ext_ground(D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o);
+void bot_ext_ground(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o);
 
 // Engine functions whose declarations live in headers this translation unit cannot include (the
 // engine's module gates forbid them outside their own module). The signatures are copied from the
@@ -480,7 +480,7 @@ extern "C" int bot_items(const char* g, const char* c, BotItem* out, int cap) {
 // item's static path like the inventory cell above.
 extern "C" int bot_ground_items(const char* g, const char* c, int maxDist, BotGroundItem* out, int cap) {
     if (!arrayArgsOk(out, cap)) return -1;
-    return withPlayer(g, c, -1, [&](::SGAMEDATA*, D2UnitStrc* p) {
+    return withPlayer(g, c, -1, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
         const tagPOINT me = coords(p);
         int n = 0;
         forEachUnitNear(p, kUnitItem, [&](D2UnitStrc* u) {
@@ -492,7 +492,7 @@ extern "C" int bot_ground_items(const char* g, const char* c, int maxDist, BotGr
             itemName(u, b.name);
             b.qty = stat(u, kStatGold) > 0 ? stat(u, kStatGold) : 1;
             itemCell(u, &b.x, &b.y);
-            bot_ext_ground(p, u, &b);
+            bot_ext_ground(pGame, p, u, &b);
             if (within(tagPOINT{b.x, b.y}, me, maxDist)) out[n++] = b;
             return true;
         });
