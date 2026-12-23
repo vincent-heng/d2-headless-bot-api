@@ -692,6 +692,8 @@ void bot_ext_item(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* it, BotItem* b)
     D2UnitDataPlayerStrc* pd = D2Common::Units::GetPlayerData(p);
     if ((b->loc == BIL_INVENTORY || b->loc == BIL_STASH) && pd && pGame->nDifficulty <= 2 && b->kind == BIK_OTHER)
         b->sellValue = D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 148, 1);   // type 1 = sell
+    if (b->loc == BIL_EQUIPPED && pd && pGame->nDifficulty <= 2 && b->durPct >= 0 && b->durPct < 100 && !b->ethereal)
+        b->repairCost = D2Common::ITEMS::Items::CalcTransactionCostThunk(p, it, pGame->nDifficulty, pd->pQuestRecord[pGame->nDifficulty], 154, 3);   // type 3 = repair
 }
 
 void bot_ext_ground(D2UnitStrc* p, D2UnitStrc* u, BotGroundItem* o) {

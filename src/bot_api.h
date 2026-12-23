@@ -166,6 +166,7 @@ typedef struct BotItem {
     int page;          /* inventory page of a stored item: 0 backpack, 3 cube, 4 stash */
     int sellValue;     /* gold a vendor pays now (backpack and stash items, 0 for potions and scrolls) */
     int socketed, starter; /* item flags: has sockets, start item */
+    int repairCost;    /* gold a smith asks to repair this worn item now, 0 when it needs none or is not worn */
 } BotItem;
 
 typedef struct BotSkill {
