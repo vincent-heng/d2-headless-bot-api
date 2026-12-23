@@ -79,9 +79,10 @@ typedef struct BotMonster {
     int lifeRaw;  /* raw stat value (life << 8) */
     int mode;     /* animation mode: 0 death, 12 dead */
     int maxlife;  /* whole points */
-    int typeFlags;    /* monster type word: champion 0x04, unique 0x08, minion 0x10, ghostly 0x40 (MONTYPE_*) */
+    int typeFlags;    /* monster type word: super unique 0x02, champion 0x04, unique 0x08, minion 0x10, ghostly 0x40 (MONTYPE_*) */
     uint64_t umods;   /* bit n set when the monster has modifier n (MonUMod.txt row: enchants) */
     int res[6];       /* resist stats: physical 36, magic 37, fire 39, lightning 41, cold 43, poison 45; 100 or more = immune */
+    int superUnique;  /* SuperUniques.txt row, meaningful only when typeFlags has 0x02 (see bot_super_unique_name) */
 } BotMonster;
 
 typedef struct BotMonsterInfo {
@@ -109,6 +110,8 @@ int bot_monster_hp_range(int classId, int* low, int* high);
  * Return 1 and a NUL-terminated name (truncated to cap - 1 bytes), 0 for an unknown id. */
 int bot_monster_name(int classId, char* out, int cap);
 int bot_level_name(int levelId, char* out, int cap);
+/* Same for a super unique (Bishibosh, The Countess), by BotMonster.superUnique. */
+int bot_super_unique_name(int superUnique, char* out, int cap);
 /* Any locale string by id (a mercenary's BotMerc.nameId, for one). Same return as bot_monster_name. */
 int bot_string(int stringId, char* out, int cap);
 /* ---- Items and skills ---------------------------------------------------------------------- */

@@ -664,9 +664,10 @@ void bot_ext_stats(::SGAMEDATA* pGame, D2UnitStrc* p, BotStats* o) {
 static const int kResStat[6] = {36, 37, 39, 41, 43, 45};   // damageresist, magicresist, fireresist, lightresist, coldresist, poisonresist
 
 void bot_ext_monster(D2UnitStrc* u, BotMonster* bm) {
-    bm->typeFlags = 0; bm->umods = 0;
+    bm->typeFlags = 0; bm->umods = 0; bm->superUnique = 0;
     if (D2UnitDataMonsterStrc* md = u->pUnitData.pUnitDataMonster) {
         bm->typeFlags = md->eMonsterType;
+        if (md->eMonsterType & MONTYPE_SUPERUNIQUE) bm->superUnique = md->nBossNo;
         for (int k = 0; k < 9; k++) if (md->MonUModList[k] > 0 && md->MonUModList[k] < 64) bm->umods |= 1ull << md->MonUModList[k];
     }
     for (int k = 0; k < 6; k++) bm->res[k] = stat(u, kResStat[k]);

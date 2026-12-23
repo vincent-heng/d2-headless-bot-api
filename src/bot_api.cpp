@@ -406,6 +406,13 @@ extern "C" int bot_monster_name(int classId, char* out, int cap) {
     return 1;
 }
 
+// D2SuperUniquesTxt::Name is a string id, like D2MonStatsTxt::NameStr.
+extern "C" int bot_super_unique_name(int superUnique, char* out, int cap) {
+    auto* t = tables();
+    if (!t || !t->pTxtSuperUniques || superUnique < 0 || superUnique >= t->nTxtSuperUniquesSize) return 0;
+    return bot_string((uint16_t)t->pTxtSuperUniques[superUnique].Name, out, cap);
+}
+
 extern "C" int bot_string(int stringId, char* out, int cap) {
     if (!out || cap <= 0 || stringId < 0 || stringId > 0xFFFF || !tables()) return 0;
     const uint16_t* s = D2Lang::StrTable::strtable::GetLocaleString((uint16_t)stringId);
