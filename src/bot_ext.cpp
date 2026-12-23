@@ -193,7 +193,14 @@ void equipInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b, D2UnitStrc* merc = nul
     auto seen = [&](uint32_t s) { return known ? stat(it, s) : baseStat(it, s); };
     b->defence = seen(31);                                    // armorclass
     b->edPct = known ? stat(it, 17) : 0;                                  // item_maxdamage_percent
-    b->reqStr = t->nReqStr; b->reqDex = t->wReqDex;
+    // As the item asks for it: an ethereal one 10 less, then "Requirements -60%" (item_req_percent), which nobody sees before it is identified.
+    const auto req = [&](int base) {
+        if (base <= 0) return 0;
+        if (b->ethereal) base -= 10;
+        const int r = base + base * (known ? stat(it, 91) : 0) / 100;
+        return r > 0 ? r : 0;
+    };
+    b->reqStr = req(t->nReqStr); b->reqDex = req(t->wReqDex);
     b->reqLvl = (int)I::GetRequiredLevel(it, p);
     b->reqOk = I::CheckEquipRequirements(it, p, 0, nullptr, nullptr, nullptr) ? 1 : 0;
     // Slot: body location of the item type. Weapons, shields and quivers all list right then left arm, so tell them apart by item type
@@ -562,6 +569,20 @@ extern "C" int bot_unlock_server_runewords(void) {
         D2RunesTxt& r = tbl->pTable[i];
         if (!r.complete || !r.server) continue;
         r.server = 0;
+        n++;
+    }
+    return n;
+}
+
+extern "C" int bot_unlock_ladder_recipes(void) {
+    // The engine checks the mark when the cube transmutes (D2Game/Player/PlayerTrade.cpp).
+    const int count = D2Common::Txt::Cube::GetRecipeCount();
+    if (count <= 0) return -1;
+    int n = 0;
+    for (int i = 0; i < count; i++) {
+        D2CubeMainTxt* r = D2Common::Txt::Cube::GetRecipeByIndex(i);
+        if (!r || !r->nEnabled || !r->nLadder) continue;
+        r->nLadder = 0;
         n++;
     }
     return n;

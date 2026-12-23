@@ -8,6 +8,8 @@ First public version.
 - `BotMonster.superUnique` and `bot_super_unique_name`: which super unique a monster is, and its name.
 - `bot_skill_delayed`: whether the delay of the last spell still runs.
 - `bot_shot_clear`: whether a missile flies between two points. Water and lava stop a player but not a missile.
+- `bot_unlock_ladder_recipes`: the cube recipes reserved to the ladder work in every game too.
+- `BotItem.reqStr` and `reqDex` follow the "Requirements" bonus and the ethereal mark of the item.
 - `bot_unlock_server_runewords`: the runewords reserved to online games form in single player games too.
 - `BotGroundItem.gear.sellValue`: the vendor's price of an item on the ground, to pick up what is worth selling.
 - Replay viewer, live games: normal speed a few seconds behind the game instead of a fast forward and a stop at every refresh. New `?feed=`: the game comes in small parts as it is played, older games are loaded when needed. `Replay::takeTail` makes the parts (`docs/REPLAY_FORMAT.md`, "Live tail").
