@@ -895,3 +895,4 @@ extern "C" int bot_set_gold(const char* g, const char* c, int gold) {
 }
 
 extern "C" BotStatus bot_last_error(void) { return g_status; }
+void bot_set_status(BotStatus s) { g_status = s; }  // for bot_map.cpp

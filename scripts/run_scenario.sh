@@ -12,7 +12,12 @@ NAME=${1:?usage: scripts/run_scenario.sh <scenario> [class] [seed]}
 CLASS=${2:-Barbarian}
 SEED=${3:-12345}
 BIN=$ROOT/build/scenarios/$NAME
-[ -x "$BIN" ] || { echo "missing $BIN: run scripts/build.sh first (scenarios: $(ls "$ROOT/examples/scenarios" | sed -n 's/\.cpp$//p' | tr '\n' ' '))" >&2; exit 2; }
+if [ ! -x "$BIN" ]; then
+  names=("$ROOT"/examples/scenarios/*.cpp)
+  names=("${names[@]##*/}")
+  echo "missing $BIN: run scripts/build.sh first (scenarios: ${names[*]%.cpp})" >&2
+  exit 2
+fi
 BOT_D2S=${BOT_D2S:-$ROOT/saves/$CLASS.d2s}
 [ -f "$BOT_D2S" ] || { echo "no save $BOT_D2S (class $CLASS)" >&2; exit 2; }
 case "${SPEED:-}" in
