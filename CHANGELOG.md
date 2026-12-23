@@ -8,6 +8,7 @@ First public version.
 - `BotMonster.superUnique` and `bot_super_unique_name`: which super unique a monster is, and its name.
 - `bot_skill_delayed`: whether the delay of the last spell still runs.
 - `bot_shot_clear`: whether a missile flies between two points. Water and lava stop a player but not a missile.
+- `bot_skills` leaves out the charges of items: a shield with charges of Fire Bolt looked like points in Fire Bolt.
 - `bot_unlock_ladder_recipes`: the cube recipes reserved to the ladder work in every game too.
 - `BotItem.reqStr` and `reqDex` follow the "Requirements" bonus and the ethereal mark of the item.
 - `bot_unlock_server_runewords`: the runewords reserved to online games form in single player games too.

@@ -515,7 +515,7 @@ extern "C" int bot_skills(const char* g, const char* c, BotSkill* out, int cap) 
     return withPlayer(g, c, -1, [&](::SGAMEDATA*, D2UnitStrc* p) {
         int n = 0;
         for (D2SkillStrc* s = p->pSkillsList ? p->pSkillsList->pFirstSkill : nullptr; s && n < cap; s = s->pNext)
-            if (s->pRecord)
+            if (s->pRecord && s->nOwnerGUID == -1)   // the charges of an item are entries of their own, with the level of the charge
                 out[n++] = BotSkill{s->pRecord->skill, (int)s->nLevel, D2Common::Skills::GetSkillBonus(p, (eD2Skills)s->pRecord->skill),
                                     D2Common::Skills::CanUseSkill(p, s) == 2 ? 1 : 0};
         return n;
