@@ -4,6 +4,7 @@
 
 First public version.
 
+- Replay viewer: rares, sets, uniques, crafted items and runes are key moments, in their own color in the journal, and their name shows on the map when picked up. Magic items are no longer key moments.
 - `bot_skill_delayed`: whether the delay of the last spell still runs.
 - `bot_shot_clear`: whether a missile flies between two points. Water and lava stop a player but not a missile.
 - `bot_unlock_server_runewords`: the runewords reserved to online games form in single player games too.

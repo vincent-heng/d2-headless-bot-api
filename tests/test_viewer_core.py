@@ -120,6 +120,7 @@ out.live = { smooth: live(2, 0.1, 0), jitter: live(2, 3, 0), segments: live(30, 
     spawn: RC.markInfo({ k: "spawn", label: "Spawn" }),
     kill: RC.describe({ k: "kill", type: "Zombie", xp: 33 }).text,
     loot: RC.describe({ k: "loot", item: "Boots", q: 7 }).text,
+    finds: [[7, "Boots"], [6, "Doom Band"], [2, "Ber Rune"], [4, "Cap of the Fox"], [2, "Cap"]].map(([q, item]) => { const d = RC.describe({ k: "loot", q, item }); return [d.tone, d.key]; }),
     exit: RC.describe({ k: "exit", name: "stop command" }).text,
     done: RC.describe({ k: "done", name: "Run over (SoloPlay.js, mlvl 7)" }).text,
     title: RC.pageTitle({ title: "Hero episode 4" }),
@@ -207,6 +208,8 @@ class ViewerCoreTests(unittest.TestCase):
         self.assertEqual(w["spawn"]["label"], "Start")
         self.assertEqual(w["kill"], "Killed Zombie (+33 xp)")
         self.assertEqual(w["loot"], "Picked up Boots (unique)")
+        # rares, sets, uniques and runes are key moments in their own color; magic and plain items are not
+        self.assertEqual(w["finds"], [["unique", True], ["rare", True], ["rune", True], ["minor", False], ["minor", False]])
         self.assertEqual(w["title"], "Hero game 4")
         self.assertEqual(w["exit"], "You stopped the game")
         self.assertEqual(w["done"], "Run over")

@@ -393,6 +393,10 @@
     return out.charAt(0).toUpperCase() + out.slice(1);
   }
 
+  // A notable find: set, rare, unique, crafted or a rune (runes have normal quality, so only their name tells). "" otherwise.
+  const NOTABLE = { 5: "set", 6: "rare", 7: "unique", 8: "crafted" };
+  const findRank = (e) => NOTABLE[e.q] || (/\bRune$/.test(e.item || "") ? "rune" : "");
+
   // One journal line: icon name, text, tone, and whether it is a key moment (shown under the "Key moments" filter).
   function describe(e) {
     switch (e.k) {
@@ -408,9 +412,9 @@
       case "died": return { icon: "skull", text: "Died", tone: "died", key: true, group: "key" };
       case "gold": return { icon: "coins", text: `Picked up ${e.amount} gold`, tone: "minor", key: false, group: "loot" };
       case "loot": {
-        const q = QUALITY[e.q] || "", good = e.q >= 4 && e.q <= 8;
+        const q = QUALITY[e.q] || "", good = e.q >= 4 && e.q <= 8, rank = findRank(e);
         const text = e.item === "Item" ? `Picked up ${q ? q + " " : ""}item` : `Picked up ${clean(e.item)}${good ? ` (${q})` : ""}`;
-        return { icon: "gem", text, tone: e.q >= 5 && e.q <= 8 ? "level" : "minor", key: good, group: "loot" };
+        return { icon: "gem", text, tone: rank || "minor", key: !!rank, group: "loot" };
       }
       default: return { icon: "dot", text: String(e.k || ""), tone: "minor", key: false, group: "other" };
     }
@@ -449,5 +453,5 @@
     return t || "Replay";
   }
 
-  return { reasonText, TAIL, formatClock, framesAt, Playback, LiveClock, LiveMap, LiveStore, anchorAt, anchorTime, chapterAt, buildArea, describe, markInfo, paletteFor, pageTitle, cleanName, REVEAL };
+  return { reasonText, TAIL, formatClock, framesAt, Playback, LiveClock, LiveMap, LiveStore, anchorAt, anchorTime, chapterAt, buildArea, describe, findRank, markInfo, paletteFor, pageTitle, cleanName, REVEAL };
 });

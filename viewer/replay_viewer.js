@@ -31,6 +31,7 @@
 
   // ---- map look: ink on aged paper -------------------------------------------------------------------
   const INK = "#3a2a1a", INK_SOFT = "#6b4f2e", PAPER = "#efe3c0", EMBER = "#a8431a", BLOOD = "#8c2b22", BLUE = "#2f5a7a";
+  const FIND_INK = { set: "#1f6b2e", rare: "#7d6200", unique: "#7a4a12", crafted: "#a8501a", rune: "#a8501a" };   // the game's quality colors, dark enough for paper
   const canvas = $("map"), ctx = canvas.getContext("2d");
   const floorCanvas = document.createElement("canvas"), floorCtx = floorCanvas.getContext("2d");
   let paper = null;
@@ -313,8 +314,8 @@
       }
     }
 
-    // Kills: a cross and the experience, fading for three seconds. Level ups: a ring.
-    let lo = 0, hi = events.length;
+    // Kills: a cross and the experience, fading for three seconds. Level ups: a ring. Notable finds: their name.
+    let lo = 0, hi = events.length, finds = 0;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (events[mid].t < t - 3) lo = mid + 1; else hi = mid; }
     for (let i = lo; i < events.length && events[i].t <= t; i++) {
       const e = events[i], age = t - e.t, ar = areas[e.a || 0];
@@ -328,6 +329,10 @@
       } else if (e.k === "level" && age < 2) {
         ctx.globalAlpha = 1 - age / 2; ctx.strokeStyle = EMBER; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.ellipse(sx(px, py), sy(px, py), 14 + age * 26, 7 + age * 13, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+      } else if (e.k === "loot" && RC.findRank(e)) {
+        ctx.globalAlpha = 1 - age / 3;
+        haloText(ctx, clean(e.item), sx(px, py), sy(px, py) - 22 - age * 5 - 15 * finds++, '700 13px "IBM Plex Sans", system-ui, sans-serif', FIND_INK[RC.findRank(e)]);
+        ctx.globalAlpha = 1;
       }
     }
 

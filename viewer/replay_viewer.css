@@ -53,6 +53,10 @@ input[type=checkbox] { accent-color:var(--brand); width:16px; height:16px; margi
 .k-died .icon, .k-died .tx { color:var(--bad); }
 .k-warn .icon { color:var(--warn); }
 .k-minor .tx { color:var(--text-2); }
+.k-set .icon, .k-set .tx { color:#6fce7b; }
+.k-rare .icon, .k-rare .tx { color:#e6d25a; }
+.k-unique .icon, .k-unique .tx { color:#c9ad6e; }
+.k-crafted .icon, .k-crafted .tx, .k-rune .icon, .k-rune .tx { color:#e8954a; }
 @media (prefers-reduced-motion:reduce) { .bar > i { transition:none; } }
 
 body.viewer { height:100vh; display:grid; grid-template-rows:auto minmax(0, 1fr) auto; overflow:hidden; }
