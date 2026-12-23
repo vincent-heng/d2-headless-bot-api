@@ -122,7 +122,7 @@ out.live = { smooth: live(2, 0.1, 0), jitter: live(2, 3, 0), segments: live(30, 
     loot: RC.describe({ k: "loot", item: "Boots", q: 7 }).text,
     finds: [[7, "Boots"], [6, "Doom Band"], [2, "Ber Rune"], [4, "Cap of the Fox"], [2, "Cap"]].map(([q, item]) => { const d = RC.describe({ k: "loot", q, item }); return [d.tone, d.key]; }),
     exit: RC.describe({ k: "exit", name: "stop command" }).text,
-    done: RC.describe({ k: "done", name: "Run over (SoloPlay.js, mlvl 7)" }).text,
+    done: RC.describe({ k: "done", name: "Run over (countess.js, mlvl 7)" }).text,
     title: RC.pageTitle({ title: "Hero episode 4" }),
   };
   out.palette = [RC.paletteFor("Blood Moor")[0], RC.paletteFor("Rogue Encampment")[0], RC.paletteFor("Somewhere")[0]];
@@ -214,8 +214,8 @@ class ViewerCoreTests(unittest.TestCase):
         self.assertEqual(w["exit"], "You stopped the game")
         self.assertEqual(w["done"], "Run over")
         for text in json.dumps(self.out).lower().split():
-            self.assertNotIn("kolbot", text)
-            self.assertNotIn("soloplay", text)
+            self.assertNotIn(".js", text)
+            self.assertNotIn("mlvl", text)
 
     def test_terrain_wash(self):
         grass, town, other = self.out["palette"]

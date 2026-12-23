@@ -274,8 +274,7 @@ extern "C" int bot_difficulty(const char* g, const char* c) {
 }
 
 // Raw resistances: GetUnitStat on STAT_FIRERESIST 39, STAT_COLDRESIST 43, STAT_LIGHTRESIST 41, STAT_POISONRESIST 45
-// (ItemStatCost.txt rows). The difficulty penalty is not a stat: the damage code subtracts it, so these are the raw values
-// SoloPlay calls me.realFR and friends.
+// (ItemStatCost.txt rows). The difficulty penalty is not a stat: the damage code subtracts it, so these are the raw values.
 extern "C" int bot_self_resists(const char* g, const char* c, int out[4]) {
     if (!out) return 0;
     return withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {

@@ -384,7 +384,7 @@
     [/\bbags full with nothing to sell\b/g, "bags full, nothing left to sell"], [/\bmission: hop took too long\b/g, "a level change took too long"],
     [/\bmission: the NPC did not move the quest on\b/g, "the quest giver did not respond"], [/\bmission: /g, ""], [/\bepisodes done\b/g, "all games played"],
   ];
-  const INTERNAL = /\.js\b|\.cpp\b|\.txt\b|SoloIndex|SoloPlay|kolbot|mlvl|GRIND_ZONES|charlvl|Check\.|me\.diff|goldScripts/i;
+  const INTERNAL = /\.js\b|\.cpp\b|\.txt\b|mlvl|GRIND_ZONES|charlvl|Check\.|me\.diff|goldScripts/i;
   function reasonText(t) {
     let out = cleanName(t), prev;
     do { prev = out; out = out.replace(/\s*\(([^()]*)\)/g, (m, inner) => (INTERNAL.test(inner) ? "" : m)); } while (out !== prev);
