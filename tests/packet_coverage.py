@@ -73,13 +73,18 @@ def callers(names):
     return {n: sorted(s) for n, s in out.items()}
 
 
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def strip_comments(text):
     return re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
 
 
 def public_functions(path=HEADER):
     """Sorted names of the functions declared in the public header."""
-    text = strip_comments(open(path, encoding="utf-8").read())
+    text = strip_comments(read(path))
     return sorted(set(re.findall(r"^[\w \*]+?[\s\*](bot_\w+)\(", text, re.M)))
 
 
@@ -89,7 +94,7 @@ def uncalled(names, root=EXAMPLES):
     for folder, _, files in os.walk(root):
         for f in sorted(files):
             if f.endswith((".cpp", ".h")):
-                text += strip_comments(open(os.path.join(folder, f), encoding="utf-8").read())
+                text += strip_comments(read(os.path.join(folder, f)))
     return [n for n in names if not re.search(r"\b%s\b" % n, text)]
 
 

@@ -4,6 +4,13 @@
 
 First public version.
 
+- Unit states: `bot_unit_states` and `bot_has_state` (shouts, auras, curses, freezing, shrine boosts), `BOT_STATE_*`.
+- `BotMonster.corpse`: whether a body can still be searched, raised or revived.
+- `bot_missiles`, `bot_pets`, `bot_players`, `bot_selected_skills`, `bot_hotkeys`, `bot_weapon_set`, `bot_item_charges`, `bot_object_info` (`BotShrine`, destination of a portal).
+- Test helpers: `bot_set_stat`, `bot_identify_item`, `bot_remove_ground_item`.
+- Two more example bots, `senses` and `world`. Together the examples call every function of the header, and a test fails when one is not called.
+- `docs/API.md`: every read and helper by theme.
+- Documented: `0x60` and `0x61` are ignored while a skill is current; `0x62` sent for a living mercenary takes it away.
 - Replay viewer: rares, sets, uniques, crafted items and runes are key moments, in their own color in the journal, and their name shows on the map when picked up. Magic items are no longer key moments.
 - `BotMonster.superUnique` and `bot_super_unique_name`: which super unique a monster is, and its name.
 - `BotItem.chargeSkill`, `chargeLevel`, `charges` and `chargesMax`: the first charged skill of an identified item, also on items for sale.

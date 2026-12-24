@@ -21,6 +21,12 @@ class PacketCoverage(unittest.TestCase):
         self.assertIn("bot_game_logon", names)
         self.assertEqual(packet_coverage.uncalled(names), [])
 
+    def test_every_public_function_is_documented(self):
+        docs = os.path.dirname(packet_coverage.DOC)
+        text = "".join(packet_coverage.read(os.path.join(docs, f)) for f in ("API.md", "PACKETS.md"))
+        missing = [n for n in packet_coverage.public_functions() if not re.search(r"`%s`" % n, text)]
+        self.assertEqual(missing, [])
+
     def test_uncalled_is_reported(self):
         self.assertEqual(packet_coverage.uncalled(["bot_self", "bot_no_such_function"]), ["bot_no_such_function"])
 

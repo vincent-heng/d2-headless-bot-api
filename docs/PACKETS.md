@@ -5,7 +5,7 @@ Every client packet the engine handles (`D2Game/Player/PlayerMsg.cpp` and, for j
 How to read it:
 
 - **Layout**: the bytes after the opcode, little endian. Sizes follow the network layer's framing table (`D2Net/Src/Server.cpp`); a packet of another size would desynchronise the stream, so `tests/unit_tests.cpp` checks every wrapper's bytes and size.
-- **Status**: **Verified** means an example bot sent the packet and read the effect back with the API in a run (2026-12-17, Barbarian level 1 save, seed 12345, `SPEED=7`; how is given after the colon). **Sent** means an example bot sent it, the server kept the connection and the game went on, but the effect was not readable, not reachable from a level 1 character, or not seen; the reason is given. Every row was also read in the engine source.
+- **Status**: **Verified** means an example bot sent the packet and read the effect back with the API in a run (Barbarian level 1 save, seed 12345, `SPEED=7`; how is given after the colon). **Sent** means an example bot sent it, the server kept the connection and the game went on, but the effect was not readable, not reachable in the run, or not seen; the reason is given. Every row was also read in the engine source.
 - **Return value**: 1 when the packet was handed to the sender, 0 when no sender is installed or an argument cannot be encoded (nothing is sent then). The server checks each packet (range, cursor, gold, ...) and silently ignores one it refuses: read the state to know what happened.
 
 ## Packets
@@ -35,7 +35,7 @@ How to read it:
 | 0x15 | `bot_chat` | `15 type:u8 (1) locale:u8 message\0 target\0 \0`; empty target: everyone, else a whisper | `ReceiveChatMessage` (2424) | **Verified**: the server echoes the line (server packet 0x26), for everyone and for a whisper | social |
 | 0x16 | `bot_pickup_item`, `bot_pickup_item_to_cursor` | `16 unitType:u32 (4) guid:u32 param:u32` (0 bags, 1 cursor), 13 bytes | `ReceiveInteractWithEntityEx` (2600) | **Verified**: param 0: into the bags or the belt; param 1: onto the cursor | belt, cube_stash, inventory, merc, npc_dialog, trade |
 | 0x17 | `bot_drop_cursor_item` | `17 item:u32` | `ReceiveDropItem` (2626) | **Verified**: the item is back on the ground | inventory, merc |
-| 0x18 | `bot_item_to_grid` | `18 item:u32 x:i32 y:i32 page:u32` (0 backpack, 3 cube, 4 stash) | `ReceiveItemToInventory` (2656) | **Verified**: backpack and cube pages; stash page sent, the item did not show up in the stash in the run | belt, cube_stash, inventory |
+| 0x18 | `bot_item_to_grid` | `18 item:u32 x:i32 y:i32 page:u32` (0 backpack, 3 cube, 4 stash) | `ReceiveItemToInventory` (2656) | **Verified**: backpack, cube and stash pages | belt, cube_stash, inventory |
 | 0x19 | `bot_item_to_cursor` | `19 item:u32`; refused when the cursor holds an item | `ReceivePickUpToCursor` (2732) | **Verified**: item on the cursor | cube_stash, inventory |
 | 0x1A | `bot_equip` | `1A item:u32 bodyLoc:u32` (low byte used) | `ReceiveEquipItem` (2776) | **Verified**: helm and weapon worn | inventory |
 | 0x1B | `bot_equip_remove_opposite` | `1B item:u32 bodyLoc:u32` (4 or 5; the other hand must hold an item) | `ReceiveEquipToSwapSlot` (2807), `ItemMode.cpp` `EquipItemToSwapBodyLoc` | **Sent**: sent with a two-handed staff and a shield; the staff was not worn in the run | inventory |
@@ -48,9 +48,9 @@ How to read it:
 | 0x23 | `bot_item_to_belt` | `23 item:u32 slot:u32` (row * 4 + column) | `ReceiveItemToBelt` (3134) | **Verified**: cursor potion into the belt | belt |
 | 0x24 | `bot_belt_to_cursor` | `24 item:u32` | `ReceiveItemFromBelt` (3159) | **Verified**: belt potion on the cursor | belt |
 | 0x25 | `bot_swap_belt_item` | `25 cursorItem:u32 beltItem:u32` | `ReceiveSwapBeltItem` (3192) | **Verified**: cursor and belt potions swapped | belt |
-| 0x26 | `bot_use_potion`, `bot_use_potion_on_merc` | `26 item:u32 arg:i32 (non-zero: on the mercenary) unused:u32`, 13 bytes | `ReceiveUseItemAtPlayerCoords` (3223) | **Verified**: the potion is drunk; the mercenary variant is sent only (no mercenary at level 1) | belt, merc |
+| 0x26 | `bot_use_potion`, `bot_use_potion_on_merc` | `26 item:u32 arg:i32 (non-zero: on the mercenary) unused:u32`, 13 bytes | `ReceiveUseItemAtPlayerCoords` (3223) | **Verified**: the potion is drunk; the mercenary variant is sent only (the potion was not seen used in the run) | belt, merc |
 | 0x27 | `bot_use_item_on_item` | `27 target:u32 used:u32` (identify scroll or tome) | `ReceiveUseItemOnItem` (3048) | **Verified**: a magic item is identified (two packets: the first arms the scroll) | belt |
-| 0x28 | `bot_socket_item` | `28 cursorItem:u32 target:u32` | `ReceiveSocketItem` (3271) | **Sent**: no socketed base came up in the run | cube_stash |
+| 0x28 | `bot_socket_item` | `28 cursorItem:u32 target:u32` | `ReceiveSocketItem` (3271) | **Verified**: a flawed amethyst goes into a socketed club and is listed by `bot_item_extras` | cube_stash |
 | 0x29 | `bot_scroll_to_book` | `29 scroll:u32 book:u32` | `ReceiveScrollIntoBook` (3308) | **Verified**: the tome counts one more scroll | belt |
 | 0x2A | `bot_item_to_cube` | `2A cursorItem:u32 cube:u32` | `ReceiveItemToCube` (3338) | **Verified**: the gem is in the cube | cube_stash |
 | 0x2F | `bot_npc_open` | `2F unused:u32 (1 sent) npc:u32`, within 10 cells | `ReceiveNpcInteract` (3413) | **Verified**: the server sends the NPC menu (server packet 0x27) | merc, npc_dialog, trade |
@@ -60,12 +60,12 @@ How to read it:
 | 0x33 | `bot_sell_item` | `33 npc:u32 item:u32 mode:u16 pad:u16 price:u32 (ignored)` | `ReceiveNpcSell` (3504) | **Verified**: an axe sold: the gold goes up | trade |
 | 0x34 | `bot_identify_all` | `34 npc:u32` | `ReceiveCainIdentify` (3528) | **Sent**: sent to Akara and refused (only Cain identifies; Cain is not in town at the start) | trade |
 | 0x35 | `bot_repair` | `35 npc:u32 item:u32 u16 pad:u16 flags:u32` (bit 31: every item) | `ReceiveNpcRepair` (3517) | **Sent**: start items are not damaged: nothing to pay | trade |
-| 0x36 | `bot_hire_merc` | `36 npc:u32 nameId:u16 pad:u16` | `ReceiveHireMerc` (3540) | **Sent**: Kashya hires from level 8 only; the level 1 saves are refused | merc |
+| 0x36 | `bot_hire_merc` | `36 npc:u32 nameId:u16 pad:u16` | `ReceiveHireMerc` (3540) | **Verified**: with a character of level 8 or more, the mercenary is hired (`bot_merc`, `bot_pets`) | merc |
 | 0x37 | `bot_identify_gamble` | `37 item:u32` (the item just gambled) | `ReceiveGambleConfirm` (3565) | **Verified**: the gambled item is identified | trade |
 | 0x38 | `bot_npc_menu` | `38 menu:u32 npc:u32 item:u32`: menu at offset 1, NPC at offset 5 (the engine header names them the other way); 1 trade, 2 gamble, 3 hire, other values the item branch | `ReceiveNpcMenuSelect` (3587), `UseMenu` in `D2Game/Unit/SUNITNPC.cpp` | **Verified**: trade and gamble lists fill (bot_store_items, bot_gamble_items); the hire list fills (bot_merc_offers) | merc, trade |
-| 0x3A | `bot_stat_points` | `3A stat:u8 count-1:u8` (stats 0..15, count 1..100) | `ReceiveAllocStatPoint` (3612) | **Sent**: needs unspent stat points: none at level 1 | skills |
-| 0x3B | `bot_skill_point` | `3B skill:u16` | `ReceiveAllocSkillPoint` (3637) | **Sent**: needs unspent skill points: none at level 1 | skills |
-| 0x3C | `bot_select_skill` | `3C skill:u32 (bit 31 left hand) owner:u32 (0xFFFFFFFF own skill, else the item)` | `ReceiveSelectSkill` (3686) | **Sent**: the selected skill is not read; the casts after it work | skills |
+| 0x3A | `bot_stat_points` | `3A stat:u8 count-1:u8` (stats 0..15, count 1..100) | `ReceiveAllocStatPoint` (3612) | **Verified**: vitality goes up by the count, with unspent points given by `bot_set_stat` | skills |
+| 0x3B | `bot_skill_point` | `3B skill:u16` | `ReceiveAllocSkillPoint` (3637) | **Verified**: the skill is learned and the unspent points go down | skills |
+| 0x3C | `bot_select_skill` | `3C skill:u32 (bit 31 left hand) owner:u32 (0xFFFFFFFF own skill, else the item)` | `ReceiveSelectSkill` (3686) | **Verified**: `bot_selected_skills` reads the skill | skills |
 | 0x3D | `bot_activate_object` | `3D object:u32`, within 10 cells; door collision update | `ReceiveActivateObject` (3712) | **Sent**: no door in the run; sent on a spawned chest | npc_dialog |
 | 0x3E | `bot_read_quest_item` | `3E item:u32`, within 10 cells | `ReceiveQuestItemPickup` (3729) | **Sent**: quest scroll read, effect not checked | npc_dialog |
 | 0x3F | `bot_emote` | `3F emote:u16` (0x19..0x20) | `ReceivePlayEmote` (3799) | **Sent**: nothing readable | social |
@@ -73,7 +73,7 @@ How to read it:
 | 0x41 | `bot_respawn` | `41`; only when dead | `ReceiveResurrect` (3827) | **Verified**: dead in Blood Moor, alive in town; the server takes it once the death animation is over (mode 17) | waypoint_respawn |
 | 0x44 | `bot_staff_in_orifice` | `44 pad:u32 object:u32 staff:u32 mode:u16 pad:u16` (mode 3: staff checked on the cursor), 17 bytes | `ReceiveStaffInOrifice` (3933) | **Sent**: Act 2 only; sent without an orifice and refused | npc_dialog |
 | 0x46 | `bot_merc_interact` | `46 merc:u32 target:u32 targetType:u32` (AI command 0xC) | `ReceiveNpcInteractMerc` (3993) | **Sent**: needs a mercenary | merc |
-| 0x47 | `bot_merc_move` | `47 merc:u32 x:u16 pad:u16 y:u16 pad:u16`, within 50 cells (AI command 0xD) | `ReceiveCommandMercenary` (4015) | **Sent**: needs a mercenary | merc |
+| 0x47 | `bot_merc_move` | `47 merc:u32 x:u16 pad:u16 y:u16 pad:u16`, within 50 cells (AI command 0xD) | `ReceiveCommandMercenary` (4015) | **Verified**: the mercenary moves (`bot_merc`) | merc |
 | 0x48 | `bot_cutscene_done` | `48`; refused unless a cutscene is pending | `ReceiveCutsceneOver` (4034) | **Sent**: no cutscene pending: refused | npc_dialog |
 | 0x49 | `bot_take_waypoint` | `49 waypoint:u32 level:u16 pad:u16` (level 0 closes the menu) | `ReceiveTakeWaypoint` (4049) | **Verified**: Cold Plains waypoint to the Rogue Encampment | waypoint_respawn |
 | 0x4B | `bot_request_unit_update` | `4B unitType:u32 guid:u32` (own player: type 0) | `ReceiveForceUnitUpdate` (4093) | **Verified**: the server resends the player (server packet 0x15) | movement |
@@ -81,17 +81,17 @@ How to read it:
 | 0x4D | `bot_heard_welcome` | `4D npcClass:u16` | `ReceiveResetNpcIntroFlag` (4078) | **Sent**: nothing readable | npc_dialog |
 | 0x4F | `bot_click_button` | `4F button:u16 high:u16 low:u16`: amount = high << 16 \| low; stash 18 close, 19 withdraw, 20 deposit; cube 23 close, 24 transmute; 2, 3, 4, 8 player trade | `ReceiveClickButton` (4144) | **Verified**: cube transmute (three chipped amethysts make a flawed one), stash deposit and withdraw | cube_stash |
 | 0x50 | `bot_drop_gold` | `50 self:u32 amount:u32` | `ReceiveDropGold` (4156) | **Verified**: the gold goes down by the amount | inventory |
-| 0x51 | `bot_set_hotkey` | `51 skill:u16 (bit 15 left hand) hotkey:u16 owner:u32` | `ReceiveSetHotkey` (4177) | **Sent**: hotkeys are not read | skills |
-| 0x53 | `bot_start_running` | `53` | `ReceiveStartRunning` (4208) | **Sent**: the run mode was not seen in the run | movement |
-| 0x54 | `bot_stop_running` | `54` | `ReceiveStopRunning` (4225) | **Sent**: the walk mode was not seen in the run | movement |
+| 0x51 | `bot_set_hotkey` | `51 skill:u16 (bit 15 left hand) hotkey:u16 owner:u32` | `ReceiveSetHotkey` (4177) | **Verified**: `bot_hotkeys` reads the slot | skills |
+| 0x53 | `bot_start_running` | `53` | `ReceiveStartRunning` (4208) | **Verified**: a walking character runs (mode 3) | movement |
+| 0x54 | `bot_stop_running` | `54` | `ReceiveStopRunning` (4225) | **Verified**: a running character walks (mode 2, 6 in town) | movement |
 | 0x58 | `bot_quest_seen` | `58 quest:u16` | `ReceiveMarkQuestDone` (4237) | **Sent**: nothing readable | npc_dialog |
 | 0x59 | `bot_move_npc` | `59 unitType:u32 guid:u32 arg2:u32 arg3:u32`: AI arguments 2 and 3, named y and x in the engine (the wrapper sends y at offset 9, x at 13); NPC flags checked, within 50 cells | `ReceiveCommandNPC` (4256) | **Sent**: Warriv did not move in the run | npc_dialog |
 | 0x5D | `bot_party_toggle` | `5D action:u8 on:u8 player:u32`, 7 bytes | `ReceivePartyScreenToggle` (3884) | **Sent**: needs a second player; refused | social |
 | 0x5E | `bot_party_action` | `5E action:u8 player:u32`, 6 bytes | `ReceivePartyScreenAction` (3905) | **Sent**: needs a second player; refused | social |
 | 0x5F | `bot_sync_position` | `5F x:u16 y:u16` | `ReceiveSyncPosition` (4408) | **Verified**: the server moved the character 20 cells | movement |
-| 0x60 | `bot_weapon_swap` | `60` (expansion) | `ReceiveWeaponSwap` (4470) | **Verified**: the hands change | inventory |
-| 0x61 | `bot_merc_item` | `61 bodyLoc:u16` | `ReceiveMercEquipItem` (4700) | **Sent**: needs a mercenary | merc |
-| 0x62 | `bot_revive_merc` | `62 npc:u32` (expansion) | `ReceiveResurrectMerc` (3550) | **Sent**: needs a dead mercenary; refused | merc |
+| 0x60 | `bot_weapon_swap` | `60` (expansion) | `ReceiveWeaponSwap` (4470) | **Verified**: the hands change (`bot_weapon_set`); ignored while a skill is current | inventory |
+| 0x61 | `bot_merc_item` | `61 bodyLoc:u16` | `ReceiveMercEquipItem` (4700) | **Verified**: the mercenary wears the helm and gives it back; unidentified items are refused, and the packet is ignored while a skill is current | merc |
+| 0x62 | `bot_revive_merc` | `62 npc:u32` (expansion) | `ReceiveResurrectMerc` (3550) | **Sent**: needs a dead mercenary. Sent for a living one, the engine does not refuse it and the mercenary is gone | merc |
 | 0x63 | `bot_item_to_belt_auto` | `63 item:u32` | `ReceiveItemToBeltAuto` (4770) | **Verified**: backpack potion into the belt | belt |
 | 0x68 | `bot_game_logon` | `68 hash:u32 gameId:u16 class:u8 version:u8 (0x0e) ... name@0x15`, 37 bytes | `D2Game/Game/CCmd.cpp` (connection setup, before `PlayerMsg`) | **Verified**: every scenario joins with it | (harness: every scenario) |
 | 0x69 | `bot_leave_game` | `69`; the engine saves the character (`rd_character_save`) | `D2Game/Game/CCmd.cpp` | **Verified**: every scenario leaves with it; the engine saves the character | (harness: every scenario) |

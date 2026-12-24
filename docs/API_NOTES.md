@@ -33,12 +33,12 @@ Stat ids from `D2Headers/d2_enums.h:14589-14660`, read with `SERVER_GetUnitStat`
 | Mana, max mana | 8, 9, fixed point (`>> 8`) | Verified: 10/10 for the Barbarian |
 | Level, experience | 12, 13 | Verified: experience rises from 0 to 18 or 21 after a kill |
 | Gold, stash gold | 14, 15 | Verified (0 at level 1) |
-| Unspent stat and skill points | 4, 5 | Verified for 0 only |
+| Unspent stat and skill points | 4, 5 | Verified: given with `bot_set_stat`, spent with `0x3A` and `0x3B` |
 | Base strength, energy, dexterity, vitality | `STATLIST_GetBaseStatValue(pStatsEx, 0..3, 0)` | Verified: 30, 10, 20, 25 for the Barbarian |
 | Durability, max durability | 72, 73 | Verified: 100% on the starting weapon and shield, -1 without durability |
 | Quantity | 70 | Guess: absent on the starting scrolls (reported as 1); tomes not tested |
 | Physical resist | 36 (`>= 100` = physically immune) | Layout read |
-| Player resists (`bot_self_resists`) | 39 fire, 43 cold, 41 lightning, 45 poison, raw (no difficulty penalty) | Layout read, not verified live |
+| Player resists (`bot_self_resists`) | 39 fire, 43 cold, 41 lightning, 45 poison, raw (no difficulty penalty) | Verified: 0 for a level 1 character (`world`); a non-zero value was not checked |
 
 ## Monsters
 
@@ -134,6 +134,31 @@ What `examples/campaign/` knows about the game beyond the API. "Seen" means that
 | The prisoners count as free once their portal is open, and they open it only with a player nearby | runs | Seen |
 | `save_character` is not called on leaving when the character did not change | runs | Seen |
 
+## States, missiles, pets, players and what is in hand
+
+`src/bot_ext.cpp`. The runs are those of the `senses` example bot (Barbarian) unless a row says otherwise.
+
+| Read | Engine source | Status |
+| :-- | :-- | :-- |
+| `bot_unit_states`, `bot_has_state` | `StatsGetState` answers for players, monsters and missiles only (`D2Common/DataTbls/ItemStats.cpp:29`); time left from `GetStatsByState` and `GetExpireFrame` (`D2Common/Stats/StatsEx.h:67`) minus the game frame | Verified: no Shout state before the cast, the state with time left after it. Other states are read the same way, not each checked |
+| `BotMonster.corpse` | The tests the corpse skills make on their target: `IsSelectableCorpse`, `D2CheckIfCorpseIsConsumable`, `IsCorpseValidForRevive` (`D2Common/Skills/Skills.h:1360-1364`), used by `D2Game/Skills/SkillBar.cpp` (Find Potion, Find Item) and `SkillNec.cpp` (raise, Corpse Explosion, Revive: a monster with a walk velocity). A used body has the state `corpse_noselect` or `corpse_nodraw` | Verified: 0 on a live Fallen, all three bits on its body, 0 after Find Item with the `corpse_noselect` state. Raising a body that reads raisable was not tried |
+| `bot_missiles` | Unit type 3 in the room lists; `D2DynamicPathStrc::tTargetCoord` (`D2Common/D2Common.h:1380`, offset `0x10`, before any pointer); owner `GetOwnerUnit` (`D2Game/Unit/SUnit.h:69`); skill and level `Missile::GetSkillId`, `GetLevel` (`D2Common/Units/Missile.h`) | Verified: a thrown javelin is listed with class, skill 2 and level 1. The remaining lifetime reads 0 and is not exposed |
+| `bot_pets` | `PetsForEach` and `GetOwnersPetType` (`D2Game/Player/PlayerPets.h:87,93`) for each client of the game | Verified: empty without a mercenary; the hired mercenary with its owner and pet type 7 (`merc`). Summons Layout read |
+| `bot_players` | The client list of the game (`D2Client/D2ClientStrc.h`), stats and position of each unit, party from `GetPartyIdFromUnit` (`D2Game/Unit/Party.h:71`) | Verified for the character alone. A second player and a party were not run |
+| `bot_selected_skills` | `pSkillsList->pLeftSkill`, `pRightSkill`, owner `D2SkillStrc::nOwnerGUID` (`D2Common/D2SkillStrc.h:37`) | Verified: Shout on the right button. A skill of an item was not checked |
+| `bot_hotkeys` | `D2ClientStrc::pHotKeys[16]` (`D2Client/D2ClientStrc.h:134`), written by the `0x51` handler (`D2Game/Game/Clients.cpp`, `SetGotkeyInfo`) | Verified: the slot set by the bot |
+| `bot_weapon_set` | `D2ClientStrc::bWeaponSwap` (`D2ClientStrc.h:135`), toggled by `D2Game/Items/ItemMode.cpp` on a swap | Verified: 0, then 1 after `0x60`, then 0 |
+| `bot_item_charges` | Stat 204 `item_charged_skill` through `GetItemStatBonusValues` (`D2Common/Stats/StatsEx.h:107`): layer is skill << 6 and level, value is charges and maximum | Verified on a magic wand: skill 93, level 1, 65 of 67 |
+| `bot_object_info`: shrine | `GetShrineTxtRecordFromObject` (`D2Common/Units/Units.h:91`), `D2ShrinesTxt::nCode` (`D2Common/DataTbls/ObjectTbls.h:39`). The `BotShrine` names follow the codes of Shrines.txt | Verified for one spawned shrine (code 2, health). The other codes are Layout read |
+| `bot_object_info`: portal | `D2UnitDataObjectStrc::nShrineId` (`D2Common/D2Common.h:4177`) holds the destination level of a portal; read as the byte after the Objects.txt line pointer | Verified: a town portal reads level 1. The red portal (class 60) was not met |
+
+Test helpers: `bot_set_stat` writes `SetUnitStat` (verified: level, points, strength, mana; the next experience gain recomputes the level), `bot_identify_item` sets the identified item flag `0x10` (verified: the mercenary then takes the helm), `bot_remove_ground_item` removes the unit as `bot_remove_object` does (verified on dropped wands).
+
+Behaviour of the engine seen while testing:
+
+- `0x60` (`ReceiveWeaponSwap`, `D2Game/Player/PlayerMsg.cpp:4470`), `0x61` (`ReceiveMercEquipItem`, line 4700) and `0x5F` do nothing while the character has a current skill.
+- `0x62` (`ResurrectMerc`, `D2Game/Unit/SUNITNPC.cpp:2452`) does not check that the mercenary is dead. Sent for a living one, the mercenary was gone afterwards.
+
 ## Actions (client packets)
 
 Every client packet has its row in [`PACKETS.md`](PACKETS.md): the wrapper, the layout read in `D2Game/Player/PlayerMsg.cpp`, the handler, what was verified in a run, and the example bots that send it. Two facts from the runs that are not about one packet:
@@ -155,8 +180,9 @@ These functions call the engine on the server thread, with the game locked, like
 | `bot_set_vitals` | `STATLIST_SetUnitStat` on `UNITSTAT_life` and `UNITSTAT_mana`, fixed point with 8 fractional bits, as the shrine refill (`ObjectsMode.cpp:2974-2978`) | Verified: life 1 and mana 0 read back, then a request above the maximum is clamped to `maxlife` and `maxmana` |
 | `bot_drop_item` | `Drop::ITEM_RewardItemToDrop` (`D2Game/Items/Items/Drop.h:149`), as the quest chest reward calls it (`ObjectsMode.cpp:2258`); a gold pile is removed and rolled again | Verified by `BOT_STAGE=L`: 8 requests gave 8 items next to the character, qualities 2, 3, 4, 6 and 8 among them. The requested quality is not always the one made (level 1: no set or unique) |
 | `bot_drop_item_code` | `D2Game/Skills/SkillsServer.h:217` `DropItemByCode(game, unit, code, quality)`, the drop of the Find Potion skill (`Skills/SkillBar.cpp:217`): the code becomes a class id (`ItemsConvertItemCodeToItemClassId`, -1 for an unknown code) and the item is created on the nearest free cell at the player's level | Verified by the example bots in `examples/scenarios/`: every code they use (`hax`, `cap`, `skp`, `sst`, `key`, `hp1`, `mp1`, `tbk`, `tsc`, `isc`, `box`, `gcv`, `bks`) drops an item they then pick up |
+| `bot_set_stat` | `STATLIST_SetUnitStat` | See above |
 | `bot_set_gold` | `STATLIST_SetUnitStat` on `UNITSTAT_gold` | Verified: `bot_stats` reads 1234 back. The engine's gold limit (level times 10000) is not enforced, only 0 to 990000 |
 
 ## Not covered
 
-Flying and burrowed monster states, potion effect state, hover text, hotkeys, the selected skills and line-of-sight blocking for ranged attacks are not read by the API.
+Hover text (overhead messages, the labels under the mouse), the chat of other players, the party screen and trade windows between players are not read by the API. Chat lines do reach the client as server packets.

@@ -18,7 +18,7 @@
  * Units: positions are engine coordinates (D2Common GetCoords, the unit of bot_collision). Life
  * and mana are whole points.
  *
- * Every engine field and packet layout is cited in docs/API_NOTES.md, with a status saying whether
+ * docs/API.md lists every function by theme. Every engine field and packet layout is cited in docs/API_NOTES.md, with a status saying whether
  * it was verified in a run or only read from the engine source. */
 #ifndef D2_HEADLESS_BOT_API_H
 #define D2_HEADLESS_BOT_API_H
@@ -63,7 +63,9 @@ typedef struct BotStats {
     int repairCost;              /* gold a repair-all of the equipped items would cost now (Charsi prices), 0 when nothing needs repair */
 } BotStats;
 
+/* Where the character is and how it is doing. */
 int bot_self(const char* gameName, const char* charName, BotSelf* out);
+/* The figures of the character screen and the gold. */
 int bot_stats(const char* gameName, const char* charName, BotStats* out);
 /* Own animation mode (player modes: 0 death, 1 neutral, 2 walk, 3 run, 4 get hit, 5 town neutral,
  * 6 town walk, 7 attack 1, 8 attack 2, ...). */
@@ -190,7 +192,9 @@ typedef struct BotSkill {
                           no quantity left), else 0 */
 } BotSkill;
 
+/* Every item the character holds: backpack, belt, body (both weapon sets), cursor, cube and stash. */
 int bot_items(const char* gameName, const char* charName, BotItem* out, int cap);
+/* The skills the character has. */
 int bot_skills(const char* gameName, const char* charName, BotSkill* out, int cap);
 /* SkillDesc.txt layout of a skill (the in-game skill tree): tab 1..3 (0 = not on a tree), row 1..6, column 1..3, and the name
  * from the string table (strName). Static data, no game needed. 1, 0 for an id without a SkillDesc line. */
@@ -266,7 +270,7 @@ int bot_shot_clear(const char* gameName, const char* charName, int x0, int y0, i
 /* The reads above only see the rooms loaded around the player. These read the layout the engine generated for a whole
  * level of the player's act, walked or not: what a player with a revealed map knows. Coordinates are engine
  * coordinates. levelId must be the player's level or one the act already knows (the levels next to it): the calls
- * return 0 (or -1) with BOT_NO_DATA for another one. Not exercised in a run yet: see docs/API_NOTES.md. */
+ * return 0 (or -1) with BOT_NO_DATA for another one. */
 
 /* Facts of a level from the game's own tables, Normal difficulty. No game needed, only the game data loaded. */
 typedef struct BotLevelInfo {
@@ -508,6 +512,7 @@ typedef struct BotSelectedSkills {
     uint32_t leftItem, rightItem;  /* the item whose charges they are, BOT_SKILL_OWNER_SELF for the character's own skill */
 } BotSelectedSkills;
 
+/* The skills on the two mouse buttons. */
 int bot_selected_skills(const char* gameName, const char* charName, BotSelectedSkills* out);
 
 typedef struct BotHotkey {
@@ -556,6 +561,7 @@ int bot_object_info(const char* gameName, const char* charName, uint32_t guid, B
 
 /* Forces the map seed of the games created afterwards. Call from the server thread. */
 void bot_set_seed(uint32_t seed);
+/* The map seed of a running game (two words). */
 int bot_game_seed(const char* gameName, uint32_t* low, uint32_t* high);
 
 /* ---- Actions (client packets) ---------------------------------------------------------------- */
@@ -657,9 +663,11 @@ int bot_identify_all(uint32_t npcGuid);                     /* 0x34: Cain identi
 int bot_repair(uint32_t npcGuid, uint32_t itemGuid, int all);
 int bot_hire_merc(uint32_t npcGuid, int nameId);            /* 0x36: hire the offer with that name id (bot_merc_offers) */
 int bot_identify_gamble(uint32_t itemGuid);                 /* 0x37: identify the item just gambled */
-int bot_revive_merc(uint32_t npcGuid);                      /* 0x62: revive the dead mercenary (expansion) */
+/* 0x62: revive the dead mercenary (expansion). Send it only when bot_merc says has and not alive: the engine does not check, and a
+ * living mercenary is gone after it. */
+int bot_revive_merc(uint32_t npcGuid);
 /* 0x61: with an item on the cursor, give it to the mercenary; with an empty cursor, take the mercenary's item at
- * bodyLoc to the cursor. */
+ * bodyLoc to the cursor. An unidentified item is refused, and the packet is ignored while a skill is current (walk first). */
 int bot_merc_item(int bodyLoc);
 /* 0x46: send the mercenary (its GUID, bot_merc) to a unit, for example a monster to attack. */
 int bot_merc_interact(uint32_t mercGuid, int unitType, uint32_t guid);
@@ -684,7 +692,8 @@ int bot_swap_equipped(uint32_t itemGuid, int bodyLoc);      /* 0x1D: cursor item
 int bot_double_swap_equipped(uint32_t itemGuid, int bodyLoc);
 /* 0x1F: cursor item placed at (x, y) of the grid in place of gridItemGuid, which goes to the cursor. */
 int bot_swap_cursor_grid(uint32_t cursorItemGuid, uint32_t gridItemGuid, int x, int y);
-int bot_weapon_swap(void);                                  /* 0x60: switch to the other weapon set (expansion) */
+/* 0x60: switch to the other weapon set (expansion). Ignored while a skill is current, for example right after a cast: walk first. */
+int bot_weapon_swap(void);
 int bot_drop_gold(uint32_t selfGuid, int amount);           /* 0x50: drop gold from the inventory (selfGuid: bot_self uid) */
 
 /* -- Items: use, belt, stacks, sockets, cube -- */
@@ -778,7 +787,8 @@ int bot_set_vitals(const char* gameName, const char* charName, int life, int man
 /* Sets the gold in the inventory, 0..990000 (the largest inventory limit, level 99). */
 int bot_set_gold(const char* gameName, const char* charName, int gold);
 /* Writes one stat of the player (ItemStatCost.txt row, the value as stored: life, mana and stamina in 1/256). Raising the level (12),
- * the unspent stat points (4) or skill points (5) lets a scenario learn any skill with bot_skill_point. 0 on error. */
+ * the unspent stat points (4) or skill points (5) lets a scenario learn any skill with bot_skill_point. The next experience gain
+ * recomputes the level from the experience. 0 on error. */
 int bot_set_stat(const char* gameName, const char* charName, int stat, int value);
 /* Marks an item identified, wherever it is. 0 when not found. */
 int bot_identify_item(const char* gameName, const char* charName, uint32_t itemId);

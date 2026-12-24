@@ -2,9 +2,9 @@
 
 A small C/C++ API to write bots for a **headless Diablo II: Lord of Destruction 1.14d server** that runs in the bot's own process, on top of [Redivivus](https://github.com/jaenster/redivivus). A bot gets what a game client cannot see, exact state read from the engine, and acts only through ordinary client packets.
 
-- **State reads** ([`src/bot_api.h`](src/bot_api.h)): own position, life, mana, experience, level and stats; monsters around the player (class, position, life, mode, champion or unique, town NPC); items and skills; level id, level points and warps; objects such as town portals; the collision grid; monster and level names; the map seed.
+- **State reads** ([`src/bot_api.h`](src/bot_api.h)): own position, life, mana, experience, level and stats; monsters around the player (class, position, life, mode, champion or unique, town NPC); items and skills; level id, level points and warps; objects, shrines and portals; states, corpses, missiles, pets and players; whole level maps; monster and level names; the map seed. Every function is listed in [`docs/API.md`](docs/API.md).
 - **Actions**: one function per client packet the engine handles, 84 packets in all: movement, every way to cast a skill, NPC dialogue, trade, repair, gambling, mercenaries, the cursor, the bags, the belt, equipment, the cube, the stash, waypoints, respawn, chat, party, joining and leaving. See [Actions](#actions) below and the packet reference [`docs/PACKETS.md`](docs/PACKETS.md).
-- **Ten example bots** ([`examples/scenarios/`](examples/scenarios)), one per theme, that together send every packet the API wraps and check the effect with the reads. See [Example bots](#example-bots).
+- **Twelve example bots** ([`examples/scenarios/`](examples/scenarios)), one per theme, that together send every packet the API wraps and check the effect with the reads. With the other examples, they call every function of the header. See [Example bots](#example-bots).
 - **Item pickup**: `bot_ground_items` lists items on the ground and `bot_pickup_item` (packet `0x16`) picks one up; `BOT_STAGE=L` drops items of every quality and picks them all up.
 - **Runs**: the example bot can play several games in a row with the same character (kill monsters, leave, join a new game, repeat); see `BOT_STAGE=R` below. Monsters do not respawn inside a game, so a new game is what starts a run over.
 - **Real loot run and item names**: `BOT_STAGE=K` kills monsters, picks up gold and items they drop, and stops after 2 items; items carry their name (`BotItem.name`).
@@ -96,7 +96,7 @@ Nine handlers of the engine have no wrapper because they do nothing in 1.14d (0x
 
 ## Example bots
 
-Ten small programs (plus `first_bot`, the tutorial's bot) in [`examples/scenarios/`](examples/scenarios), built by `scripts/build.sh` into `build/scenarios/`. Each joins a game with a level 1 save, runs a list of steps, and checks each effect with the state reads. A check is either hard (the bot fails if it does not happen) or soft (printed as `no effect (soft)` when the game state did not allow it, for example a refused hire at level 1). They share a small harness ([`examples/scenario.h`](examples/scenario.h)) that you can reuse for your own bots.
+Twelve small programs (plus `first_bot`, the tutorial's bot) in [`examples/scenarios/`](examples/scenarios), built by `scripts/build.sh` into `build/scenarios/`. Each joins a game with a level 1 save, runs a list of steps, and checks each effect with the state reads. A check is either hard (the bot fails if it does not happen) or soft (printed as `no effect (soft)` when the game state may not allow it, for example an attack that misses). Where a level 1 character is not enough, a bot raises what it needs with `bot_set_stat`. They share a small harness ([`examples/scenario.h`](examples/scenario.h)) that you can reuse for your own bots.
 
 | Bot | What it does | Packets |
 | :-- | :-- | :-- |
@@ -104,19 +104,21 @@ Ten small programs (plus `first_bot`, the tutorial's bot) in [`examples/scenario
 | `skills` | every left and right skill packet on spawned Fallen in Blood Moor, hotkeys, points | 05..12 3A 3B 3C 51 |
 | `npc_dialog` | talk to Warriv, quest packets, move an NPC, open a chest, read a quest scroll | 13 2F 30 31 3D 3E 40 44 48 4D 58 59 |
 | `trade` | buy, sell and belt fill at Akara, repair at Charsi, gamble and identify at Gheed | 32 33 34 35 37 38 |
-| `merc` | hire at Kashya (level 8 or more), orders, helm and potion for the mercenary | 26 36 46 47 61 62 |
+| `merc` | hire at Kashya, orders, helm and potion for the mercenary | 26 36 46 47 61 62 |
 | `inventory` | cursor, grid, body slots, two-handed swaps, weapon sets, stacks, gold | 16..1F 21 4C 50 60 |
 | `belt` | potions between belt, cursor and bags, drink, tome refill, identify, town portal | 16 20 23 24 25 26 27 29 63 |
 | `cube_stash` | cube transmute, stash gold and items, socketing | 18 20 28 2A 4F |
 | `waypoint_respawn` | activate a waypoint and travel, die and respawn in town | 41 49 |
 | `social` | chat, whisper, overhead text, emote, party packets | 14 15 3F 5D 5E |
+| `senses` | states, war cries, hotkeys, weapon sets, portals, shrines, corpses, missiles, charged items | 06 0C 0D 20 3A 3B 3C 51 60 |
+| `world` | names, tables, level maps and exits, warps, quests, recipes, the own corpse | 13 30 41 |
 
 ```sh
 export D2_MPQ_DIR=/path/to/your/diablo2-1.14d
 scripts/run_scenario.sh trade                  # one bot, Barbarian, seed 12345; exit code 0 = passed
 scripts/run_scenario.sh skills Sorceress 777   # another class and map seed
 SPEED=7 scripts/run_scenario.sh inventory      # faster than real time
-BOT_D2S=/path/to/level12.d2s scripts/run_scenario.sh merc   # your own save (the hire needs level 8)
+BOT_D2S=/path/to/level12.d2s scripts/run_scenario.sh merc   # your own save
 tests/scenarios.sh                             # all of them, then check that every wrapped packet was sent
 ```
 
@@ -135,7 +137,7 @@ SPEED=max scripts/run_campaign.sh Paladin                # the whole campaign, w
 
 ## Writing a bot
 
-Start with the tutorial [`docs/FIRST_BOT.md`](docs/FIRST_BOT.md): a complete bot of about forty lines on top of the example harness ([`examples/scenarios/first_bot.cpp`](examples/scenarios/first_bot.cpp)). Then read [`src/bot_api.h`](src/bot_api.h): it states the threading rule (engine reads run on the server thread, from `on_tick`) and the single return-value convention. [`examples/simple_bot.cpp`](examples/simple_bot.cpp) shows a full bot without the harness: it hosts the server, joins with a character and calls the API about twice per game frame. [`docs/ENGINE_FACTS.md`](docs/ENGINE_FACTS.md) lists the game rules a bot author needs, and [`docs/API_NOTES.md`](docs/API_NOTES.md) cites the engine source of every read, with what was verified in a run.
+Start with the tutorial [`docs/FIRST_BOT.md`](docs/FIRST_BOT.md): a complete bot of about forty lines on top of the example harness ([`examples/scenarios/first_bot.cpp`](examples/scenarios/first_bot.cpp)). Then read [`src/bot_api.h`](src/bot_api.h): it states the threading rule (engine reads run on the server thread, from `on_tick`) and the single return-value convention. [`examples/simple_bot.cpp`](examples/simple_bot.cpp) shows a full bot without the harness: it hosts the server, joins with a character and calls the API about twice per game frame. [`docs/API.md`](docs/API.md) lists every read and helper by theme. [`docs/ENGINE_FACTS.md`](docs/ENGINE_FACTS.md) lists the game rules a bot author needs, and [`docs/API_NOTES.md`](docs/API_NOTES.md) cites the engine source of every read, with what was verified in a run.
 
 ## Troubleshooting
 
