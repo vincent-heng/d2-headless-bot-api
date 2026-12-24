@@ -6,6 +6,7 @@ First public version.
 
 - Replay viewer: rares, sets, uniques, crafted items and runes are key moments, in their own color in the journal, and their name shows on the map when picked up. Magic items are no longer key moments.
 - `BotMonster.superUnique` and `bot_super_unique_name`: which super unique a monster is, and its name.
+- `BotItem.chargeSkill`, `chargeLevel`, `charges` and `chargesMax`: the first charged skill of an identified item, also on items for sale.
 - `bot_skill_delayed`: whether the delay of the last spell still runs.
 - `bot_shot_clear`: whether a missile flies between two points. Water and lava stop a player but not a missile.
 - `bot_skills` leaves out the charges of items: a shield with charges of Fire Bolt looked like points in Fire Bolt.

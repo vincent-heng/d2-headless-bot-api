@@ -170,6 +170,8 @@ typedef struct BotItem {
     int sellValue;     /* gold a vendor pays now (backpack, stash and ground items, 0 for potions and scrolls) */
     int socketed, starter; /* item flags: has sockets, start item */
     int repairCost;    /* gold a smith asks to repair this item now (worn, in the backpack or the stash), 0 when it needs none */
+    int chargeSkill, chargeLevel, charges, chargesMax; /* first charged skill of an identified item ("Level 1 Lower Resist (67/67 Charges)"):
+                          Skills.txt row, level, charges left and full; all 0 for none. Select it with the item's GUID as owner (0x3C) */
 } BotItem;
 
 typedef struct BotSkill {

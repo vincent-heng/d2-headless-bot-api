@@ -191,6 +191,13 @@ void equipInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b, D2UnitStrc* merc = nul
     b->twoHanded = t->b2Handed ? 1 : 0;
     const bool known = b->identified || b->quality < 4;
     auto seen = [&](uint32_t s) { return known ? stat(it, s) : baseStat(it, s); };
+    if (known) {
+        D2StatStrc ch[4];                                     // item_charged_skill: skill and level in the layer, full and left in the value
+        if (D2Common::Stats::StatsEx::GetItemStatBonusValues(it, 204, ch, 4) > 0) {
+            const int layer = (uint16_t)ch[0].uKey.sKey.wSubIndex;
+            b->chargeSkill = layer >> 6; b->chargeLevel = layer & 63; b->charges = ch[0].nStatValue & 0xff; b->chargesMax = (ch[0].nStatValue >> 8) & 0xff;
+        }
+    }
     b->defence = seen(31);                                    // armorclass
     b->edPct = known ? stat(it, 17) : 0;                                  // item_maxdamage_percent
     // As the item asks for it: an ethereal one 10 less, then "Requirements -60%" (item_req_percent), which nobody sees before it is identified.
