@@ -38,9 +38,24 @@
 #include "Source/D2Game/Unit/sunitproxy.h"
 #include "Source/D2Game/Unit/SUNITNPC.h"
 #include "Source/D2Game/Unit/SUNITNPC.inline.h"
+#include "Source/D2Common/DataTbls/ObjectTbls.h"
+#include "Source/D2Game/Unit/Party.h"
 #include "bot_api.h"
 
+namespace D2Common::Skills {
+int __stdcall IsSelectableCorpse(struct D2UnitStrc* pUnit);                                   // Skills/Skills.h
+uint32_t __stdcall D2CheckIfCorpseIsConsumable(struct D2UnitStrc* pUnit, int32_t bCheckDead);
+uint32_t __stdcall IsCorpseValidForRevive(struct D2UnitStrc* pUnit);
+}
+namespace D2Common::DATATBLS::ItemStats {
+BOOL __stdcall StatsGetState(struct D2UnitStrc* pUnit, eD2States eState);                     // DataTbls/ItemStats.h:30
+}
+namespace D2Common::Units::Missile {                                                          // Units/Missile.h
+int32_t __stdcall GetLevel(struct D2UnitStrc* pUnit);
+eD2Skills __stdcall GetSkillId(struct D2UnitStrc* pUnit);
+}
 namespace D2Common::Units {
+struct D2ShrinesTxt* __stdcall GetShrineTxtRecordFromObject(struct D2UnitStrc* pUnit);        // Units/Units.h:91
 void __stdcall GetCoords(struct D2UnitStrc* pUnit, POINT* pPoint);
 struct D2RoomStrc* __stdcall UnitGetRoom(struct D2UnitStrc* pUnit);
 }
@@ -690,6 +705,15 @@ void bot_ext_stats(::SGAMEDATA* pGame, D2UnitStrc* p, BotStats* o) {
 
 static const int kResStat[6] = {36, 37, 39, 41, 43, 45};   // damageresist, magicresist, fireresist, lightresist, coldresist, poisonresist
 
+// The tests the engine makes on the target of a corpse skill (D2Game/Skills/SkillBar.cpp Find Item and Find Potion, SkillNec.cpp Raise
+// Skeleton), and the mark it leaves once a body has been used.
+static int corpseUses(D2UnitStrc* u) {
+    namespace S = D2Common::Skills;
+    namespace St = D2Common::DATATBLS::ItemStats;
+    if (!S::IsSelectableCorpse(u) || St::StatsGetState(u, STATE_corpse_noselect) || St::StatsGetState(u, STATE_corpse_nodraw)) return 0;
+    return BOT_CORPSE_SEARCHABLE | (S::D2CheckIfCorpseIsConsumable(u, 0) ? BOT_CORPSE_RAISABLE : 0) | (S::IsCorpseValidForRevive(u) ? BOT_CORPSE_REVIVABLE : 0);
+}
+
 void bot_ext_monster(D2UnitStrc* u, BotMonster* bm) {
     bm->typeFlags = 0; bm->umods = 0; bm->superUnique = 0;
     if (D2UnitDataMonsterStrc* md = u->pUnitData.pUnitDataMonster) {
@@ -698,6 +722,7 @@ void bot_ext_monster(D2UnitStrc* u, BotMonster* bm) {
         for (int k = 0; k < 9; k++) if (md->MonUModList[k] > 0 && md->MonUModList[k] < 64) bm->umods |= 1ull << md->MonUModList[k];
     }
     for (int k = 0; k < 6; k++) bm->res[k] = stat(u, kResStat[k]);
+    bm->corpse = corpseUses(u);
 }
 
 void bot_ext_monster_info(D2UnitStrc* u, BotMonsterInfo* o) {
@@ -744,4 +769,227 @@ void bot_ext_ground(::SGAMEDATA* pGame, D2UnitStrc* p, D2UnitStrc* u, BotGroundI
         o->gear.qty = 1;
         o->gear.sellValue = sellPrice(pGame, p, u);
     }
+}
+
+// ---- States, missiles, pets, players, selected skills, objects ----
+namespace {
+D2UnitStrc* unit(::SGAMEDATA* pGame, int type, uint32_t guid) {
+    if (type < 0 || type > 5 || guid == 0xFFFFFFFF) return nullptr;
+    return D2Game::UNIT::SUnit::FindUnitFromTable(pGame, (eD2UnitType)type, guid);
+}
+// StatsGetState answers for players, monsters and missiles only (D2Common/DataTbls/ItemStats.cpp:29).
+D2UnitStrc* stateUnit(::SGAMEDATA* pGame, int type, uint32_t guid) {
+    return type == 0 || type == 1 || type == 3 ? unit(pGame, type, guid) : nullptr;
+}
+int levelOf(D2UnitStrc* u) {
+    D2RoomStrc* r = D2Common::Units::UnitGetRoom(u);
+    return r ? (int)D2Common::DUNGEON::Dungeon::DrlgRoomGetLevelIdFromRoom(r) : -1;
+}
+}  // namespace
+
+extern "C" int bot_unit_states(const char* g, const char* c, int unitType, uint32_t guid, BotState* out, int cap) {
+    int n = -1;
+    if (!out || cap < 0) return -1;
+    withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc*) {
+        D2UnitStrc* u = stateUnit(pGame, unitType, guid);
+        if (!u) return 0;
+        n = 0;
+        // States.txt has a few hundred rows at most; the engine answers 0 past the last one.
+        for (int s = 1; s < 256 && n < cap; s++) {
+            if (!D2Common::DATATBLS::ItemStats::StatsGetState(u, (eD2States)s)) continue;
+            D2StatListExStrc* list = D2Common::Stats::StatsEx::GetStatsByState(u, (eD2States)s);
+            const int end = list ? D2Common::Stats::StatsEx::GetExpireFrame(list) : 0;
+            const int left = end - (int)pGame->dwGameFrame;
+            out[n++] = BotState{s, end > 0 ? (left > 0 ? left : 0) : -1};
+        }
+        return 1;
+    });
+    return n;
+}
+
+extern "C" int bot_has_state(const char* g, const char* c, int unitType, uint32_t guid, int state) {
+    int r = -1;
+    withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc*) {
+        D2UnitStrc* u = stateUnit(pGame, unitType, guid);
+        if (!u || state < 0) return 0;
+        r = D2Common::DATATBLS::ItemStats::StatsGetState(u, (eD2States)state) ? 1 : 0;
+        return 1;
+    });
+    return r;
+}
+
+extern "C" int bot_missiles(const char* g, const char* c, int maxDist, BotMissile* out, int cap) {
+    int n = 0;
+    if (!out || cap < 0) return -1;
+    const int ok = withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        namespace M = D2Common::Units::Missile;
+        tagPOINT me = {};
+        D2Common::Units::GetCoords(p, &me);
+        D2RoomStrc* room = D2Common::Units::UnitGetRoom(p);
+        if (!room) return 1;
+        for (uint32_t i = 0; i < room->nRoomListCount && room->ppRoomList; i++) {
+            D2RoomStrc* r = room->ppRoomList[i];
+            for (D2UnitStrc* u = r ? r->pUnitList : nullptr; u && n < cap; u = u->pRoomNext) {
+                if (u->eUnitType != 3) continue;
+                tagPOINT pt = {};
+                D2Common::Units::GetCoords(u, &pt);
+                const long dx = pt.x - me.x, dy = pt.y - me.y;
+                if (dx * dx + dy * dy > (long)maxDist * maxDist) continue;
+                BotMissile& m = out[n++];
+                memset(&m, 0, sizeof m);
+                m.id = u->nUnitGUID;
+                m.classId = (int)u->nClassId;
+                m.x = pt.x; m.y = pt.y;
+                m.ownerType = -1;
+                // D2DynamicPathStrc::tTargetCoord (D2Common.h): two 16-bit cells at +0x10, before any pointer, so the same offset here.
+                if (const uint16_t* path = (const uint16_t*)u->pPath.pDynamicPath) { m.targetX = path[8]; m.targetY = path[9]; }
+                if (D2UnitStrc* owner = D2Game::UNIT::SUnit::GetOwnerUnit(pGame, u)) { m.ownerType = (int)owner->eUnitType; m.ownerId = owner->nUnitGUID; }
+                if (u->pUnitData.pUnitDataMissile) {
+                    m.skill = (int)M::GetSkillId(u);
+                    m.level = M::GetLevel(u);
+                }
+            }
+        }
+        return 1;
+    });
+    return ok ? n : -1;
+}
+
+namespace {
+struct PetWalk { BotPet* out; int cap, n; };
+void __fastcall addPet(::SGAMEDATA*, D2UnitStrc* owner, D2UnitStrc* pet, void* ctx) {
+    PetWalk& w = *(PetWalk*)ctx;
+    if (!owner || !pet || w.n >= w.cap) return;
+    tagPOINT pt = {};
+    D2Common::Units::GetCoords(pet, &pt);
+    w.out[w.n++] = BotPet{pet->nUnitGUID, owner->nUnitGUID, D2Game::PLAYER::PlayerPets::GetOwnersPetType(owner, (int32_t)pet->nUnitGUID),
+                          (int)pet->nClassId, pt.x, pt.y, stat(pet, 6) >> 8, stat(pet, 7) >> 8};
+}
+}  // namespace
+
+extern "C" int bot_pets(const char* g, const char* c, BotPet* out, int cap) {
+    PetWalk w{out, cap, 0};
+    if (!out || cap < 0) return -1;
+    const int ok = withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc*) {
+        for (D2ClientStrc* cl = pGame->pClient; cl; cl = cl->pNext)
+            if (cl->pPlayer && D2Common::Units::GetPlayerData(cl->pPlayer)) D2Game::PLAYER::PlayerPets::PetsForEach(pGame, cl->pPlayer, addPet, &w);
+        return 1;
+    });
+    return ok ? w.n : -1;
+}
+
+extern "C" int bot_players(const char* g, const char* c, BotPlayer* out, int cap) {
+    int n = 0;
+    if (!out || cap < 0) return -1;
+    const int ok = withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc*) {
+        for (D2ClientStrc* cl = pGame->pClient; cl && n < cap; cl = cl->pNext) {
+            D2UnitStrc* u = cl->pPlayer;
+            if (!u) continue;
+            BotPlayer& b = out[n++];
+            memset(&b, 0, sizeof b);
+            b.id = u->nUnitGUID;
+            snprintf(b.name, sizeof b.name, "%.*s", (int)sizeof b.name - 1, cl->szCharName);
+            b.classId = (int)u->nClassId;
+            b.level = stat(u, 12);
+            tagPOINT pt = {};
+            D2Common::Units::GetCoords(u, &pt);
+            b.x = pt.x; b.y = pt.y;
+            b.life = stat(u, 6) >> 8; b.maxlife = stat(u, 7) >> 8;
+            b.levelId = levelOf(u);
+            b.party = D2Game::UNIT::Party::GetPartyIdFromUnit(pGame, u);
+        }
+        return 1;
+    });
+    return ok ? n : -1;
+}
+
+extern "C" int bot_selected_skills(const char* g, const char* c, BotSelectedSkills* out) {
+    if (!out) return 0;
+    return withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        if (!p->pSkillsList) return 0;
+        const D2SkillStrc* l = p->pSkillsList->pLeftSkill;
+        const D2SkillStrc* r = p->pSkillsList->pRightSkill;
+        out->left = l && l->pRecord ? l->pRecord->skill : -1;
+        out->right = r && r->pRecord ? r->pRecord->skill : -1;
+        out->leftItem = l ? (uint32_t)l->nOwnerGUID : BOT_SKILL_OWNER_SELF;
+        out->rightItem = r ? (uint32_t)r->nOwnerGUID : BOT_SKILL_OWNER_SELF;
+        return 1;
+    });
+}
+
+namespace {
+template <class F> int withClient(const char* g, const char* c, F fn) {
+    return withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        for (D2ClientStrc* cl = pGame->pClient; cl; cl = cl->pNext)
+            if (cl->pPlayer == p) { fn(cl); return 1; }
+        return 0;
+    });
+}
+}  // namespace
+
+extern "C" int bot_hotkeys(const char* g, const char* c, BotHotkey* out, int cap) {
+    int n = 0;
+    if (!out || cap < 0) return -1;
+    const int ok = withClient(g, c, [&](D2ClientStrc* cl) {
+        for (int i = 0; i < 16 && n < cap; i++) {
+            const D2ClientHotKeyStrc& k = cl->pHotKeys[i];
+            if (k.wSkillId < 0) continue;
+            out[n++] = BotHotkey{i, k.wSkillId, k.byHand ? 1 : 0, (uint32_t)k.nItemGUID};
+        }
+    });
+    return ok ? n : -1;
+}
+
+extern "C" int bot_weapon_set(const char* g, const char* c) {
+    int r = -1;
+    withClient(g, c, [&](D2ClientStrc* cl) { r = cl->bWeaponSwap ? 1 : 0; });
+    return r;
+}
+
+extern "C" int bot_item_charges(const char* g, const char* c, uint32_t itemId, BotCharge* out, int cap) {
+    int n = -1;
+    if (!out || cap < 0) return -1;
+    withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc*) {
+        D2UnitStrc* it = unit(pGame, 4, itemId);
+        if (!it || !it->pUnitData.pUnitDataItem) return 0;
+        n = 0;
+        const bool identified = (it->pUnitData.pUnitDataItem->dwItemFlags & 0x10) != 0;
+        if (!identified && D2Common::ITEMS::Items::GetItemQuality(it) >= 4) return 1;
+        D2StatStrc ch[16];                                         // item_charged_skill, as in equipInfo
+        const int found = D2Common::Stats::StatsEx::GetItemStatBonusValues(it, 204, ch, 16);
+        for (int i = 0; i < found && n < cap; i++) {
+            const int layer = (uint16_t)ch[i].uKey.sKey.wSubIndex;
+            out[n++] = BotCharge{layer >> 6, layer & 63, ch[i].nStatValue & 0xff, (ch[i].nStatValue >> 8) & 0xff};
+        }
+        return 1;
+    });
+    return n;
+}
+
+extern "C" int bot_object_info(const char* g, const char* c, uint32_t guid, BotObjectInfo* out) {
+    if (!out) return 0;
+    return withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc*) {
+        D2UnitStrc* u = unit(pGame, 2, guid);
+        if (!u || !u->pUnitData.pUnitDataObject) return 0;
+        memset(out, 0, sizeof *out);
+        out->classId = (int)u->nClassId;
+        out->mode = (int)u->eAnimMode.eMonsterMode;
+        out->shrine = -1;
+        if (const D2ShrinesTxt* s = D2Common::Units::GetShrineTxtRecordFromObject(u)) {
+            out->shrine = s->nCode;
+        }
+        // Town portal (59) and permanent red portal (60): D2UnitDataObjectStrc::nShrineId, the byte after the Objects.txt line pointer,
+        // holds the destination level (D2Game/Objects/ObjectsMode.cpp, OBJECTS_CreatePortalObject).
+        if (u->nClassId == 59 || u->nClassId == 60) out->portalLevel = ((const uint8_t*)u->pUnitData.pUnitDataObject)[sizeof(void*)];
+        return 1;
+    });
+}
+
+extern "C" int bot_identify_item(const char* g, const char* c, uint32_t itemId) {
+    return withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc*) {
+        D2UnitStrc* it = unit(pGame, 4, itemId);
+        if (!it || !it->pUnitData.pUnitDataItem) return 0;
+        it->pUnitData.pUnitDataItem->dwItemFlags |= 0x10;
+        return 1;
+    });
 }

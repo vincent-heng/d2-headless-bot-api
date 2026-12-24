@@ -893,6 +893,16 @@ extern "C" uint32_t bot_drop_item_code(const char* g, const char* c, const char*
     return guid;
 }
 
+extern "C" int bot_set_stat(const char* g, const char* c, int statId, int value) {
+    if (statId < 0 || statId > 511) return 0;
+    return withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {
+        D2Common::Stats::StatsEx::SetUnitStat(p, (eD2UnitStat)statId, value, 0);
+        return 1;
+    });
+}
+
+extern "C" int bot_remove_ground_item(const char* g, const char* c, uint32_t guid) { return removeUnit(g, c, kUnitItem, guid); }
+
 extern "C" int bot_set_gold(const char* g, const char* c, int gold) {
     if (gold < 0 || gold > 990000) return 0;
     return withPlayer(g, c, 0, [&](::SGAMEDATA*, D2UnitStrc* p) {

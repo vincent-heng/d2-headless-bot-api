@@ -83,7 +83,15 @@ typedef struct BotMonster {
     uint64_t umods;   /* bit n set when the monster has modifier n (MonUMod.txt row: enchants) */
     int res[6];       /* resist stats: physical 36, magic 37, fire 39, lightning 41, cold 43, poison 45; 100 or more = immune */
     int superUnique;  /* SuperUniques.txt row, meaningful only when typeFlags has 0x02 (see bot_super_unique_name) */
+    int corpse;       /* BOT_CORPSE_* bits: what skills can still use this body; 0 while alive and once it is used up */
 } BotMonster;
+
+/* BotMonster.corpse: the engine's own tests on the target of a corpse skill. All are cleared once a skill has used the body. */
+enum {
+    BOT_CORPSE_SEARCHABLE = 1, /* Find Item and the other skills that only need a selectable corpse */
+    BOT_CORPSE_RAISABLE = 2,   /* Raise Skeleton, Corpse Explosion, Revive (the monster must be one that moves) */
+    BOT_CORPSE_REVIVABLE = 4   /* Find Potion, Grim Ward */
+};
 
 typedef struct BotMonsterInfo {
     int classId;
@@ -420,6 +428,130 @@ typedef struct BotCubeRecipe { int nin; char in[3][5]; int inQty[3]; char out[5]
 /* CubeMain.txt recipes whose inputs and first output are named items (rune and gem upgrades). Count, -1 on error. */
 int bot_cube_recipes(BotCubeRecipe* out, int cap);
 
+/* ---- Unit states (server thread) ----------------------------------------------------------- */
+
+/* A state is a row of States.txt: a buff, an aura, a curse, a shrine boost, freezing, poison... BOT_STATE_* names the ones a bot
+ * usually asks about; any other row works the same way. */
+enum {
+    BOT_STATE_FREEZE = 1, BOT_STATE_POISON = 2, BOT_STATE_AMPLIFY_DAMAGE = 9, BOT_STATE_FROZEN_ARMOR = 10, BOT_STATE_COLD = 11,
+    BOT_STATE_BONE_ARMOR = 14, BOT_STATE_ENCHANT = 16, BOT_STATE_WEAKEN = 19, BOT_STATE_CHILLING_ARMOR = 20, BOT_STATE_STUNNED = 21,
+    BOT_STATE_DIM_VISION = 23, BOT_STATE_SHOUT = 26, BOT_STATE_TAUNT = 27, BOT_STATE_CONVICTION = 28, BOT_STATE_ENERGY_SHIELD = 30,
+    BOT_STATE_VENOM = 31, BOT_STATE_BATTLE_ORDERS = 32, BOT_STATE_THUNDER_STORM = 38, BOT_STATE_BATTLE_COMMAND = 51,
+    BOT_STATE_PREVENT_HEAL = 52, BOT_STATE_UNINTERRUPTABLE = 54, BOT_STATE_IRON_MAIDEN = 55, BOT_STATE_TERROR = 56,
+    BOT_STATE_ATTRACT = 57, BOT_STATE_LIFE_TAP = 58, BOT_STATE_CONFUSE = 59, BOT_STATE_DECREPIFY = 60, BOT_STATE_LOWER_RESIST = 61,
+    BOT_STATE_OPEN_WOUNDS = 62, BOT_STATE_SHIVER_ARMOR = 88, BOT_STATE_BATTLE_CRY = 89, BOT_STATE_HOLY_SHIELD = 101,
+    BOT_STATE_CORPSE_NODRAW = 104, BOT_STATE_CORPSE_NOSELECT = 118, BOT_STATE_SKILL_DELAY = 121, BOT_STATE_SHRINE_ARMOR = 128,
+    BOT_STATE_SHRINE_COMBAT = 129, BOT_STATE_SHRINE_RESIST_FIRE = 131, BOT_STATE_SHRINE_SKILL = 134,
+    BOT_STATE_SHRINE_MANA_REGEN = 135, BOT_STATE_SHRINE_STAMINA = 136, BOT_STATE_SHRINE_EXPERIENCE = 137,
+    BOT_STATE_HURRICANE = 144, BOT_STATE_ARMAGEDDON = 145, BOT_STATE_CYCLONE_ARMOR = 151, BOT_STATE_BURST_OF_SPEED = 157,
+    BOT_STATE_FADE = 159
+};
+
+typedef struct BotState {
+    int id;          /* States.txt row */
+    int framesLeft;  /* frames (25 per second) before it ends; -1 for a state without a timer (an aura, a passive) */
+} BotState;
+
+/* The states of a player (unit type 0), a monster (1: mercenaries and summons included) or a missile (3), by GUID. Count, -1 when the
+ * unit is not found or has no states (objects, items). */
+int bot_unit_states(const char* gameName, const char* charName, int unitType, uint32_t guid, BotState* out, int cap);
+/* 1 when the unit is in the state, 0 when not, -1 on error. */
+int bot_has_state(const char* gameName, const char* charName, int unitType, uint32_t guid, int state);
+
+/* ---- Missiles (server thread) -------------------------------------------------------------- */
+
+typedef struct BotMissile {
+    uint32_t id;           /* unit GUID */
+    int classId;           /* Missiles.txt row */
+    int x, y;              /* where it is now */
+    int targetX, targetY;  /* the cell its path aims at */
+    int ownerType;         /* unit type of who fired it, -1 when unknown */
+    uint32_t ownerId;      /* its GUID */
+    int skill, level;      /* the skill and level that made it, 0 for none */
+} BotMissile;
+
+/* Missiles (unit type 3) in the rooms loaded around the player, within maxDist. */
+int bot_missiles(const char* gameName, const char* charName, int maxDist, BotMissile* out, int cap);
+
+/* ---- Pets and players (server thread) ------------------------------------------------------ */
+
+typedef struct BotPet {
+    uint32_t id;       /* unit GUID, as in bot_monsters */
+    uint32_t ownerId;  /* GUID of the player it belongs to */
+    int petType;       /* PetType.txt row, e.g. 7 for the hired mercenary */
+    int classId;       /* MonStats.txt row */
+    int x, y;
+    int life, maxlife; /* whole points */
+} BotPet;
+
+/* The summons and mercenaries of every player of the game: what bot_monsters lists that is not an enemy. */
+int bot_pets(const char* gameName, const char* charName, BotPet* out, int cap);
+
+typedef struct BotPlayer {
+    uint32_t id;       /* unit GUID */
+    char name[16];
+    int classId;       /* 0 Amazon, 1 Sorceress, 2 Necromancer, 3 Paladin, 4 Barbarian, 5 Druid, 6 Assassin */
+    int level;
+    int x, y;
+    int life, maxlife; /* whole points */
+    int levelId;       /* -1 while between two levels */
+    int party;         /* party id, -1 when in none */
+} BotPlayer;
+
+/* Every player of the game, the character included. */
+int bot_players(const char* gameName, const char* charName, BotPlayer* out, int cap);
+
+/* ---- Skills in hand (server thread) -------------------------------------------------------- */
+
+typedef struct BotSelectedSkills {
+    int left, right;               /* Skills.txt rows, -1 for none */
+    uint32_t leftItem, rightItem;  /* the item whose charges they are, BOT_SKILL_OWNER_SELF for the character's own skill */
+} BotSelectedSkills;
+
+int bot_selected_skills(const char* gameName, const char* charName, BotSelectedSkills* out);
+
+typedef struct BotHotkey {
+    int slot;          /* 0..15 */
+    int skill;         /* Skills.txt row */
+    int leftHand;      /* 1 for the left button */
+    uint32_t item;     /* the item whose charges it uses, BOT_SKILL_OWNER_SELF for the character's own skill */
+} BotHotkey;
+
+/* The skill hotkeys that are set. Count. */
+int bot_hotkeys(const char* gameName, const char* charName, BotHotkey* out, int cap);
+/* 0 with the first weapon set in hand, 1 with the second (bot_weapon_swap changes it), -1 on error. */
+int bot_weapon_set(const char* gameName, const char* charName);
+
+typedef struct BotCharge {
+    int skill;             /* Skills.txt row */
+    int level;
+    int charges, max;      /* left and full */
+} BotCharge;
+
+/* Every charged skill of one item, by GUID (held, on the ground or for sale). Nothing for an unidentified item. Count, -1 when the
+ * item is not found. */
+int bot_item_charges(const char* gameName, const char* charName, uint32_t itemId, BotCharge* out, int cap);
+
+/* ---- Object details (server thread) -------------------------------------------------------- */
+
+typedef enum BotShrine {
+    BOT_SHRINE_REFILL = 1, BOT_SHRINE_HEALTH = 2, BOT_SHRINE_MANA = 3, BOT_SHRINE_LIFE_FOR_MANA = 4, BOT_SHRINE_MANA_FOR_LIFE = 5,
+    BOT_SHRINE_ARMOR = 6, BOT_SHRINE_COMBAT = 7, BOT_SHRINE_RESIST_FIRE = 8, BOT_SHRINE_RESIST_COLD = 9,
+    BOT_SHRINE_RESIST_LIGHTNING = 10, BOT_SHRINE_RESIST_POISON = 11, BOT_SHRINE_SKILL = 12, BOT_SHRINE_MANA_REGEN = 13,
+    BOT_SHRINE_STAMINA = 14, BOT_SHRINE_EXPERIENCE = 15, BOT_SHRINE_ENIRHS = 16, BOT_SHRINE_PORTAL = 17, BOT_SHRINE_GEM = 18,
+    BOT_SHRINE_FIRE = 19, BOT_SHRINE_MONSTER = 20, BOT_SHRINE_EXPLODING = 21, BOT_SHRINE_POISON = 22
+} BotShrine;
+
+typedef struct BotObjectInfo {
+    int classId;          /* Objects.txt row */
+    int mode;             /* 0 neutral (unused), 1 operating, 2 opened or used up */
+    int shrine;           /* BotShrine of a shrine (Shrines.txt code), -1 for any other object */
+    int portalLevel;      /* level a town portal or red portal leads to, 0 for any other object */
+} BotObjectInfo;
+
+/* What the mouse over an object shows: which shrine it is, where a portal leads. */
+int bot_object_info(const char* gameName, const char* charName, uint32_t guid, BotObjectInfo* out);
+
 /* ---- Map seed ------------------------------------------------------------------------------ */
 
 /* Forces the map seed of the games created afterwards. Call from the server thread. */
@@ -645,6 +777,13 @@ uint32_t bot_drop_item_code(const char* gameName, const char* charName, const ch
 int bot_set_vitals(const char* gameName, const char* charName, int life, int mana);
 /* Sets the gold in the inventory, 0..990000 (the largest inventory limit, level 99). */
 int bot_set_gold(const char* gameName, const char* charName, int gold);
+/* Writes one stat of the player (ItemStatCost.txt row, the value as stored: life, mana and stamina in 1/256). Raising the level (12),
+ * the unspent stat points (4) or skill points (5) lets a scenario learn any skill with bot_skill_point. 0 on error. */
+int bot_set_stat(const char* gameName, const char* charName, int stat, int value);
+/* Marks an item identified, wherever it is. 0 when not found. */
+int bot_identify_item(const char* gameName, const char* charName, uint32_t itemId);
+/* Removes an item lying on the ground near the player. 0 when not found. */
+int bot_remove_ground_item(const char* gameName, const char* charName, uint32_t itemId);
 
 /* ---- Faster than real time (server thread; recipe in docs/SPEED.md) ------------------------ */
 
