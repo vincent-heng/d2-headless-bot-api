@@ -14,6 +14,8 @@ Task spawnFallen() {
                     // The Fallen left alive gather and hit back: a life pool no level 1 character has keeps it up.
                     bot_set_stat(c.game, c.name, 7, 5000 << 8);
                     bot_set_vitals(c.game, c.name, 5000, -1);
+                    bot_set_stat(c.game, c.name, 0, 500);  // strength and dexterity: a level 1 character often misses
+                    bot_set_stat(c.game, c.name, 2, 500);
                     uint32_t g = bot_spawn_monster(c.game, c.name, kFallen, 2, 0);
                     if (!g) g = bot_spawn_monster(c.game, c.name, kFallen, 0, 2);
                     c.v["mon"] = g;
@@ -49,12 +51,13 @@ bool swinging(Ctx& c) {
     return m >= 7 && m <= 18;
 }
 
-// One cast on a unit: spawn a target, send the packet every 10 steps (an attack can miss at level 1), check the
+// One cast on a unit: spawn a target, send the packet again between swings (an attack can miss), check the
 // damage (soft), remove the target.
 void cast(Scenario& s, const std::string& what, std::function<void(Ctx&)> send) {
     s.push_back(spawnFallen());
     s.push_back({what, [send](Ctx& c) {
-                     if (c.t % 10 == 0) send(c);
+                     // A packet sent during a swing restarts it, and the hit frame is never reached: wait for the swing to end.
+                     if (c.t % 10 == 0 && !swinging(c)) send(c);
                      return hurt(c) || c.t > kTicksPerSecond * 8 ? TASK_NEXT : TASK_RUN;
                  }});
     s.push_back(until(what + ": the target was hit", hurt, 1, false));
