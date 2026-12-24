@@ -1,8 +1,7 @@
 // Scenario "merc": hire a Rogue Scout from Kashya, order it to a cell and onto a unit, give it a helm and take the
 // helm back, give it a potion, and ask Kashya to revive it while it lives (refused). In the Rogue Encampment.
-// Kashya hires only to characters of level 8 or more (until the Blood Raven quest is done): with the level 1 saves the
-// packets are sent and refused, and the checks that need a mercenary are soft. Run it with a level 8+ character
-// (BOT_D2S=<save> scripts/run_scenario.sh merc) to check them.
+// Kashya hires only to characters of level 8 or more (until the Blood Raven quest is done): the scenario raises the level
+// with the test helper bot_set_stat.
 // Packets: 0x36 0x47 0x46 0x61 0x26 (merc variant) 0x62, with 0x13 0x2F 0x38 0x30 to open and close Kashya.
 #include "common.h"
 
@@ -29,6 +28,8 @@ int mercItemCount(Ctx& c) {
 
 int main() {
     Scenario s;
+    // Kashya hires from level 8: the test helper raises the level 1 save.
+    s.push_back(act("raise the character to level 10", [](Ctx& c) { bot_set_stat(c.game, c.name, 12, 10); }, 4));
     s.push_back(setGold(10000));  // at most level x 10000 in the bags (see trade.cpp)
     s.push_back(teleportNear("teleport next to Kashya", npcAt(kKashya, "kashya"), 3));
     openNpc(s, "kashya", kMenuHire);
@@ -49,7 +50,13 @@ int main() {
         c.v["merc"] = m.id;
         return true;
     }, kTicksPerSecond * 3));
-    s.push_back(act("0x62 revive a living mercenary: refused", [](Ctx& c) { bot_revive_merc(c.v["kashya"]); }, 6));
+    s.push_back(mercUntil("bot_pets lists the mercenary as the character's", [](Ctx& c) {
+        BotPet p[16];
+        const int n = bot_pets(c.game, c.name, p, 16);
+        for (int i = 0; i < n; i++)
+            if (p[i].id == c.v["merc"]) return p[i].ownerId == c.me.uid && p[i].petType == 7 && p[i].life > 0;
+        return false;
+    }, kTicksPerSecond * 2));
     s.push_back(act("0x30 close Kashya", [](Ctx& c) { bot_npc_close(c.v["kashya"]); }, 8));
     s.push_back(wait(kTicksPerSecond));
     s.push_back(act("0x47 send the mercenary to a cell", [](Ctx& c) {
@@ -71,6 +78,10 @@ int main() {
     // Helm: a Cap ("cap") from the ground, on the cursor, onto the mercenary's head, then back to the cursor.
     s.push_back(dropCode("cap", 2, "cap"));
     s.push_back(pickUp("cap", true));
+    // A mercenary only takes identified items.
+    s.push_back(act("identify the helm", [](Ctx& c) { bot_identify_item(c.game, c.name, c.v["cap"]); }, 6));
+    // The server ignores 0x61 while a skill is current; walking clears it.
+    s.push_back(act("walk a step", [](Ctx& c) { bot_walk_to(c.me.x + 2, c.me.y); }, kTicksPerSecond));
     s.push_back(act("0x61 give the cursor helm to the mercenary", [](Ctx& c) {
         c.v["mercItems"] = (uint32_t)mercItemCount(c);
         bot_merc_item(kBodyHead);
@@ -103,5 +114,14 @@ int main() {
         BotItem it;
         return !findItem(c, c.v["potion"], &it);
     }, kTicksPerSecond * 3, false));
+    // 0x62 goes last: this build of the engine does not check that the mercenary is dead, and a living one is gone afterwards.
+    s.push_back(teleportNear("teleport next to Kashya again", npcAt(kKashya, "kashya"), 3));
+    openNpc(s, "kashya", kMenuHire);
+    s.push_back(act("0x62 revive the living mercenary", [](Ctx& c) { bot_revive_merc(c.v["kashya"]); }, 25));
+    s.push_back(until("0x62 sent for a living mercenary takes it away", [](Ctx& c) {
+        BotMerc m;
+        return !mercOf(c, &m);
+    }, kTicksPerSecond * 2, false));
+    s.push_back(act("0x30 close Kashya", [](Ctx& c) { bot_npc_close(c.v["kashya"]); }, 8));
     return scenario_main("merc: 0x36 0x47 0x46 0x61 0x26 0x62", s);
 }

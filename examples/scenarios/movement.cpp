@@ -34,13 +34,16 @@ int main() {
     s.push_back(pickGoal(10));
     s.push_back(act("0x03 run to the cell", [](Ctx& c) { bot_move_to((int)c.v["gx"], (int)c.v["gy"]); }, 1));
     s.push_back(until("0x03 ran to the cell", [](Ctx& c) { return nearGoal(c, 2); }, kTicksPerSecond * 8));
-    // Walking and running: player mode 2 is walk, 3 is run (PlayerModes in the engine).
-    s.push_back(act("0x54 stop running", [](Ctx&) { bot_stop_running(); }, 4));
-    s.push_back(pickGoal(12));
-    s.push_back(act("0x03 move while walking", [](Ctx& c) { bot_move_to((int)c.v["gx"], (int)c.v["gy"]); }, 1));
-    s.push_back(until("0x54 the character walks", [](Ctx& c) { return bot_self_mode(c.game, c.name) == 2; }, kTicksPerSecond * 2, false));
+    // Walking and running: player mode 2 is walk (6 in town), 3 is run. The two packets switch the move under way.
+    s.push_back(pickGoal(20));
+    s.push_back(act("0x03 start a long run", [](Ctx& c) { bot_move_to((int)c.v["gx"], (int)c.v["gy"]); }, 4));
+    s.push_back(act("0x54 stop running", [](Ctx&) { bot_stop_running(); }, 1));
+    s.push_back(until("0x54 the character walks", [](Ctx& c) {
+        const int mode = bot_self_mode(c.game, c.name);
+        return mode == 2 || mode == 6;
+    }, 10));
     s.push_back(act("0x53 start running", [](Ctx&) { bot_start_running(); }, 1));
-    s.push_back(until("0x53 the character runs", [](Ctx& c) { return bot_self_mode(c.game, c.name) == 3; }, kTicksPerSecond * 2, false));
+    s.push_back(until("0x53 the character runs", [](Ctx& c) { return bot_self_mode(c.game, c.name) == 3; }, 10));
     s.push_back(wait(kTicksPerSecond * 2));
     // Walk and run to units: Akara, then Kashya; teleport within 20 cells first so the walk is short.
     s.push_back(teleportNear("teleport near Akara", npcAt(kAkara, "akara"), 18, 12));

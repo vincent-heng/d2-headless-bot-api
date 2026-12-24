@@ -11,6 +11,9 @@ const int kAttack = 0;
 Task spawnFallen() {
     return {"spawn a Fallen", [](Ctx& c) {
                 if (c.t == 0) {
+                    // The Fallen left alive gather and hit back: a life pool no level 1 character has keeps it up.
+                    bot_set_stat(c.game, c.name, 7, 5000 << 8);
+                    bot_set_vitals(c.game, c.name, 5000, -1);
                     uint32_t g = bot_spawn_monster(c.game, c.name, kFallen, 2, 0);
                     if (!g) g = bot_spawn_monster(c.game, c.name, kFallen, 0, 2);
                     c.v["mon"] = g;
@@ -82,6 +85,10 @@ int main() {
     Scenario s;
     s.push_back(warpTo(kBloodMoor));
     s.push_back(act("0x3C select Attack on the left hand", [](Ctx&) { bot_select_skill(kAttack, 1, BOT_SKILL_OWNER_SELF); }, 4));
+    s.push_back(until("0x3C Attack is on the left hand", [](Ctx& c) {
+        BotSelectedSkills k;
+        return bot_selected_skills(c.game, c.name, &k) == 1 && k.left == kAttack;
+    }, kTicksPerSecond));
     cast(s, "0x06 left skill on the Fallen", [](Ctx& c) { bot_left_skill_on_unit(BOT_UNIT_MONSTER, mon(c)); });
     cast(s, "0x06 bot_attack_unit on the Fallen", [](Ctx& c) { bot_attack_unit(mon(c)); });
     cast(s, "0x07 left skill on the Fallen, shift held", [](Ctx& c) { bot_left_skill_on_unit_hold(BOT_UNIT_MONSTER, mon(c)); });
@@ -98,27 +105,32 @@ int main() {
     castAt(s, "0x0F right skill on the Fallen's cell, mouse held", [](Ctx& c) { bot_right_skill_at_repeat(mx(c), my(c)); });
     s.push_back(act("0x12 stop a channelled skill", [](Ctx&) { bot_stop_channel_skill(); }, 4));
     s.push_back(act("0x51 put Attack on hotkey F1, left hand", [](Ctx&) { bot_set_hotkey(0, kAttack, 1, BOT_SKILL_OWNER_SELF); }, 4));
+    s.push_back(until("0x51 hotkey F1 holds Attack", [](Ctx& c) {
+        BotHotkey h[16];
+        const int n = bot_hotkeys(c.game, c.name, h, 16);
+        for (int i = 0; i < n; i++)
+            if (h[i].slot == 0) return h[i].skill == kAttack && h[i].leftHand == 1;
+        return false;
+    }, kTicksPerSecond));
     s.push_back(act("0x51 clear hotkey F2", [](Ctx&) { bot_set_hotkey(1, -1, 0, BOT_SKILL_OWNER_SELF); }, 4));
-    // Points: a level 1 character has none, so the server refuses both packets and the check is soft there.
+    // Points: a level 1 character has none, so the test helper gives one of each.
+    s.push_back(act("give one stat point and one skill point", [](Ctx& c) {
+        bot_set_stat(c.game, c.name, 4, 1);
+        bot_set_stat(c.game, c.name, 5, 1);
+    }, 4));
     s.push_back(act("0x3A spend one stat point on vitality", [](Ctx& c) {
         const BotStats st = stats(c);
         c.v["vit"] = (uint32_t)st.vit;
         c.v["statPoints"] = (uint32_t)st.statPoints;
         bot_stat_points(3, 1);
     }, 10));
-    s.push_back(until("0x3A vitality went up (needs an unspent stat point)", [](Ctx& c) { return stats(c).vit == (int)c.v["vit"] + 1; }, 10, false));
+    s.push_back(until("0x3A vitality went up", [](Ctx& c) { return stats(c).vit == (int)c.v["vit"] + 1; }, 20));
     s.push_back(act("0x3B spend one skill point on a first-row skill", [](Ctx& c) {
         c.v["skillPoints"] = (uint32_t)stats(c).skillPoints;
-        BotSkill sk[64];
-        const int n = bot_skills(c.game, c.name, sk, 64);
-        int id = -1;
-        BotSkillDesc d;
-        for (int i = 0; i < n && id < 0; i++)  // a skill of the first row of the class's trees: no prerequisite, level 1
-            if (bot_skill_desc(sk[i].id, &d) && d.row == 1 && d.page > 0) id = sk[i].id;
-        c.v["skill"] = (uint32_t)(id < 0 ? 0 : id);
-        bot_skill_point(id < 0 ? 0 : id);
+        // A first-row skill of the Barbarian trees, Bash (126): no prerequisite, level 1.
+        bot_skill_point(126);
     }, 10));
-    s.push_back(until("0x3B a skill point was spent (needs an unspent skill point)",
-                      [](Ctx& c) { return stats(c).skillPoints + 1 == (int)c.v["skillPoints"]; }, 10, false));
+    s.push_back(until("0x3B a skill point was spent",
+                      [](Ctx& c) { return stats(c).skillPoints + 1 == (int)c.v["skillPoints"]; }, 20));
     return scenario_main("skills: 0x3C 0x05..0x12 0x3A 0x3B 0x51", s);
 }
