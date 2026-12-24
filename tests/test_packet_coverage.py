@@ -15,6 +15,15 @@ class PacketCoverage(unittest.TestCase):
         c = packet_coverage.callers(w)
         self.assertEqual([n for n in sorted(w) if not c[n]], [])
 
+    def test_every_public_function_is_called(self):
+        names = packet_coverage.public_functions()
+        self.assertIn("bot_self", names)
+        self.assertIn("bot_game_logon", names)
+        self.assertEqual(packet_coverage.uncalled(names), [])
+
+    def test_uncalled_is_reported(self):
+        self.assertEqual(packet_coverage.uncalled(["bot_self", "bot_no_such_function"]), ["bot_no_such_function"])
+
     def test_doc_table_is_current(self):
         w = packet_coverage.wrappers()
         self.assertEqual(packet_coverage.doc_table(), packet_coverage.table(w, packet_coverage.callers(w)))
