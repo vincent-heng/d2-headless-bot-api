@@ -211,13 +211,13 @@ void equipInfo(D2UnitStrc* p, D2UnitStrc* it, BotItem* b, D2UnitStrc* merc = nul
     b->reqLvl = (int)I::GetRequiredLevel(it, p);
     b->reqOk = I::CheckEquipRequirements(it, p, 0, nullptr, nullptr, nullptr) ? 1 : 0;
     // Slot: body location of the item type. Weapons, shields and quivers all list right then left arm, so tell them apart by item type
-    // (ItemTypes.txt rows, checked live: 2 shield, 46 melee weapon, 47 missile weapon, 48 thrown weapon; 68 orb (ITEMTYPE_Orb), a Sorceress
+    // (ItemTypes.txt rows, checked live: 51 any shield, 46 melee weapon, 47 missile weapon, 48 thrown weapon; 68 orb (ITEMTYPE_Orb), a Sorceress
     // weapon that is not a melee weapon in ItemTypes.txt).
     eD2BodyLoc l1 = (eD2BodyLoc)0, l2 = (eD2BodyLoc)0;
     I::GetTxtItemTypesBodyLoc1andBodyLoc2(it, &l1, &l2);
     auto isA = [&](int type) { return I::ITEMSIsA(it, (eD2ItemTypes)type) != 0; };
     if ((int)l1 == 4 && (int)l2 == 5) {
-        if (isA(2)) b->slot = 5;                                                                  // shield
+        if (isA(51)) b->slot = 5;                                              // any shield: the Paladin's own and Necromancer heads are no "shield" (2)
         else if (isA(27) || isA(35)) { b->slot = 4; b->wclass = isA(27) ? BOT_WEAPON_BOW : BOT_WEAPON_CROSSBOW; }
         else if (isA(48) || t->nMaxMisDam) { b->slot = 4; b->wclass = BOT_WEAPON_THROWN; }          // javelins, throwing knives and axes
         else if (isA(46) && !isA(47)) b->slot = 4;                                                // melee weapon
