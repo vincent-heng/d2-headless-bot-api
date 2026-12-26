@@ -94,6 +94,11 @@ int main() {
             if (strcmp(is[i].code, "cap") == 0) return strstr(is[i].name, "Cap") != nullptr;
         return false;
     }, kTicksPerSecond));
+    s.push_back(mercUntil("bot_merc_extras describes the helm", [](Ctx& c) {
+        BotItemExtra ex[16];
+        const int n = bot_merc_extras(c.game, c.name, ex, 16);
+        return n == mercItemCount(c) && n > 0 && !ex[0].runeword && ex[0].rwIndex == -1;
+    }, kTicksPerSecond));
     s.push_back(act("0x61 take the helm back to the cursor", [](Ctx&) { bot_merc_item(kBodyHead); }, 1));
     // The engine gives the item a new GUID when it leaves the mercenary: look for the code.
     s.push_back(mercUntil("0x61 the helm is on the cursor", [](Ctx& c) {

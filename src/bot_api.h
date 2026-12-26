@@ -409,6 +409,8 @@ typedef struct BotItemExtra {
 } BotItemExtra;
 /* Crafting facts for every item the player holds (backpack, stash, cube, equipped, cursor). Count, -1 on error. */
 int bot_item_extras(const char* gameName, const char* charName, BotItemExtra* out, int cap);
+/* The same facts for the items the hired mercenary wears (bot_merc_items), for example which runeword each forms. */
+int bot_merc_extras(const char* gameName, const char* charName, BotItemExtra* out, int cap);
 
 typedef struct BotRuneword {
     int index;           /* Runes.txt row */

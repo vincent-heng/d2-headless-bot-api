@@ -539,40 +539,44 @@ const std::vector<int>& runewordTypes() {
 }
 }  // namespace
 
+// The crafting facts of one item, appended to `out`. A unit that is no item adds nothing.
+static void itemExtra(D2UnitStrc* it, BotItemExtra* out, int& n) {
+    namespace I = D2Common::ITEMS::Items;
+    namespace Inv = D2Common::INVENTORY::Inventory;
+    if (it->eUnitType != 4 || !it->pUnitData.pUnitDataItem) return;
+    const D2UnitDataItemStrc* d = it->pUnitData.pUnitDataItem;
+    BotItemExtra& b = out[n++];
+    memset(&b, 0, sizeof b);
+    b.id = it->nUnitGUID;
+    b.page = d->ePage;
+    b.quality = I::GetItemQuality(it);
+    b.ilvl = d->nItemLevel;
+    b.sockets = I::GetSocketsCount(it);
+    b.identified = (d->dwItemFlags & 0x10) != 0;
+    b.ethereal = (d->dwItemFlags & 0x400000) != 0;
+    b.runeword = (d->dwItemFlags & 0x4000000) != 0;
+    b.rwIndex = -1;
+    b.typeId = (int)I::GetType((uint32_t)it->nClassId);
+    for (int t : runewordTypes())
+        if (b.ntypes < 24 && D2Common::DATATBLS::ItemTbls::CheckItemTypeRecursive(b.typeId, t)) b.types[b.ntypes++] = (uint16_t)t;
+    if (it->pInventory) {
+        for (D2UnitStrc* s = Inv::GetFirstItem(it->pInventory); s && b.filled < 6; s = Inv::GetNextItem(s)) {
+            codeToStr((int)I::GetItemsTxtCode(s), b.gems[b.filled]);
+            b.filled++;
+        }
+    }
+    if (b.sockets > 0 && b.filled == b.sockets) {
+        const D2RunesTxt* r = (const D2RunesTxt*)I::CalcRunewordByItem(it);
+        const D2RunesTxt* r0 = runeRow(0);
+        if (r && r0 && r >= r0) b.rwIndex = (int)(r - r0);
+    }
+}
+
 extern "C" int bot_item_extras(const char* g, const char* c, BotItemExtra* out, int cap) {
     int n = 0;
     const int ok = withPlayer(g, c, [&](::SGAMEDATA*, D2UnitStrc* p) {
-        namespace I = D2Common::ITEMS::Items;
         namespace Inv = D2Common::INVENTORY::Inventory;
-        auto fill = [&](D2UnitStrc* it) {
-            if (it->eUnitType != 4 || !it->pUnitData.pUnitDataItem) return;
-            const D2UnitDataItemStrc* d = it->pUnitData.pUnitDataItem;
-            BotItemExtra& b = out[n++];
-            memset(&b, 0, sizeof b);
-            b.id = it->nUnitGUID;
-            b.page = d->ePage;
-            b.quality = I::GetItemQuality(it);
-            b.ilvl = d->nItemLevel;
-            b.sockets = I::GetSocketsCount(it);
-            b.identified = (d->dwItemFlags & 0x10) != 0;
-            b.ethereal = (d->dwItemFlags & 0x400000) != 0;
-            b.runeword = (d->dwItemFlags & 0x4000000) != 0;
-            b.rwIndex = -1;
-            b.typeId = (int)I::GetType((uint32_t)it->nClassId);
-            for (int t : runewordTypes())
-                if (b.ntypes < 24 && D2Common::DATATBLS::ItemTbls::CheckItemTypeRecursive(b.typeId, t)) b.types[b.ntypes++] = (uint16_t)t;
-            if (it->pInventory) {
-                for (D2UnitStrc* s = Inv::GetFirstItem(it->pInventory); s && b.filled < 6; s = Inv::GetNextItem(s)) {
-                    codeToStr((int)I::GetItemsTxtCode(s), b.gems[b.filled]);
-                    b.filled++;
-                }
-            }
-            if (b.sockets > 0 && b.filled == b.sockets) {
-                const D2RunesTxt* r = (const D2RunesTxt*)I::CalcRunewordByItem(it);
-                const D2RunesTxt* r0 = runeRow(0);
-                if (r && r0 && r >= r0) b.rwIndex = (int)(r - r0);
-            }
-        };
+        auto fill = [&](D2UnitStrc* it) { itemExtra(it, out, n); };
         for (D2UnitStrc* it = p->pInventory ? Inv::GetFirstItem(p->pInventory) : nullptr; it && n < cap; it = Inv::GetNextItem(it)) fill(it);
         D2UnitStrc* cur = p->pInventory ? p->pInventory->pCursorItem : nullptr;
         if (cur && n < cap) { bool seen = false; for (int i = 0; i < n; i++) seen |= out[i].id == cur->nUnitGUID; if (!seen) fill(cur); }
@@ -607,6 +611,19 @@ extern "C" int bot_unlock_ladder_recipes(void) {
         n++;
     }
     return n;
+}
+
+extern "C" int bot_merc_extras(const char* g, const char* c, BotItemExtra* out, int cap) {
+    int n = 0;
+    const int ok = withPlayer(g, c, [&](::SGAMEDATA* pGame, D2UnitStrc* p) {
+        namespace Inv = D2Common::INVENTORY::Inventory;
+        D2UnitStrc* m = D2Game::PLAYER::PlayerPets::GetUnitPetByTypeId(pGame, p, PETTYPE_hireable, 1);
+        if (!m || !m->pInventory) return 1;
+        for (D2UnitStrc* it = Inv::GetFirstItem(m->pInventory); it && n < cap; it = Inv::GetNextItem(it))
+            if (it->eAnimMode.eItemMode == 1) itemExtra(it, out, n);   // worn only
+        return 1;
+    });
+    return ok ? n : -1;
 }
 
 extern "C" int bot_runeword_defs(BotRuneword* out, int cap) {

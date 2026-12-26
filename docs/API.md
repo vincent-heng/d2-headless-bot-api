@@ -105,6 +105,7 @@ The "Example" column names a bot of [`examples/`](../examples) that calls the fu
 | `bot_gamble_items` | what the gamble window offers | sc. `trade` |
 | `bot_merc` | the hired mercenary, alive or dead | sc. `merc` |
 | `bot_merc_items` | what the mercenary wears | sc. `merc` |
+| `bot_merc_extras` | crafting facts of what the mercenary wears, among them the runeword each forms | sc. `merc` |
 | `bot_merc_offers` | the mercenaries an NPC offers, with their price | sc. `merc` |
 
 ## Names and recipes

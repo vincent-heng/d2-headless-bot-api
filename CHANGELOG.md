@@ -4,6 +4,7 @@
 
 First public version.
 
+- `bot_merc_extras`: the crafting facts of the items the mercenary wears, among them the runeword each forms.
 - Unit states: `bot_unit_states` and `bot_has_state` (shouts, auras, curses, freezing, shrine boosts), `BOT_STATE_*`.
 - `BotMonster.corpse`: whether a body can still be searched, raised or revived.
 - `bot_missiles`, `bot_pets`, `bot_players`, `bot_selected_skills`, `bot_hotkeys`, `bot_weapon_set`, `bot_item_charges`, `bot_object_info` (`BotShrine`, destination of a portal).
