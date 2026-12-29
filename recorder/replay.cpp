@@ -121,6 +121,17 @@ void Replay::addCollision(int levelId, int x0, int y0, int w, int h, const uint8
 
 void Replay::setLevelName(int levelId, const std::string& name) { levels_[levelId].name = name; }
 
+void Replay::setKnown(int levelId) { levels_[levelId].known = true; }
+
+bool Replay::known(int levelId) const {
+    auto it = levels_.find(levelId);
+    return it != levels_.end() && it->second.known;
+}
+
+void Replay::addPlace(int levelId, int x, int y, const std::string& kind, const std::string& label) {
+    levels_[levelId].places.push_back({x, y, kind, label});
+}
+
 void Replay::setArrival(int levelId, int x, int y) {
     Level& l = levels_[levelId];
     if (l.hasArrival) return;
@@ -252,6 +263,7 @@ std::string Replay::toJson(const std::string& title, double fps, bool schematic)
         const Cut& c = cuts.at(id);
         appendf(out, "%s{\"id\":%d,\"g\":%d,\"area\":", ai ? ",\n" : "", id, id / 1000);  // g: the game of this area (stage R: one game per 1000 ids)
         out += quoted(levelName(id));
+        if (l.known) out += ",\"known\":1";
         appendf(out, ",\"origin\":[%d,%d],\"w\":%d,\"h\":%d,\"rows\":[\n", c.ox, c.oy, c.w, c.h);
         for (int j = 0; j < c.h; j++) out += "\"" + c.rows[j] + "\"" + (j + 1 < c.h ? ",\n" : "\n");
         out += "],\"marks\":[";
@@ -265,6 +277,7 @@ std::string Replay::toJson(const std::string& title, double fps, bool schematic)
             out += quoted(label) + "}";
             placed.push_back({mx, my});
         };
+        for (const Level::Place& p : l.places) mark(p.x, p.y, p.label, p.kind.c_str());   // first: a place wins over an arrival at its side
         bool hasArrival = l.hasArrival;
         int arrivalX = l.arrivalX, arrivalY = l.arrivalY;
         if (schematic)  // no level data: the arrival is the first position seen in the area
@@ -338,7 +351,7 @@ std::string Replay::takeTail(double fps) {
     for (size_t ai = 0; ai < order.size(); ai++) {
         Level& l = levels_[order[ai]];
         appendf(out, "%s{\"id\":%d,\"area\":", ai ? "," : "", order[ai]);
-        out += quoted(levelName(order[ai])) + ",\"origin\":[0,0],\"free\":[";
+        out += quoted(levelName(order[ai])) + (l.known ? ",\"known\":1" : "") + ",\"origin\":[0,0],\"free\":[";
         for (size_t i = 0; i < l.fresh.size(); i++) appendf(out, "%s%d", i ? "," : "", l.fresh[i]);
         std::vector<int>().swap(l.fresh);
         out += "],\"marks\":[";
@@ -348,6 +361,7 @@ std::string Replay::takeTail(double fps) {
             out += quoted(label) + "}";
             first = false;
         };
+        for (const Level::Place& p : l.places) mark(p.x, p.y, p.label, p.kind.c_str());
         if (l.hasArrival) mark(l.arrivalX, l.arrivalY, order[ai] == firstLevel_ ? "Spawn" : "Arrival", "spawn");
         if (!l.exits.empty()) mark(l.exits[0].second.first, l.exits[0].second.second, "To " + levelName(l.exits[0].first), "exit");
         for (size_t q = 0; q < l.warps.size(); q++) mark(l.warps[q].first, l.warps[q].second, "Warp " + std::to_string(q), "exit");

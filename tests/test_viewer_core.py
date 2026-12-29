@@ -112,6 +112,20 @@ out.live = { smooth: live(2, 0.1, 0), jitter: live(2, 3, 0), segments: live(30, 
   const m = RC.buildArea({ w: 60, h: 60, rows, origin: [100, 200] }, [{ t: 0, x: 5, y: 26 }, { t: 10, x: 40, y: 26 }]);
   out.map = { near: m.disc[26 * 60 + 5], far: m.disc[26 * 60 + 40], farOnly: m.disc[26 * 60 + 30], gap: m.disc[26 * 60 + 22], blocked: m.disc[0], walls: m.walls.length / 5, origin: [m.ox, m.oy] };
 }
+// 5b. A known area (a town) is drawn whole from its first frame, recorded or live, also when told after some frames.
+{
+  const rows = []; for (let y = 0; y < 60; y++) rows.push(y >= 25 && y < 28 ? "0".repeat(60) : "1".repeat(60));
+  const m = RC.buildArea({ w: 60, h: 60, rows, known: 1 }, [{ t: 4, x: 5, y: 26 }, { t: 10, x: 8, y: 26 }]);
+  const st = new RC.LiveStore(); st.setGames([{ episode: 1, title: "g", state: "running", duration: 0 }]);
+  const area = (known) => ({ id: 1, area: "Rogue Encampment", origin: [0, 0], free: [126, 100, 60], known, marks: known ? [{ x: 130, y: 126, k: "npc", label: "Akara" }] : [{ x: 130, y: 126, k: "spawn", label: "Spawn" }] });
+  const frame = (t) => ({ a: 0, t, x: 105, y: 126, hp: 1, mhp: 1, mp: 0, mmp: 0, xp: 0, lvl: 1, mon: [] });
+  st.add(1, { v: 2, tail: 1, areas: [area(0)], frames: [frame(1)] });
+  const lm = st.areas[0].map, seen = () => { let n = 0; for (const d of lm.disc) if (d < Infinity) n++; return n; };
+  const before = seen();
+  st.add(1, { v: 2, tail: 1, areas: [area(1)], frames: [frame(2)] });
+  out.known = { far: m.disc[26 * 60 + 59], before, after: seen(), marks: st.areas[0].marks.map((x) => x.label), kind: RC.markInfo({ k: "npc", label: "Akara" }).kind,
+    acts: [1, 40, 75, 103, 109, 1075, undefined].map(RC.actOf) };
+}
 // 6. Wording: nothing internal reaches the page.
 {
   out.words = {
@@ -200,6 +214,15 @@ class ViewerCoreTests(unittest.TestCase):
         self.assertIsNone(m["blocked"])          # walls never become floor
         self.assertGreater(m["walls"], 0)
         self.assertEqual(m["origin"], [100, 200])
+
+    def test_a_known_area_is_drawn_whole(self):
+        k = self.out["known"]
+        self.assertEqual(k["far"], 4)            # from the first frame, out of any sight radius
+        self.assertLess(k["before"], 60)
+        self.assertEqual(k["after"], 60)
+        self.assertEqual(k["marks"], ["Akara"])  # the person wins over the arrival mark at her side
+        self.assertEqual(k["kind"], "npc")
+        self.assertEqual(k["acts"], [1, 2, 3, 4, 5, 3, 0])   # two acts are never drawn on top of each other
 
     def test_player_wording(self):
         w = self.out["words"]

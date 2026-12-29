@@ -25,6 +25,7 @@
   let sig = "";
   let zoom = Number(localStorage.getItem("d2v_zoom")) || 9;
   const pan = { x: 0, y: 0 };
+  let whole = false;     // the whole map of the area on screen, instead of following the character
   let legendOn = localStorage.getItem("d2v_legend") !== "0";
   let filter = "key", visible = [], lis = [], logPos = -2, logFor = null;
   let lastStamp = 0, scrubbing = false;
@@ -143,6 +144,10 @@
     } else if (kind === "npc") {
       g.fillStyle = BLUE; g.strokeStyle = PAPER; g.lineWidth = 1.2;
       g.beginPath(); g.moveTo(0, -4); g.lineTo(3.4, 0); g.lineTo(0, 4); g.lineTo(-3.4, 0); g.closePath(); g.fill(); g.stroke();
+    } else if (kind === "stash") {   // a chest
+      const box = () => { g.beginPath(); g.moveTo(-6, 4); g.lineTo(-6, -1); g.arc(0, -1, 6, Math.PI, 0); g.lineTo(6, 4); g.closePath(); };
+      g.fillStyle = "#c9ae78"; box(); g.fill(); halo(box, 1.3);
+      g.fillStyle = INK; g.fillRect(-6, -1, 12, 1.2); g.fillRect(-1.2, -1, 2.4, 3.4);
     } else if (kind === "monster") {
       g.fillStyle = BLOOD; g.strokeStyle = PAPER; g.lineWidth = 1.2;
       g.beginPath(); g.arc(0, 0, 3.4, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -185,7 +190,7 @@
     }
   }
   function legend(g, W, H) {
-    const rows = [["player", "You"], ["monster", "Monster"], ["npc", "Townsperson"], ["exit", "Exit"], ["spawn", "Arrival"], ["waypoint", "Waypoint"], ["stairs", "Stairs"], ["kill", "Kill"], ["trail", "Your path"]];
+    const rows = [["player", "You"], ["monster", "Monster"], ["npc", "Townsperson"], ["stash", "Stash"], ["exit", "Exit"], ["spawn", "Arrival"], ["waypoint", "Waypoint"], ["stairs", "Stairs"], ["kill", "Kill"], ["trail", "Your path"]];
     const w = 156, rh = 21, h = 38 + rows.length * rh, x = 26, y = H - h - 28;
     g.fillStyle = "rgba(236,223,184,0.93)"; g.strokeStyle = INK; g.lineWidth = 1.4; g.beginPath(); g.rect(x, y, w, h); g.fill(); g.stroke();
     g.lineWidth = 0.7; g.strokeRect(x + 4, y + 4, w - 8, h - 8);
@@ -194,6 +199,25 @@
       glyph(g, k, x + 28, y + 45 + i * rh);
       g.fillStyle = INK; g.font = '13px "IBM Plex Sans", system-ui, sans-serif'; g.fillText(label, x + 52, y + 49 + i * rh);
     });
+  }
+
+  // Where to look and how far to see all of a map on the screen: the box of its floor in screen axes (u = x - y,
+  // v = x + y), kept until the map grows.
+  function overview(m, W, H) {
+    const key = m.gx + "," + m.gy + "," + m.w + "," + m.h + "," + m.nwalls;
+    if (!m.box || m.box.key !== key) {
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+        if (m.disc[y * m.w + x] === Infinity) continue;
+        const u = m.gx + x - (m.gy + y), v = m.gx + x + m.gy + y;
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+      }
+      m.box = { key, u0: u0 - 2, u1: u1 + 2, v0, v1: v1 + 4 };
+    }
+    const b = m.box;
+    if (!(b.u1 > b.u0)) return null;
+    const u = (b.u0 + b.u1) / 2, v = (b.v0 + b.v1) / 2;
+    return { x: (v + u) / 2, y: (v - u) / 2, z: Math.min(zoom, (W - 40) / (b.u1 - b.u0), (H - 190) * 2 / (b.v1 - b.v0)) };
   }
 
   // ---- the frame -------------------------------------------------------------------------------------
@@ -217,15 +241,16 @@
     const wx = (f, m) => f.x + m.ox, wy = (f, m) => f.y + m.oy;
     const mapB = same ? mapA : areaMap(ib);
     const px = wx(a, mapA) + (wx(b, mapB) - wx(a, mapA)) * k, py = wy(a, mapA) + (wy(b, mapB) - wy(a, mapA)) * k;
-    const cx = W / 2 + pan.x, cy = H / 2 + pan.y, z = zoom;
-    const sx = (x, y) => cx + (x - y - (px - py)) * z, sy = (x, y) => cy + (x + y - (px + py)) * z / 2;
+    const view = (whole && overview(mapA, W, H)) || { x: px, y: py, z: zoom };
+    const cx = W / 2 + pan.x, cy = H / 2 + pan.y + (whole ? 25 : 0), z = view.z;   // whole map: clear of the gauges above it
+    const sx = (x, y) => cx + (x - y - (view.x - view.y)) * z, sy = (x, y) => cy + (x + y - (view.x + view.y)) * z / 2;
     const margin = 24;
 
     // World bounds of the viewport, to touch only the cells and walls that can be seen.
     const uc = [-margin, W + margin], vc = [-margin, H + margin];
     let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
     for (const X of uc) for (const Y of vc) {
-      const u = (X - cx) / z + (px - py), v = 2 * (Y - cy) / z + (px + py), x = (u + v) / 2, y = (v - u) / 2;
+      const u = (X - cx) / z + (view.x - view.y), v = 2 * (Y - cy) / z + (view.x + view.y), x = (u + v) / 2, y = (v - u) / 2;
       bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y);
     }
 
@@ -234,19 +259,26 @@
     const wallPath = new Path2D();
     const visited = [];
     for (let i = 0; i < areas.length; i++) {
-      if (!inGame(areas[i])) continue;
+      if (!inGame(areas[i]) || RC.actOf(areas[i].id) !== RC.actOf(areaA.id)) continue;
       const m = areaMap(i), tm = t - m.base;
       if (m.first > tm) continue;
       visited.push([i, m]);
       const x0 = Math.max(0, Math.floor(bx0 - m.gx)), x1 = Math.min(m.w - 1, Math.ceil(bx1 - m.gx));
       const y0 = Math.max(0, Math.floor(by0 - m.gy)), y1 = Math.min(m.h - 1, Math.ceil(by1 - m.gy));
       const paths = [new Path2D(), new Path2D(), new Path2D()];
+      // Seen from far, the speckle of the three tints cannot be told: a row of floor is one shape, a fraction of the work.
+      const runs = z < 4;
+      const quad = (p, X, Y, n) => { p.moveTo(sx(X, Y), sy(X, Y)); p.lineTo(sx(X + n, Y), sy(X + n, Y)); p.lineTo(sx(X + n, Y + 1), sy(X + n, Y + 1)); p.lineTo(sx(X, Y + 1), sy(X, Y + 1)); p.closePath(); };
       for (let y = y0; y <= y1; y++) {
+        const Y = m.gy + y;
         for (let x = x0; x <= x1; x++) {
           if (m.disc[y * m.w + x] > tm) continue;
-          const X = m.gx + x, Y = m.gy + y;
-          const p = paths[Math.abs((X * 73856093) ^ (Y * 19349663)) % 3];
-          p.moveTo(sx(X, Y), sy(X, Y)); p.lineTo(sx(X + 1, Y), sy(X + 1, Y)); p.lineTo(sx(X + 1, Y + 1), sy(X + 1, Y + 1)); p.lineTo(sx(X, Y + 1), sy(X, Y + 1)); p.closePath();
+          const X = m.gx + x;
+          if (!runs) { quad(paths[Math.abs((X * 73856093) ^ (Y * 19349663)) % 3], X, Y, 1); continue; }
+          let n = 1;
+          while (x + n <= x1 && m.disc[y * m.w + x + n] <= tm) n++;
+          quad(paths[0], X, Y, n);
+          x += n;
         }
       }
       paths.forEach((p, n) => { floorCtx.fillStyle = floorCtx.strokeStyle = m.palette[n]; floorCtx.lineWidth = 1; floorCtx.fill(p); floorCtx.stroke(p); });
@@ -275,7 +307,7 @@
       const from = Math.max(1, next - 70);
       for (let u = from; u <= next; u++) {
         const f0 = frames[u - 1], f1 = frames[u], i0 = f0.a || 0, i1 = f1.a || 0;
-        if (i0 !== i1 || !inGame(areas[i0])) continue;
+        if (i0 !== i1 || !inGame(areas[i0]) || RC.actOf(areas[i0].id) !== RC.actOf(areaA.id)) continue;
         const m = areaMap(i0);
         ctx.globalAlpha = Math.max(0.12, 1 - (next - u) / 70) * 0.85; ctx.strokeStyle = EMBER;
         ctx.beginPath(); ctx.moveTo(sx(wx(f0, m), wy(f0, m)), sy(wx(f0, m), wy(f0, m))); ctx.lineTo(sx(wx(f1, m), wy(f1, m)), sy(wx(f1, m), wy(f1, m))); ctx.stroke();
@@ -285,13 +317,22 @@
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
 
-    // Marks of the areas visited so far: exits, arrival points, waypoints, stairs.
+    // Marks of the areas visited so far: exits, arrival points, waypoints, stairs, the people and chest of a town.
+    const here = new Set((a.mon || []).map((m) => m[1]));
+    // A name that would cover another one is left out (a whole town has many): people and places first, passages last.
+    const named = [], rank = (mark) => (mark.k === "npc" || mark.k === "stash" || /waypoint/i.test(mark.label) ? 0 : 1);
     for (const [i, m] of visited) {
-      for (const mark of areas[i].marks || []) {
+      for (const mark of [...(areas[i].marks || [])].sort((p, q) => rank(p) - rank(q))) {
+        if (mark.k === "npc" && here.has(mark.label)) continue;     // in view: drawn where they stand now
         const info = RC.markInfo(mark), X = mark.x + m.ox, Y = mark.y + m.oy, x = sx(X, Y), y = sy(X, Y);
         if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
         glyph(ctx, info.kind, x, y);
-        if (info.label) haloText(ctx, info.label, x, y - 13, 'italic 500 13px Alegreya, Georgia, serif', INK_SOFT);
+        if (!info.label) continue;
+        ctx.font = 'italic 500 13px Alegreya, Georgia, serif';
+        const tw = ctx.measureText(info.label).width;
+        if (named.some((u) => Math.abs(u[0] - x) < (u[2] + tw) / 2 + 2 && Math.abs(u[1] - y) < 13)) continue;
+        named.push([x, y, tw]);
+        haloText(ctx, info.label, x, y - 13, 'italic 500 13px Alegreya, Georgia, serif', INK_SOFT);
       }
     }
 
@@ -319,7 +360,7 @@
     while (lo < hi) { const mid = (lo + hi) >> 1; if (events[mid].t < t - 3) lo = mid + 1; else hi = mid; }
     for (let i = lo; i < events.length && events[i].t <= t; i++) {
       const e = events[i], age = t - e.t, ar = areas[e.a || 0];
-      if (!ar || !inGame(ar)) continue;
+      if (!ar || !inGame(ar) || RC.actOf(ar.id) !== RC.actOf(areaA.id)) continue;
       const m = areaMap(e.a || 0);
       if (e.k === "kill" && e.x != null) {
         const x = sx(e.x + m.ox, e.y + m.oy), y = sy(e.x + m.ox, e.y + m.oy);
@@ -596,15 +637,17 @@
 
   // ---- controls --------------------------------------------------------------------------------------
   function setZoom(v) { zoom = Math.max(4, Math.min(28, v)); localStorage.setItem("d2v_zoom", String(zoom)); }
+  function setWhole(v) { whole = v; pan.x = pan.y = 0; $("overview").setAttribute("aria-pressed", String(v)); }
   function setLegend(v) { legendOn = v; localStorage.setItem("d2v_legend", v ? "1" : "0"); $("legendbtn").setAttribute("aria-pressed", String(v)); }
   function togglePlay() { if (!play.playing && play.time >= play.duration - 0.05 && !live) play.seek(play.begin); play.playing = !play.playing; if (!play.playing) play.following = play.holding = false; }
   $("play").onclick = togglePlay;
   // Several games on one timeline: the start is the one of the game on screen.
   const gameStart = () => { const g = store && store.at(play.time); return g ? g.base : play.begin; };
   $("restart").onclick = () => { play.seek(gameStart()); play.playing = true; };
-  $("zoomin").onclick = () => setZoom(zoom * 1.2);
-  $("zoomout").onclick = () => setZoom(zoom / 1.2);
-  $("recenter").onclick = () => { pan.x = pan.y = 0; };
+  $("zoomin").onclick = () => { setWhole(false); setZoom(zoom * 1.2); };
+  $("zoomout").onclick = () => { setWhole(false); setZoom(zoom / 1.2); };
+  $("recenter").onclick = () => setWhole(false);
+  $("overview").onclick = () => setWhole(!whole);
   $("legendbtn").onclick = () => setLegend(!legendOn);
   $("golive").onclick = () => play.goLive(wall());
   $("filter").onchange = (e) => { filter = e.target.value; logFor = null; buildLog(); };
@@ -627,9 +670,10 @@
     else if (e.key === "ArrowLeft") { e.preventDefault(); play.seek(play.time - step); }
     else if (e.key === "Home") play.seek(gameStart());
     else if (e.key === "End") { if (live) play.goLive(wall()); else play.seek(play.duration); }
-    else if (e.key === "+" || e.key === "=") setZoom(zoom * 1.2);
-    else if (e.key === "-") setZoom(zoom / 1.2);
-    else if (e.key === "0") pan.x = pan.y = 0;
+    else if (e.key === "+" || e.key === "=") { setWhole(false); setZoom(zoom * 1.2); }
+    else if (e.key === "-") { setWhole(false); setZoom(zoom / 1.2); }
+    else if (e.key === "0") setWhole(false);
+    else if (e.key === "m" || e.key === "M") setWhole(!whole);
     else if (e.key === "l" || e.key === "L") setLegend(!legendOn);
     else if (e.key === "]" || e.key === "[") { const sp = [1, 5, 20, 100], i = sp.indexOf(play.speed); play.speed = sp[Math.max(0, Math.min(3, i + (e.key === "]" ? 1 : -1)))]; }
   });

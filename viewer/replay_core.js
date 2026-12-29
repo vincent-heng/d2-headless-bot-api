@@ -149,6 +149,7 @@
 
   // ---- map discovery -------------------------------------------------------------------------------
   const REVEAL = 14;   // cells around the player that get drawn
+  const PLACES = { npc: 1, stash: 1, waypoint: 1 };   // fixed places of a level: they win over an arrival mark at their side
   const OFFSETS = (() => {
     const o = [];
     for (let dy = -REVEAL; dy <= REVEAL; dy++) for (let dx = -REVEAL; dx <= REVEAL; dx++) if (dx * dx + dy * dy <= REVEAL * REVEAL + 8) o.push([dx, dy]);
@@ -174,6 +175,7 @@
         if (walk[i] && disc[i] === Infinity) disc[i] = f.t;
       }
     }
+    if (area.known && frames.length) for (let i = 0; i < w * h; i++) if (walk[i]) disc[i] = frames[0].t;
     const seg = [];     // x1, y1, x2, y2, t
     const open = (x, y) => x >= 0 && y >= 0 && x < w && y < h && walk[y * w + x] === 1;
     for (let y = 0; y < h; y++) {
@@ -199,6 +201,21 @@
       this.walk = new Uint8Array(0); this.disc = new Float32Array(0);
       this.walls = new Float32Array(1024); this.nwalls = 0;
       this.lx = this.ly = -1e9; this.first = Infinity; this.stale = false;
+      this.known = false; this.shown = false;   // known: the whole layout is drawn from the first frame (a town)
+    }
+    _showAll(t) {
+      this.shown = true;
+      const w = this.w;
+      for (let y = 0; y < this.h; y++) for (let x = 0; x < w; x++) this._show(y * w + x, x + this.gx, y + this.gy, t);
+    }
+    _show(i, x, y, t) {      // uncovers a floor cell and the walls around it
+      const walk = this.walk, w = this.w;
+      if (!walk[i] || this.disc[i] !== Infinity) return;
+      this.disc[i] = t;
+      if (!walk[i + 1]) this._wall(x + 1, y, x + 1, y + 1, t);
+      if (!walk[i - 1]) this._wall(x, y, x, y + 1, t);
+      if (!walk[i + w]) this._wall(x, y + 1, x + 1, y + 1, t);
+      if (!walk[i - w]) this._wall(x, y, x + 1, y, t);
     }
     _fit(x0, y0, x1, y1) {      // grows the grid so that it holds the box, with room to spare
       if (this.w && x0 >= this.gx && y0 >= this.gy && x1 < this.gx + this.w && y1 < this.gy + this.h) return;
@@ -215,6 +232,7 @@
     _free(i) {
       if (this.walk[i]) return;
       this.walk[i] = 1;
+      this.shown = false;
       // Next to floor already drawn: a wall was drawn there, and the cell may have been in sight. Rare; drawn again from the frames.
       if (this.disc[i - 1] < Infinity || this.disc[i + 1] < Infinity || this.disc[i - this.w] < Infinity || this.disc[i + this.w] < Infinity) this.stale = true;
     }
@@ -247,26 +265,26 @@
     }
     addFrame(f) {
       if (f.lt < this.first) this.first = f.lt;
+      if (this.known && !this.shown) this._showAll(this.first);
       const cx = Math.floor(f.x), cy = Math.floor(f.y);
       if (Math.abs(cx - this.lx) < 3 && Math.abs(cy - this.ly) < 3) return;
       this.lx = cx; this.ly = cy;
       this._fit(cx - REVEAL - 1, cy - REVEAL - 1, cx + REVEAL + 1, cy + REVEAL + 1);
-      const w = this.w, walk = this.walk;
+      const w = this.w;
       for (const [dx, dy] of OFFSETS) {
-        const x = cx + dx, y = cy + dy, i = (y - this.gy) * w + x - this.gx;
-        if (!walk[i] || this.disc[i] !== Infinity) continue;
-        this.disc[i] = f.lt;
-        if (!walk[i + 1]) this._wall(x + 1, y, x + 1, y + 1, f.lt);
-        if (!walk[i - 1]) this._wall(x, y, x, y + 1, f.lt);
-        if (!walk[i + w]) this._wall(x, y + 1, x + 1, y + 1, f.lt);
-        if (!walk[i - w]) this._wall(x, y, x + 1, y, f.lt);
+        const x = cx + dx, y = cy + dy;
+        this._show((y - this.gy) * w + x - this.gx, x, y, f.lt);
       }
     }
     rebuild(frames) {
-      this.disc.fill(Infinity); this.nwalls = 0; this.lx = this.ly = -1e9; this.first = Infinity; this.stale = false;
+      this.disc.fill(Infinity); this.nwalls = 0; this.lx = this.ly = -1e9; this.first = Infinity; this.stale = false; this.shown = false;
       for (const f of frames) this.addFrame(f);
     }
   }
+
+  // The act of a level by its id (Levels.txt), 0 when the replay gives none. Each act has its own engine coordinates, so the
+  // maps of two acts lie on top of each other and only one may be drawn.
+  const actOf = (id) => { const l = id % 1000; return !(l > 0) ? 0 : l < 40 ? 1 : l < 75 ? 2 : l < 103 ? 3 : l < 109 ? 4 : 5; };
 
   // ---- live store ------------------------------------------------------------------------------------
   // The games of a live page on one timeline. The game being watched when the page opens starts at 0, older games sit before
@@ -314,9 +332,11 @@
       const o = a.origin || [0, 0];
       if (a.rows) ar.map.addRows(o[0], o[1], a.rows);
       if (a.free) ar.map.addRuns(o[0], o[1], a.free);
+      if (a.known && !ar.map.known) { ar.map.known = true; ar.map.stale = true; }   // cells already uncovered are drawn again with the rest
       for (const m of a.marks || []) {
         const x = m.x + o[0], y = m.y + o[1], near = ar.marks.find((n) => Math.abs(n.x - x) < 5 && Math.abs(n.y - y) < 5);
         if (!near) ar.marks.push({ x, y, k: m.k, label: m.label });
+        else if (near.k === "spawn" && PLACES[m.k]) { near.label = m.label; near.k = m.k; }
         else if (/^Warp \d+$/.test(near.label) && !/^Warp \d+$/.test(m.label)) { near.label = m.label; near.k = m.k; }   // now we know where it leads
       }
       return ar;
@@ -423,6 +443,7 @@
   // What a map mark means to the player. Returns {kind: "exit"|"spawn"|"waypoint"|"stairs", label}.
   function markInfo(m) {
     const label = cleanName(m.label || "");
+    if (m.k === "npc" || m.k === "stash") return { kind: m.k, label };
     if (/waypoint/i.test(label)) return { kind: "waypoint", label };
     if (/stair|ladder|descend|ascend/i.test(label)) return { kind: "stairs", label };
     if (m.k === "exit") return { kind: "exit", label };
@@ -453,5 +474,5 @@
     return t || "Replay";
   }
 
-  return { reasonText, TAIL, formatClock, framesAt, Playback, LiveClock, LiveMap, LiveStore, anchorAt, anchorTime, chapterAt, buildArea, describe, findRank, markInfo, paletteFor, pageTitle, cleanName, REVEAL };
+  return { reasonText, TAIL, formatClock, framesAt, Playback, LiveClock, LiveMap, LiveStore, anchorAt, anchorTime, chapterAt, buildArea, describe, findRank, markInfo, actOf, paletteFor, pageTitle, cleanName, REVEAL };
 });

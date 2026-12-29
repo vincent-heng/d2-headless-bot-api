@@ -419,7 +419,28 @@ static void testReplay(const char* outPath) {
     }
 }
 
+// A town: the whole map is told as known, with its fixed places, in a stored replay and in the live tail.
+static void testKnownLevel() {
+    Replay r;
+    r.trackTail(true);
+    const std::vector<uint8_t> cells(40 * 40, 2);
+    r.addCollision(1, 0, 0, 40, 40, cells.data());
+    r.setLevelName(1, "Rogue Encampment");
+    CHECK(!r.known(1));
+    r.setKnown(1);
+    CHECK(r.known(1));
+    r.addPlace(1, 10, 10, "npc", "Akara");
+    r.setArrival(1, 11, 11);  // at Akara's side: her mark stays
+    r.addFrame({0, 1, 11, 11, 55, 55, 10, 10, 0, 1, {}});
+    for (const std::string& json : {r.toJson("t", 25), r.takeTail(25)}) {
+        CHECK(json.find("\"known\":1") != std::string::npos);
+        CHECK(json.find("\"k\":\"npc\",\"label\":\"Akara\"") != std::string::npos);
+    }
+    CHECK(r.toJson("t", 25).find("Spawn") == std::string::npos);
+}
+
 int main(int argc, char** argv) {
+    testKnownLevel();
     testActions();
     testAllPackets();
     testStatusNames();

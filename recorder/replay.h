@@ -49,6 +49,12 @@ public:
     void setArrival(int levelId, int x, int y);
     bool hasWarps(int levelId) const;
     void setWarps(int levelId, const std::vector<std::pair<int, int>>& warps);
+    // The whole layout of this level is known from the start (a town on the automap): a viewer draws it at once instead of
+    // uncovering it around the character. Feed the cells with addCollision.
+    void setKnown(int levelId);
+    bool known(int levelId) const;
+    // A fixed place of the level (a townsperson, a chest): a mark with this kind and label.
+    void addPlace(int levelId, int x, int y, const std::string& kind, const std::string& label);
     void addFrame(const ReplayFrame& f) { frames_.push_back(f); }
     void addEvent(const ReplayEvent& e) { events_.push_back(e); }
 
@@ -85,6 +91,9 @@ private:
         std::string name;
         std::map<std::pair<int, int>, std::vector<uint8_t>> chunks;
         std::vector<std::pair<int, int>> warps;
+        struct Place { int x, y; std::string kind, label; };
+        std::vector<Place> places;
+        bool known = false;
         bool warpsKnown = false;
         bool hasArrival = false;
         int arrivalX = 0, arrivalY = 0;
