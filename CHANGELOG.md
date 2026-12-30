@@ -5,6 +5,7 @@
 First public version.
 
 - Replays: an area can be told as known (`Replay::setKnown`) and carry fixed places (`Replay::addPlace`); the viewer draws it whole, with a button to see the whole map, and never draws two acts on top of each other.
+- Replay viewer: `t=<seconds>` with `at=<episode>` opens the replay at that moment of the game.
 
 - `bot_merc_extras`: the crafting facts of the items the mercenary wears, among them the runeword each forms.
 - Unit states: `bot_unit_states` and `bot_has_state` (shouts, auras, curses, freezing, shrine boosts), `BOT_STATE_*`.

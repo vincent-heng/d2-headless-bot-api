@@ -11,7 +11,7 @@
     return svg;
   }
   const q = new URLSearchParams(location.search);
-  const src = q.get("src"), token = q.get("token"), feed = q.get("feed"), live = !!feed || q.get("live") === "1", at = q.get("at");
+  const src = q.get("src"), token = q.get("token"), feed = q.get("feed"), live = !!feed || q.get("live") === "1", at = q.get("at"), into = Math.max(0, parseFloat(q.get("t")) || 0);   // at: a game, t: seconds into it
 
   // ---- state -----------------------------------------------------------------------------------------
   // feed: a server that sends the game in small parts while it is played (docs/REPLAY_FORMAT.md, "Live tail"); live=1: a replay
@@ -100,7 +100,7 @@
     const duration = frames[frames.length - 1].t || 1;
     if (!play.loaded) {
       let start = null;
-      if (at && chapters.length) { const c = chapters.find((m) => String(m.episode) === at); if (c) start = c.t; }
+      if (at && chapters.length) { const c = chapters.find((m) => String(m.episode) === at); if (c) start = c.t + into; }
       if (play.live) play.clock.note(duration, wall());
       play.start(duration, start, wall());
       play.playing = true;
@@ -575,7 +575,7 @@
     changed(how);
     if (!play.loaded && (chapters.length || frames.length)) {
       const wanted = at ? store.games.find((g) => String(g.episode) === at && g.base != null) : null, last = store.games.filter((g) => g.base != null).pop();
-      const from = wanted && !(running && wanted.state === "running") ? wanted.base : running ? null : last.base;
+      const from = wanted && (into || !(running && wanted.state === "running")) ? wanted.base + into : running ? null : last.base;
       play.start(store.end(), from, now);
       play.playing = true;
       replay = store;
