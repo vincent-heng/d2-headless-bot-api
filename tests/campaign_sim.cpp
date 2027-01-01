@@ -252,6 +252,7 @@ int bot_stats(const char*, const char*, BotStats* o) {
     *o = {};
     o->mana = W.mana, o->maxmana = 30, o->gold = W.gold, o->statPoints = W.statPoints, o->skillPoints = W.skillPoints;
     o->str = o->dex = o->ene = 99, o->vit = W.vit, o->minDurPct = 100;
+    o->strTotal = o->str, o->dexTotal = o->dex, o->vitTotal = o->vit, o->eneTotal = o->ene;
     return 1;
 }
 int bot_monsters(const char*, const char*, int range, BotMonster* out, int cap) {

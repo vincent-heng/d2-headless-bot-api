@@ -316,6 +316,10 @@ extern "C" int bot_stats(const char* g, const char* c, BotStats* out) {
         out->ene = base(kStatEne);
         out->dex = base(kStatDex);
         out->vit = base(kStatVit);
+        out->strTotal = stat(p, kStatStr);
+        out->eneTotal = stat(p, kStatEne);
+        out->dexTotal = stat(p, kStatDex);
+        out->vitTotal = stat(p, kStatVit);
         out->minDurPct = 100;
         namespace Inv = D2Common::INVENTORY::Inventory;
         for (D2UnitStrc* it = p->pInventory ? Inv::GetFirstItem(p->pInventory) : nullptr; it; it = Inv::GetNextItem(it)) {

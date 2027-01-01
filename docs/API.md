@@ -22,7 +22,7 @@ The "Example" column names a bot of [`examples/`](../examples) that calls the fu
 | Function | Gives | Example |
 | :-- | :-- | :-- |
 | `bot_self` | GUID, position, life, level, experience | every bot |
-| `bot_stats` | mana, gold in the bags and the stash, unspent points, base attributes, durability, repair cost | sc. `cube_stash`, `trade` |
+| `bot_stats` | mana, gold in the bags and the stash, unspent points, attributes (base and with bonuses), durability, repair cost | sc. `cube_stash`, `trade` |
 | `bot_self_stats` | any stat by id, items included (ItemStatCost.txt) | sc. `world` |
 | `bot_self_resists` | fire, cold, lightning and poison resist, without the difficulty penalty | sc. `world` |
 | `bot_self_mode` | animation mode: 0 death, 1 neutral, 2 walk, 3 run, 6 town walk, 7 and 8 attack, 17 dead | sc. `movement` |

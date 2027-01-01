@@ -61,6 +61,7 @@ typedef struct BotStats {
     int str, dex, vit, ene;      /* base values, without item bonuses */
     int minDurPct;               /* lowest durability percent of the equipped items, 100 if none has durability */
     int repairCost;              /* gold a repair-all of the equipped items would cost now (Charsi prices), 0 when nothing needs repair */
+    int strTotal, dexTotal, vitTotal, eneTotal; /* with the bonuses of items, auras and other effects */
 } BotStats;
 
 /* Where the character is and how it is doing. */

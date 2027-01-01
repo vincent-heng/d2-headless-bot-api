@@ -4,6 +4,7 @@
 
 First public version.
 
+- `BotStats.strTotal`, `dexTotal`, `vitTotal` and `eneTotal`: the attributes with the bonuses of items and other effects. `str`, `dex`, `vit` and `ene` stay the base values.
 - Replays: an area can be told as known (`Replay::setKnown`) and carry fixed places (`Replay::addPlace`); the viewer draws it whole, with a button to see the whole map, and never draws two acts on top of each other.
 - Replay viewer: `t=<seconds>` with `at=<episode>` opens the replay at that moment of the game.
 
